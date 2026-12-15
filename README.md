@@ -21,6 +21,10 @@ npm run dev
 
 Push to `main` (changes under `web/` or the workflow) deploys automatically. You can also run the **Deploy Public_repo hub (Astro)** workflow manually.
 
+## Winget patching
+
+Third-party app update package (WAU + local config): [`winget-patching/`](./winget-patching/).
+
 ## Agents
 
 See [AGENTS.md](./AGENTS.md) for architecture, theme notes, deploy, and editing rules.
