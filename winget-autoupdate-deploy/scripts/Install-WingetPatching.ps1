@@ -75,17 +75,35 @@ function Resolve-WPBootstrapRoot {
 }
 
 function Write-WPFailure {
-    param([string]$Message)
-    $line = '[{0}] [ERROR] {1}' -f ([DateTime]::UtcNow.ToString('o')), $Message
-    # Native hosts (RMM/MDM) often hide Write-Error details; always emit a clear stdout line.
-    Write-Output $line
+    param(
+        [string]$Message,
+        $ErrorRecord = $null
+    )
+    $lines = New-Object System.Collections.Generic.List[string]
+    [void]$lines.Add(('[{0}] [ERROR] {1}' -f ([DateTime]::UtcNow.ToString('o')), $Message))
+    if ($ErrorRecord) {
+        if ($ErrorRecord.InvocationInfo -and $ErrorRecord.InvocationInfo.PositionMessage) {
+            [void]$lines.Add(('[{0}] [ERROR] Position: {1}' -f ([DateTime]::UtcNow.ToString('o')), ($ErrorRecord.InvocationInfo.PositionMessage -replace '\r?\n', ' | ')))
+        }
+        if ($ErrorRecord.ScriptStackTrace) {
+            [void]$lines.Add(('[{0}] [ERROR] ScriptStackTrace: {1}' -f ([DateTime]::UtcNow.ToString('o')), ($ErrorRecord.ScriptStackTrace -replace '\r?\n', ' <- ')))
+        }
+    }
+
+    foreach ($line in $lines) {
+        Write-Output $line
+    }
+
     try {
         if (Get-Command Get-WingetPatchingPathBag -ErrorAction SilentlyContinue) {
             $paths = Get-WingetPatchingPathBag
             if (-not (Test-Path -LiteralPath $paths.LogDirectory)) {
                 New-Item -ItemType Directory -Path $paths.LogDirectory -Force | Out-Null
             }
-            Add-Content -LiteralPath (Join-Path $paths.LogDirectory 'install.log') -Value $line
+            $logPath = Join-Path $paths.LogDirectory 'install.log'
+            foreach ($line in $lines) {
+                Add-Content -LiteralPath $logPath -Value $line
+            }
         }
     }
     catch {
@@ -176,47 +194,105 @@ try {
     function Set-WauSundayTaskHardening {
         <#
         .SYNOPSIS
-          Ensure Winget-AutoUpdate runs Weekly on Sunday at 11:00 local with StartWhenAvailable and up to 2h random delay.
-          WAU MSI Weekly interval does not document a weekday selector — task trigger is adjusted here.
+          Ensure \WAU\Winget-AutoUpdate runs Weekly on Sunday at 11:00 local with StartWhenAvailable and up to 2h random delay.
+          WAU MSI Weekly uses Monday (DaysOfWeek 2); we re-register with a fresh Sunday trigger.
+          Do not call Set-ScheduledTask without -TaskPath '\WAU\' — that yields "The system cannot find the file specified."
         #>
         [CmdletBinding(SupportsShouldProcess)]
         param()
 
-        $taskName = 'Winget-AutoUpdate'
-        if (-not $PSCmdlet.ShouldProcess($taskName, 'Harden schedule for Sunday 11:00 local')) {
+        $paths = Get-WingetPatchingPathBag
+        $taskName = if ($paths.WauTaskName) { [string]$paths.WauTaskName } else { 'Winget-AutoUpdate' }
+        $taskPath = if ($paths.WauTaskPath) { [string]$paths.WauTaskPath } else { '\WAU\' }
+        if ($taskPath -notmatch '\\$') { $taskPath = $taskPath + '\' }
+        if ($taskPath -notmatch '^\\') { $taskPath = '\' + $taskPath }
+
+        $taskFullName = "${taskPath}${taskName}"
+        if (-not $PSCmdlet.ShouldProcess($taskFullName, 'Harden schedule for Sunday 11:00 local')) {
             return
         }
 
-        $task = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
-        if (-not $task) {
-            Write-WPLog "Scheduled task $taskName not found after install" 'WARN'
-            return
+        try {
+            Write-WPLog "Task hardening: looking up $taskFullName"
+
+            $task = Get-ScheduledTask -TaskName $taskName -TaskPath $taskPath -ErrorAction SilentlyContinue
+            if (-not $task) {
+                # Fallback: name-only search (older hosts / odd path formatting)
+                $task = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue |
+                    Where-Object { $_.TaskPath -replace '\\', '' -eq ($taskPath -replace '\\', '') } |
+                    Select-Object -First 1
+            }
+            if (-not $task) {
+                Write-WPLog "Scheduled task $taskFullName not found after install" 'WARN'
+                return
+            }
+
+            Write-WPLog "Task hardening: found task Path=$($task.TaskPath) State=$($task.State)"
+
+            $wauDir = Resolve-WingetPatchingWauInstallDir -Preferred $paths.WauInstallDir
+            $upgradeScript = Join-Path $wauDir 'winget-upgrade.ps1'
+            if (-not (Test-Path -LiteralPath $upgradeScript)) {
+                throw "WAU upgrade script not found at $upgradeScript (InstallLocation / Program Files / ProgramData)"
+            }
+            Write-WPLog "Task hardening: WAU install dir=$wauDir"
+
+            # Fresh objects only — do not reuse $task.Settings or existing CIM triggers with Set-ScheduledTask.
+            $keepLogon = $false
+            try {
+                foreach ($t in @($task.Triggers)) {
+                    $cimName = $null
+                    if ($t.PSObject.Properties['CimClass'] -and $t.CimClass) {
+                        $cimName = [string]$t.CimClass.CimClassName
+                    }
+                    elseif ($t.PSObject.Properties['TriggerType']) {
+                        $cimName = [string]$t.TriggerType
+                    }
+                    if ($cimName -match 'Logon') {
+                        $keepLogon = $true
+                        break
+                    }
+                }
+            }
+            catch {
+                Write-WPLog "Task hardening: could not inspect existing triggers ($($_.Exception.Message)); assuming logon keep=$true" 'WARN'
+                $keepLogon = $true
+            }
+
+            $triggers = New-Object System.Collections.Generic.List[object]
+            $weekly = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 11:00am -RandomDelay (New-TimeSpan -Hours 2)
+            # Force local StartBoundary (New-ScheduledTaskTrigger may emit Z)
+            $start = (Get-Date).Date
+            while ($start.DayOfWeek -ne [DayOfWeek]::Sunday) { $start = $start.AddDays(1) }
+            $start = $start.AddHours(11)
+            $weekly.StartBoundary = $start.ToString('yyyy-MM-ddTHH:mm:ss')
+            [void]$triggers.Add($weekly)
+            if ($keepLogon) {
+                [void]$triggers.Add((New-ScheduledTaskTrigger -AtLogOn))
+            }
+
+            $action = New-ScheduledTaskAction -Execute 'powershell.exe' `
+                -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$upgradeScript`""
+            $principal = New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -RunLevel Highest
+            $settings = New-ScheduledTaskSettingsSet -Compatibility Win8 -StartWhenAvailable `
+                -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+                -ExecutionTimeLimit (New-TimeSpan -Hours 3)
+
+            Write-WPLog "Task hardening: Register-ScheduledTask -TaskPath $taskPath -TaskName $taskName (Sunday+logon=$keepLogon)"
+            $inputObject = New-ScheduledTask -Action $action -Trigger $triggers.ToArray() -Principal $principal -Settings $settings
+            Register-ScheduledTask -TaskName $taskName -TaskPath $taskPath -InputObject $inputObject -Force | Out-Null
+            Write-WPLog "Hardened ${taskFullName}: Sunday 11:00 local, StartWhenAvailable, RandomDelay<=2h, keepLogon=$keepLogon"
         }
-
-        # Local-time Sunday 11:00 (no Z / synchronize across time zones)
-        $start = (Get-Date).Date
-        while ($start.DayOfWeek -ne [DayOfWeek]::Sunday) { $start = $start.AddDays(1) }
-        $start = $start.AddHours(11)
-        $boundary = $start.ToString('yyyy-MM-ddTHH:mm:ss')
-
-        $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 11:00am
-        # Force local StartBoundary (New-ScheduledTaskTrigger may emit Z)
-        $trigger.StartBoundary = $boundary
-        if ($trigger.PSObject.Properties['RandomDelay']) {
-            $trigger.RandomDelay = 'PT2H'
+        catch {
+            $detail = $_.Exception.Message
+            Write-WPLog "Task hardening failed: $detail" 'ERROR'
+            if ($_.InvocationInfo -and $_.InvocationInfo.PositionMessage) {
+                Write-WPLog ("Task hardening position: " + ($_.InvocationInfo.PositionMessage -replace '\r?\n', ' | ')) 'ERROR'
+            }
+            if ($_.ScriptStackTrace) {
+                Write-WPLog ("Task hardening stack: " + ($_.ScriptStackTrace -replace '\r?\n', ' <- ')) 'ERROR'
+            }
+            throw
         }
-
-        $settings = $task.Settings
-        $settings.StartWhenAvailable = $true
-        $settings.DisallowStartIfOnBatteries = $false
-        $settings.StopIfGoingOnBatteries = $false
-
-        # Preserve logon trigger if present; replace calendar triggers with Sunday weekly
-        $logonTriggers = @($task.Triggers | Where-Object { $_.CimClass.CimClassName -match 'Logon' })
-        $newTriggers = @($trigger) + $logonTriggers
-
-        Set-ScheduledTask -TaskName $taskName -Trigger $newTriggers -Settings $settings | Out-Null
-        Write-WPLog 'Hardened Winget-AutoUpdate task: Sunday 11:00 local, StartWhenAvailable, RandomDelay<=2h, keep logon trigger(s)'
     }
 
     function Install-PolicyBundle {
@@ -228,16 +304,24 @@ try {
             return
         }
 
+        # Re-resolve WAU dir after MSI install (registry InstallLocation now present).
+        $wauDir = Resolve-WingetPatchingWauInstallDir -Preferred $paths.WauInstallDir
+        $modsDir = Join-Path $wauDir 'mods'
+        $excludedPath = Join-Path $wauDir 'excluded_apps.txt'
+        Write-WPLog "Policy deploy: WauInstallDir=$wauDir ModsDirectory=$modsDir ExcludedAppsPath=$excludedPath"
+
         New-Item -ItemType Directory -Path $paths.PolicyRoot -Force | Out-Null
         New-Item -ItemType Directory -Path $paths.LogDirectory -Force | Out-Null
 
         $sharedDest = Join-Path $paths.PolicyRoot 'Shared'
         New-Item -ItemType Directory -Path $sharedDest -Force | Out-Null
+        Write-WPLog 'Policy deploy: copying Shared modules + version.json'
         Copy-Item -LiteralPath (Join-Path $root 'Shared\WingetPatching.Paths.ps1') -Destination $sharedDest -Force
         Copy-Item -LiteralPath (Join-Path $root 'Shared\WingetPatching.Config.ps1') -Destination $sharedDest -Force
         Copy-Item -LiteralPath (Join-Path $root 'version.json') -Destination $paths.PolicyRoot -Force
 
         $configSrc = Join-Path $root 'config\config.json'
+        Write-WPLog "Policy deploy: copying config from $configSrc"
         Copy-Item -LiteralPath $configSrc -Destination $paths.ConfigPath -Force
 
         $config = Read-WingetPatchingConfig -Path $paths.ConfigPath
@@ -246,14 +330,20 @@ try {
             throw "Bundled config invalid: $($validation.Errors -join '; ')"
         }
 
-        $null = Write-WingetPatchingExcludedAppsFile -Config $config -Path $paths.ExcludedAppsPath
+        Write-WPLog "Policy deploy: writing excluded_apps.txt to $excludedPath"
+        $null = Write-WingetPatchingExcludedAppsFile -Config $config -Path $excludedPath
 
-        # Deploy mods into WAU mods folder
-        if (-not (Test-Path -LiteralPath $paths.ModsDirectory)) {
-            New-Item -ItemType Directory -Path $paths.ModsDirectory -Force | Out-Null
+        $modSrc1 = Join-Path $root 'mods\_WAU-mods.ps1'
+        $modSrc2 = Join-Path $root 'mods\_WAU-mods-postsys.ps1'
+        if (-not (Test-Path -LiteralPath $modSrc1)) { throw "Package mod missing: $modSrc1" }
+        if (-not (Test-Path -LiteralPath $modSrc2)) { throw "Package mod missing: $modSrc2" }
+        if (-not (Test-Path -LiteralPath $modsDir)) {
+            Write-WPLog "Policy deploy: creating mods directory $modsDir"
+            New-Item -ItemType Directory -Path $modsDir -Force | Out-Null
         }
-        Copy-Item -LiteralPath (Join-Path $root 'mods\_WAU-mods.ps1') -Destination $paths.ModsDirectory -Force
-        Copy-Item -LiteralPath (Join-Path $root 'mods\_WAU-mods-postsys.ps1') -Destination $paths.ModsDirectory -Force
+        Write-WPLog "Policy deploy: copying mods into $modsDir"
+        Copy-Item -LiteralPath $modSrc1 -Destination $modsDir -Force
+        Copy-Item -LiteralPath $modSrc2 -Destination $modsDir -Force
 
         $status = Get-WingetPatchingStatusObject `
             -Config $config `
@@ -263,9 +353,9 @@ try {
             -WauVersion ([string]$VersionInfo.wau.version) `
             -ScriptVersion $script:ScriptVersion `
             -ConfigPath $paths.ConfigPath `
-            -ExcludedAppsPath $paths.ExcludedAppsPath
+            -ExcludedAppsPath $excludedPath
         $null = Write-WingetPatchingStatusFile -Status $status -Path $paths.StatusPath
-        Write-WPLog "Policy deployed to $($paths.PolicyRoot); excluded_apps at $($paths.ExcludedAppsPath)"
+        Write-WPLog "Policy deployed to $($paths.PolicyRoot); excluded_apps at $excludedPath; mods at $modsDir"
     }
 
     Write-WPLog "Install-WingetPatching.ps1 v$script:ScriptVersion starting; packageRoot=$root"
@@ -273,16 +363,24 @@ try {
         throw 'Install-WingetPatching.ps1 must run on Windows.'
     }
 
+    Write-WPLog 'Step: read version.json'
     $ver = Get-PackageVersionInfo
+
+    Write-WPLog 'Step: Install-PinnedWau'
     Install-PinnedWau -VersionInfo $ver
+
+    Write-WPLog 'Step: Set-WauSundayTaskHardening'
     Set-WauSundayTaskHardening
+
+    Write-WPLog 'Step: Install-PolicyBundle'
     Install-PolicyBundle -VersionInfo $ver
+
     Write-WPLog 'Install/repair succeeded'
     exit 0
 }
 catch {
     $msg = $_.Exception.Message
     if ([string]::IsNullOrWhiteSpace($msg)) { $msg = [string]$_ }
-    Write-WPFailure -Message $msg
+    Write-WPFailure -Message $msg -ErrorRecord $_
     exit 1
 }

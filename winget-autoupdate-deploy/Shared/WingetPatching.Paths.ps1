@@ -7,15 +7,80 @@
 
 $script:WingetPatchingPathBag = $null
 
+function Test-WingetPatchingWauInstallDir {
+    <#
+    .SYNOPSIS
+      True when a directory looks like a WAU install root (has winget-upgrade.ps1).
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$Path
+    )
+    if ([string]::IsNullOrWhiteSpace($Path)) { return $false }
+    if (-not (Test-Path -LiteralPath $Path)) { return $false }
+    return (Test-Path -LiteralPath (Join-Path $Path 'winget-upgrade.ps1'))
+}
+
+function Resolve-WingetPatchingWauInstallDir {
+    <#
+    .SYNOPSIS
+      Locate the WAU install directory for v2.12.x.
+    .DESCRIPTION
+      Upstream WiX default is Program Files\Winget-AutoUpdate and writes
+      InstallLocation under HKLM:\SOFTWARE\Romanitho\Winget-AutoUpdate.
+      Also check ProgramData in case INSTALLDIR was overridden. Prefer a
+      directory that contains winget-upgrade.ps1.
+    #>
+    [CmdletBinding()]
+    param(
+        [string]$Preferred = ''
+    )
+
+    $candidates = New-Object System.Collections.Generic.List[string]
+
+    function Add-Dir([string]$Path) {
+        if ([string]::IsNullOrWhiteSpace($Path)) { return }
+        $trimmed = $Path.TrimEnd('\', '/')
+        if (-not [string]::IsNullOrWhiteSpace($trimmed) -and -not $candidates.Contains($trimmed)) {
+            [void]$candidates.Add($trimmed)
+        }
+    }
+
+    Add-Dir $Preferred
+
+    try {
+        $reg = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Romanitho\Winget-AutoUpdate' -ErrorAction SilentlyContinue
+        if ($reg -and $reg.InstallLocation) {
+            Add-Dir ([string]$reg.InstallLocation)
+        }
+    }
+    catch {
+        Write-Verbose "WAU InstallLocation registry read skipped: $($_.Exception.Message)"
+    }
+
+    $programFiles = if (${env:ProgramFiles}) { ${env:ProgramFiles} } else { '/tmp/ProgramFiles' }
+    $programData = if ($env:ProgramData) { $env:ProgramData } else { '/tmp/ProgramData' }
+    Add-Dir (Join-Path $programFiles 'Winget-AutoUpdate')
+    Add-Dir (Join-Path $programData 'Winget-AutoUpdate')
+
+    foreach ($c in $candidates) {
+        if (Test-WingetPatchingWauInstallDir -Path $c) {
+            return $c
+        }
+    }
+
+    # Default even if not installed yet (install/repair will create under Program Files).
+    return (Join-Path $programFiles 'Winget-AutoUpdate')
+}
+
 function Get-WingetPatchingDefaultPathBag {
     [CmdletBinding()]
     param()
 
     $programData = if ($env:ProgramData) { $env:ProgramData } else { '/tmp/ProgramData' }
-    $programFiles = if (${env:ProgramFiles}) { ${env:ProgramFiles} } else { '/tmp/ProgramFiles' }
-
     $policyRoot = Join-Path $programData 'Winget-Patching'
-    $wauRoot = Join-Path $programFiles 'Winget-AutoUpdate'
+    $wauRoot = Resolve-WingetPatchingWauInstallDir
 
     [pscustomobject]@{
         PolicyRoot       = $policyRoot
@@ -25,6 +90,8 @@ function Get-WingetPatchingDefaultPathBag {
         WauInstallDir    = $wauRoot
         ExcludedAppsPath = Join-Path $wauRoot 'excluded_apps.txt'
         ModsDirectory    = Join-Path $wauRoot 'mods'
+        # WAU 2.12 registers tasks under TaskPath 'WAU' (see WAU-MSI_Actions.ps1).
+        WauTaskPath      = '\WAU\'
         WauTaskName      = 'Winget-AutoUpdate'
         WauUserTaskName  = 'Winget-AutoUpdate-UserContext'
     }

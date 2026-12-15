@@ -16,6 +16,7 @@ BeforeAll {
         WauInstallDir    = Join-Path $script:TestRoot 'WAU'
         ExcludedAppsPath = Join-Path $script:TestRoot 'WAU/excluded_apps.txt'
         ModsDirectory    = Join-Path $script:TestRoot 'WAU/mods'
+        WauTaskPath      = '\WAU\'
         WauTaskName      = 'Winget-AutoUpdate'
         WauUserTaskName  = 'Winget-AutoUpdate-UserContext'
     }
@@ -174,5 +175,47 @@ Describe 'Resolve-WingetPatchingPackageRoot' {
         finally {
             Remove-Item -LiteralPath $missing -Recurse -Force
         }
+    }
+}
+
+Describe 'Resolve-WingetPatchingWauInstallDir' {
+    It 'prefers a Preferred directory that contains winget-upgrade.ps1' {
+        $dir = Join-Path ([System.IO.Path]::GetTempPath()) ("wau-pref-" + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        try {
+            Set-Content -LiteralPath (Join-Path $dir 'winget-upgrade.ps1') -Value '# stub' -Encoding utf8
+            $resolved = Resolve-WingetPatchingWauInstallDir -Preferred $dir
+            $resolved | Should -Be $dir.TrimEnd('\', '/')
+            (Test-WingetPatchingWauInstallDir -Path $resolved) | Should -BeTrue
+        }
+        finally {
+            Remove-Item -LiteralPath $dir -Recurse -Force
+        }
+    }
+
+    It 'falls back to Program Files path when Preferred is empty/missing marker' {
+        $resolved = Resolve-WingetPatchingWauInstallDir -Preferred ''
+        $resolved | Should -Match 'Winget-AutoUpdate'
+    }
+
+    It 'default path bag includes WauTaskPath \\WAU\\' {
+        Reset-WingetPatchingPathBag
+        $bag = Get-WingetPatchingDefaultPathBag
+        $bag.WauTaskPath | Should -Be '\WAU\'
+        $bag.WauTaskName | Should -Be 'Winget-AutoUpdate'
+        # restore test override
+        $paths = [pscustomobject]@{
+            PolicyRoot       = $script:TestRoot
+            ConfigPath       = Join-Path $script:TestRoot 'config.json'
+            StatusPath       = Join-Path $script:TestRoot 'status.json'
+            LogDirectory     = Join-Path $script:TestRoot 'logs'
+            WauInstallDir    = Join-Path $script:TestRoot 'WAU'
+            ExcludedAppsPath = Join-Path $script:TestRoot 'WAU/excluded_apps.txt'
+            ModsDirectory    = Join-Path $script:TestRoot 'WAU/mods'
+            WauTaskPath      = '\WAU\'
+            WauTaskName      = 'Winget-AutoUpdate'
+            WauUserTaskName  = 'Winget-AutoUpdate-UserContext'
+        }
+        Set-WingetPatchingPathBag -PathBag $paths
     }
 }
