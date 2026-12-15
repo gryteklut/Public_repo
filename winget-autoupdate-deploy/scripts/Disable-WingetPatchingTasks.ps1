@@ -24,6 +24,9 @@ try {
     exit 0
 }
 catch {
-    Write-Error $_
+    $msg = $_.Exception.Message
+    if ([string]::IsNullOrWhiteSpace($msg)) { $msg = [string]$_ }
+    Write-Output ("[{0}] [ERROR] {1}" -f ([DateTime]::UtcNow.ToString('o')), $msg)
+    Write-Error -Message $msg -ErrorAction Continue
     exit 1
 }

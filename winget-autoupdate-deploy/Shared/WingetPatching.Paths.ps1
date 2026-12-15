@@ -57,3 +57,74 @@ function Get-WingetPatchingPathBag {
     }
     return $script:WingetPatchingPathBag
 }
+
+function Resolve-WingetPatchingPackageRoot {
+    <#
+    .SYNOPSIS
+      Locate the package root that contains version.json.
+    .DESCRIPTION
+      Windows PowerShell 5.1 can leave $PSScriptRoot empty when launched via
+      powershell.exe -File. Prefer an explicit -PackageRoot, then fall back to
+      script-directory candidates (PSScriptRoot, MyInvocation path, PSCommandPath,
+      current directory) and each candidate's parent.
+    #>
+    [CmdletBinding()]
+    param(
+        [string]$PackageRoot = '',
+        [string]$ScriptRoot = '',
+        [string]$InvocationPath = '',
+        [string]$CommandPath = '',
+        [string]$CurrentDirectory = ''
+    )
+
+    $candidates = New-Object System.Collections.Generic.List[string]
+
+    function Add-Candidate {
+        param([string]$Path)
+        if ([string]::IsNullOrWhiteSpace($Path)) { return }
+        try {
+            $full = [System.IO.Path]::GetFullPath($Path)
+        }
+        catch {
+            $full = $Path.TrimEnd('\', '/')
+        }
+        if (-not [string]::IsNullOrWhiteSpace($full) -and -not $candidates.Contains($full)) {
+            [void]$candidates.Add($full)
+        }
+    }
+
+    Add-Candidate -Path $PackageRoot
+
+    $scriptDir = $null
+    if (-not [string]::IsNullOrWhiteSpace($ScriptRoot)) {
+        $scriptDir = $ScriptRoot
+    }
+    elseif (-not [string]::IsNullOrWhiteSpace($InvocationPath)) {
+        $scriptDir = Split-Path -Parent $InvocationPath
+    }
+    elseif (-not [string]::IsNullOrWhiteSpace($CommandPath)) {
+        $scriptDir = Split-Path -Parent $CommandPath
+    }
+    elseif (-not [string]::IsNullOrWhiteSpace($CurrentDirectory)) {
+        $scriptDir = $CurrentDirectory
+    }
+    else {
+        $scriptDir = (Get-Location).Path
+    }
+
+    Add-Candidate -Path $scriptDir
+    if (-not [string]::IsNullOrWhiteSpace($scriptDir)) {
+        $parent = Split-Path -Parent $scriptDir
+        Add-Candidate -Path $parent
+    }
+
+    foreach ($c in $candidates) {
+        $versionPath = Join-Path $c 'version.json'
+        if (Test-Path -LiteralPath $versionPath) {
+            return (Resolve-Path -LiteralPath $c).Path
+        }
+    }
+
+    $tried = if ($candidates.Count -gt 0) { $candidates -join '; ' } else { '(none)' }
+    throw "Could not locate package root (version.json not found). Tried: $tried. Pass -PackageRoot to the package folder that contains version.json."
+}

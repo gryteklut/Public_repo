@@ -134,3 +134,45 @@ Describe 'WingetPatching config' {
         $obj.Message | Should -Match 'paused'
     }
 }
+
+Describe 'Resolve-WingetPatchingPackageRoot' {
+    It 'resolves when PackageRoot points at the package folder' {
+        $pkg = Split-Path -Parent $PSScriptRoot
+        $resolved = Resolve-WingetPatchingPackageRoot -PackageRoot $pkg
+        $resolved | Should -Be (Resolve-Path -LiteralPath $pkg).Path
+        Test-Path -LiteralPath (Join-Path $resolved 'version.json') | Should -BeTrue
+    }
+
+    It 'resolves when ScriptRoot is the scripts folder (parent has version.json)' {
+        $pkg = Split-Path -Parent $PSScriptRoot
+        $scripts = Join-Path $pkg 'scripts'
+        $resolved = Resolve-WingetPatchingPackageRoot -PackageRoot '' -ScriptRoot $scripts
+        $resolved | Should -Be (Resolve-Path -LiteralPath $pkg).Path
+    }
+
+    It 'resolves via InvocationPath when ScriptRoot is empty (PS 5.1 -File case)' {
+        $pkg = Split-Path -Parent $PSScriptRoot
+        $install = Join-Path $pkg 'scripts/Install-WingetPatching.ps1'
+        $resolved = Resolve-WingetPatchingPackageRoot -PackageRoot '' -ScriptRoot '' -InvocationPath $install
+        $resolved | Should -Be (Resolve-Path -LiteralPath $pkg).Path
+    }
+
+    It 'resolves via PSCommandPath when ScriptRoot and InvocationPath are empty' {
+        $pkg = Split-Path -Parent $PSScriptRoot
+        $install = Join-Path $pkg 'scripts/Install-WingetPatching.ps1'
+        $resolved = Resolve-WingetPatchingPackageRoot -PackageRoot '' -ScriptRoot '' -InvocationPath '' -CommandPath $install
+        $resolved | Should -Be (Resolve-Path -LiteralPath $pkg).Path
+    }
+
+    It 'throws a clear error when version.json cannot be found' {
+        $missing = Join-Path ([System.IO.Path]::GetTempPath()) ("wp-missing-" + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $missing -Force | Out-Null
+        try {
+            { Resolve-WingetPatchingPackageRoot -PackageRoot $missing -ScriptRoot $missing -CurrentDirectory $missing } |
+                Should -Throw -ExpectedMessage '*version.json*'
+        }
+        finally {
+            Remove-Item -LiteralPath $missing -Recurse -Force
+        }
+    }
+}
