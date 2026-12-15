@@ -9,7 +9,8 @@
 param(
     # Default empty: $PSScriptRoot can be '' on Windows PowerShell 5.1 (-File), which breaks Join-Path.
     [string]$PackageRoot = '',
-    [string]$ConfigSource
+    [string]$ConfigSource,
+    [string]$RemovalListSource = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -92,7 +93,10 @@ try {
         Copy-Item -Path (Join-Path $sharedSrc '*') -Destination $sharedDest -Force
     }
 
-    $removalSrc = Join-Path $root 'config\removal_list.json'
+    $removalSrc = $RemovalListSource
+    if ([string]::IsNullOrWhiteSpace($removalSrc)) {
+        $removalSrc = Join-Path $root 'config\removal_list.json'
+    }
     if (Test-Path -LiteralPath $removalSrc) {
         Copy-Item -LiteralPath $removalSrc -Destination (Join-Path $paths.PolicyRoot 'removal_list.json') -Force
     }

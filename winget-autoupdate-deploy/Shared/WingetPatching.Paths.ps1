@@ -83,17 +83,22 @@ function Get-WingetPatchingDefaultPathBag {
     $wauRoot = Resolve-WingetPatchingWauInstallDir
 
     [pscustomobject]@{
-        PolicyRoot       = $policyRoot
-        ConfigPath       = Join-Path $policyRoot 'config.json'
-        StatusPath       = Join-Path $policyRoot 'status.json'
-        LogDirectory     = Join-Path $policyRoot 'logs'
-        WauInstallDir    = $wauRoot
-        ExcludedAppsPath = Join-Path $wauRoot 'excluded_apps.txt'
-        ModsDirectory    = Join-Path $wauRoot 'mods'
+        PolicyRoot         = $policyRoot
+        ConfigPath         = Join-Path $policyRoot 'config.json'
+        StatusPath         = Join-Path $policyRoot 'status.json'
+        SyncSettingsPath   = Join-Path $policyRoot 'sync.json'
+        RemovalListPath    = Join-Path $policyRoot 'removal_list.json'
+        LogDirectory       = Join-Path $policyRoot 'logs'
+        ScriptsDirectory   = Join-Path $policyRoot 'scripts'
+        WauInstallDir      = $wauRoot
+        ExcludedAppsPath   = Join-Path $wauRoot 'excluded_apps.txt'
+        ModsDirectory      = Join-Path $wauRoot 'mods'
         # WAU 2.12 registers tasks under TaskPath 'WAU' (see WAU-MSI_Actions.ps1).
-        WauTaskPath      = '\WAU\'
-        WauTaskName      = 'Winget-AutoUpdate'
-        WauUserTaskName  = 'Winget-AutoUpdate-UserContext'
+        WauTaskPath        = '\WAU\'
+        WauTaskName        = 'Winget-AutoUpdate'
+        WauUserTaskName    = 'Winget-AutoUpdate-UserContext'
+        SyncTaskPath       = '\Winget-Patching\'
+        SyncTaskName       = 'Sync-Config'
     }
 }
 

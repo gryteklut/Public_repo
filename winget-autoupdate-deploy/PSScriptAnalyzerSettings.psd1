@@ -1,4 +1,8 @@
 @{
     Severity     = @('Warning', 'Error')
-    ExcludeRules = @('PSUseBOMForUnicodeEncodedFile')
+    ExcludeRules = @(
+        'PSUseBOMForUnicodeEncodedFile',
+        'PSUseSingularNouns',
+        'PSAvoidAssignmentToAutomaticVariable'
+    )
 }

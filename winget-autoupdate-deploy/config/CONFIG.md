@@ -6,15 +6,18 @@ Operators edit **only** this file. `excluded_apps.txt` is generated automaticall
 |-------|------|----------|-------|
 | `schemaVersion` | int | yes | Currently `1` |
 | `configVersion` | int | yes | Bump when you change policy (for status/tracking) |
-| `ring` | string | no | e.g. `pilot`, `stage`, `prod` |
+| `ring` | string | no | e.g. `pilot`, `alle`, `stage`, `prod` |
 | `paused` | bool | yes | `true` = skip all upgrades |
-| `mode` | string | no | `blocklist` (default) or `allowlist` (emergency only; agent uses blocklist file) |
+| `mode` | string | no | `blocklist` (default) or `allowlist` (mirrors `updateMode`; WAU still uses the blocklist file) |
+| `updateMode` | string | no | `all` (default) or `selected`. GUI field; `selected` requires `includedApps` |
+| `includedApps` | string[] | no | Winget IDs to update when `updateMode` is `selected` (default `[]`) |
+| `configUrl` | string | no | Optional remote URL for this config (informational / GUI export). Device sync uses `ProgramData\Winget-Patching\sync.json` |
 | `excludedApps` | string[] | yes | Winget package IDs to skip (may be `[]`) |
 | `pinnedApps` | object[] | no | `{ "id": "Vendor.App", "version": "1.2.3" }` — written as WAU `mods/<id>-arguments.txt` with `--version` |
 | `lockMajorVersion` | bool | no | When `true`, lock **every** installed winget package to its currently installed major (`N.*`) |
 | `majorLockedApps` | (string\|object)[] | no | Per-app major locks. String = package id (lock to installed major). Object = `{ "id": "Vendor.App", "maxMajor": 1 }`. |
 | `seriesMaps` | object[] | no | Remap miscorrelated series. Example: KeePass 1.x must use `DominikReichl.KeePass.Classic`; `{ "fromId": "DominikReichl.KeePass", "toId": "DominikReichl.KeePass.Classic", "whenMajor": 1, "displayNameMatch": "KeePass" }` excludes the 2.x id and writes a WAU `-preinstall.ps1` skip mod. |
-| `removeApps` | (string\|object)[] | no | Winget ids to uninstall via `Remove-WingetPatchingApps.ps1` and to keep excluded from WAU. Detailed entries live in `config/removal_list.json` (Firefox, Firefox ESR, Acrobat Reader, Notepad++, 7-Zip). |
+| `removeApps` | (string\|object)[] | no | Winget ids to uninstall via `Remove-WingetPatchingApps.ps1` and to keep excluded from WAU. Detailed entries live in `config/removal_list.json` (Firefox, Firefox ESR, Acrobat Reader, Notepad++, 7-Zip). Optional per-app `notificationMessage` in the removal list must be English (e.g. `{AppName} is being removed from your computer by IT`). |
 | `schedule` | object | no | Documented intent; MSI install uses Sunday 11:00 + logon + ≤2h delay |
 | `notificationLevel` | string | no | WAU installed with `Full` |
 

@@ -6,31 +6,36 @@
       "id": "Mozilla.Firefox",
       "displayNameMatch": "Mozilla Firefox",
       "scope": "machine",
-      "killProcesses": ["firefox"]
+      "killProcesses": ["firefox"],
+      "notificationMessage": "Mozilla Firefox is being removed from your computer by IT"
     },
     {
       "id": "Mozilla.Firefox.ESR",
       "displayNameMatch": "Firefox ESR",
       "scope": "machine",
-      "killProcesses": ["firefox"]
+      "killProcesses": ["firefox"],
+      "notificationMessage": "Firefox ESR is being removed from your computer by IT"
     },
     {
       "id": "Adobe.Acrobat.Reader.64-bit",
       "displayNameMatch": "Adobe Acrobat",
       "scope": "machine",
-      "killProcesses": ["AcroRd32", "Acrobat"]
+      "killProcesses": ["AcroRd32", "Acrobat"],
+      "notificationMessage": "Adobe Acrobat is being removed from your computer by IT"
     },
     {
       "id": "Notepad++.Notepad++",
       "displayNameMatch": "Notepad\\+\\+",
       "scope": "machine",
-      "killProcesses": ["notepad++"]
+      "killProcesses": ["notepad++"],
+      "notificationMessage": "Notepad++ is being removed from your computer by IT"
     },
     {
       "id": "7zip.7zip",
       "displayNameMatch": "7-Zip",
       "scope": "machine",
-      "killProcesses": ["7zFM", "7zG", "7z"]
+      "killProcesses": ["7zFM", "7zG", "7z"],
+      "notificationMessage": "7-Zip is being removed from your computer by IT"
     }
   ]
 }

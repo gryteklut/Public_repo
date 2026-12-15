@@ -15,7 +15,14 @@
 [CmdletBinding(SupportsShouldProcess)]
 param(
     # Default empty: $PSScriptRoot can be '' on Windows PowerShell 5.1 (-File), which breaks Join-Path.
-    [string]$PackageRoot = ''
+    [string]$PackageRoot = '',
+
+    # Optional remote sync (empty = do not register scheduled sync).
+    [string]$ConfigUrl = '',
+    [string]$RemovalListUrl = '',
+    [string]$ConfigSha256 = '',
+    [string]$RemovalListSha256 = '',
+    [string]$SyncBaseUrl = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -361,6 +368,144 @@ try {
             -ExcludedAppsPath $excludedPath
         $null = Write-WingetPatchingStatusFile -Status $status -Path $paths.StatusPath
         Write-WPLog "Policy deployed to $($paths.PolicyRoot); excluded_apps at $excludedPath; mods at $modsDir"
+
+        # Keep device-side sync + deploy helpers under PolicyRoot for scheduled sync.
+        $scriptsDest = if ($paths.PSObject.Properties['ScriptsDirectory']) { $paths.ScriptsDirectory } else { Join-Path $paths.PolicyRoot 'scripts' }
+        New-Item -ItemType Directory -Path $scriptsDest -Force | Out-Null
+        foreach ($name in @(
+                'Sync-WingetPatchingConfig.ps1',
+                'Deploy-WingetPatchingConfig.ps1',
+                'Remove-WingetPatchingApps.ps1'
+            )) {
+            $src = Join-Path $root "scripts\$name"
+            if (Test-Path -LiteralPath $src) {
+                Copy-Item -LiteralPath $src -Destination $scriptsDest -Force
+                Write-WPLog "Policy deploy: copied $name to $scriptsDest"
+            }
+        }
+    }
+
+    function Write-WingetPatchingSyncSetting {
+        [CmdletBinding(SupportsShouldProcess)]
+        param(
+            [string]$ConfigUrl,
+            [string]$RemovalListUrl,
+            [string]$ConfigSha256,
+            [string]$RemovalListSha256,
+            [string]$SyncBaseUrl,
+            [string]$Ring = ''
+        )
+
+        $paths = Get-WingetPatchingPathBag
+        $syncPath = if ($paths.PSObject.Properties['SyncSettingsPath']) { $paths.SyncSettingsPath } else { Join-Path $paths.PolicyRoot 'sync.json' }
+
+        if ([string]::IsNullOrWhiteSpace($ConfigUrl) -and [string]::IsNullOrWhiteSpace($SyncBaseUrl)) {
+            if (Test-Path -LiteralPath $syncPath) {
+                if ($PSCmdlet.ShouldProcess($syncPath, 'Clear sync settings (empty URL)')) {
+                    $empty = @{
+                        schemaVersion       = 1
+                        ring                = $Ring
+                        configUrl           = ''
+                        removalListUrl      = ''
+                        configSha256        = ''
+                        removalListSha256   = ''
+                        baseUrl             = ''
+                    }
+                    ($empty | ConvertTo-Json -Depth 6) | Set-Content -LiteralPath $syncPath -Encoding utf8
+                    Write-WPLog "Cleared sync URL in $syncPath (scheduled sync becomes no-op)"
+                }
+            }
+            return $false
+        }
+
+        if ([string]::IsNullOrWhiteSpace($ConfigUrl) -and -not [string]::IsNullOrWhiteSpace($SyncBaseUrl)) {
+            $base = $SyncBaseUrl.TrimEnd('/')
+            if ($Ring) {
+                $ConfigUrl = "$base/$Ring/config.json"
+                if ([string]::IsNullOrWhiteSpace($RemovalListUrl)) {
+                    $RemovalListUrl = "$base/$Ring/removal_list.json"
+                }
+            }
+            else {
+                $ConfigUrl = "$base/config.json"
+                if ([string]::IsNullOrWhiteSpace($RemovalListUrl)) {
+                    $RemovalListUrl = "$base/removal_list.json"
+                }
+            }
+        }
+
+        $payload = @{
+            schemaVersion     = 1
+            ring              = $Ring
+            configUrl         = $ConfigUrl
+            removalListUrl    = $RemovalListUrl
+            configSha256      = $ConfigSha256
+            removalListSha256 = $RemovalListSha256
+            baseUrl           = $SyncBaseUrl
+        }
+        if ($PSCmdlet.ShouldProcess($syncPath, 'Write sync.json')) {
+            New-Item -ItemType Directory -Path $paths.PolicyRoot -Force | Out-Null
+            ($payload | ConvertTo-Json -Depth 6) | Set-Content -LiteralPath $syncPath -Encoding utf8
+            Write-WPLog "Wrote sync settings configUrl=$ConfigUrl"
+        }
+        return $true
+    }
+
+    function Register-WingetPatchingSyncTask {
+        [CmdletBinding(SupportsShouldProcess)]
+        param([bool]$Enabled)
+
+        $paths = Get-WingetPatchingPathBag
+        $taskName = if ($paths.PSObject.Properties['SyncTaskName']) { [string]$paths.SyncTaskName } else { 'Sync-Config' }
+        $taskPath = if ($paths.PSObject.Properties['SyncTaskPath']) { [string]$paths.SyncTaskPath } else { '\Winget-Patching\' }
+        if ($taskPath -notmatch '\\$') { $taskPath = $taskPath + '\' }
+        if ($taskPath -notmatch '^\\') { $taskPath = '\' + $taskPath }
+        $full = "${taskPath}${taskName}"
+
+        $scriptsDest = if ($paths.PSObject.Properties['ScriptsDirectory']) { $paths.ScriptsDirectory } else { Join-Path $paths.PolicyRoot 'scripts' }
+        $syncScript = Join-Path $scriptsDest 'Sync-WingetPatchingConfig.ps1'
+        if (-not (Test-Path -LiteralPath $syncScript)) {
+            $syncScript = Join-Path $root 'scripts\Sync-WingetPatchingConfig.ps1'
+        }
+
+        if (-not $Enabled) {
+            $existing = Get-ScheduledTask -TaskName $taskName -TaskPath $taskPath -ErrorAction SilentlyContinue
+            if ($existing) {
+                if ($PSCmdlet.ShouldProcess($full, 'Unregister sync task (no config URL)')) {
+                    Unregister-ScheduledTask -TaskName $taskName -TaskPath $taskPath -Confirm:$false -ErrorAction SilentlyContinue
+                    Write-WPLog "Removed scheduled sync task $full (config URL empty)"
+                }
+            }
+            else {
+                Write-WPLog 'Sync task not registered (config URL empty)'
+            }
+            return
+        }
+
+        if (-not (Test-Path -LiteralPath $syncScript)) {
+            throw "Sync script missing; cannot register task: $syncScript"
+        }
+
+        if (-not $PSCmdlet.ShouldProcess($full, 'Register sync task (logon + every 6 hours)')) {
+            return
+        }
+
+        $arg = "-NoProfile -ExecutionPolicy Bypass -File `"$syncScript`" -PackageRoot `"$($paths.PolicyRoot)`""
+        $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arg
+        $triggers = @(
+            (New-ScheduledTaskTrigger -AtLogOn),
+            (New-ScheduledTaskTrigger -Once -At (Get-Date).Date.AddMinutes(15) `
+                -RepetitionInterval (New-TimeSpan -Hours 6) `
+                -RepetitionDuration (New-TimeSpan -Days 3650))
+        )
+        $principal = New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -RunLevel Highest
+        $settings = New-ScheduledTaskSettingsSet -Compatibility Win8 -StartWhenAvailable `
+            -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+            -ExecutionTimeLimit (New-TimeSpan -Hours 1)
+
+        $inputObject = New-ScheduledTask -Action $action -Trigger $triggers -Principal $principal -Settings $settings
+        Register-ScheduledTask -TaskName $taskName -TaskPath $taskPath -InputObject $inputObject -Force | Out-Null
+        Write-WPLog "Registered sync task $full (SYSTEM, logon + every 6h) -> $syncScript"
     }
 
     Write-WPLog "Install-WingetPatching.ps1 v$script:ScriptVersion starting; packageRoot=$root"
@@ -379,6 +524,25 @@ try {
 
     Write-WPLog 'Step: Install-PolicyBundle'
     Install-PolicyBundle -VersionInfo $ver
+
+    $ring = ''
+    try {
+        $liveCfg = Read-WingetPatchingConfig -Path (Get-WingetPatchingPathBag).ConfigPath
+        if ($liveCfg.ContainsKey('ring') -and $liveCfg.ring) { $ring = [string]$liveCfg.ring }
+    }
+    catch {
+        Write-WPLog "Could not read ring from live config: $($_.Exception.Message)" 'WARN'
+    }
+
+    Write-WPLog 'Step: Write-WingetPatchingSyncSetting / Register-WingetPatchingSyncTask'
+    $syncEnabled = Write-WingetPatchingSyncSetting `
+        -ConfigUrl $ConfigUrl `
+        -RemovalListUrl $RemovalListUrl `
+        -ConfigSha256 $ConfigSha256 `
+        -RemovalListSha256 $RemovalListSha256 `
+        -SyncBaseUrl $SyncBaseUrl `
+        -Ring $ring
+    Register-WingetPatchingSyncTask -Enabled:$syncEnabled
 
     Write-WPLog 'Install/repair succeeded'
     exit 0
