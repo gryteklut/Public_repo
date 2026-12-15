@@ -64,7 +64,7 @@ function Read-WingetPatchingConfig {
     if ($null -eq $config) {
         throw "Config JSON did not deserialize to an object: $Path"
     }
-    foreach ($listKey in @('excludedApps', 'pinnedApps', 'majorLockedApps', 'removeApps', 'seriesMaps')) {
+    foreach ($listKey in @('excludedApps', 'includedApps', 'pinnedApps', 'majorLockedApps', 'removeApps', 'seriesMaps')) {
         if (-not $config.ContainsKey($listKey)) { continue }
         if ($null -eq $config[$listKey]) {
             $config[$listKey] = @()
@@ -88,6 +88,21 @@ function Read-WingetPatchingConfig {
     }
     elseif ($config['lockMajorVersion'] -isnot [bool]) {
         $config['lockMajorVersion'] = ($config['lockMajorVersion'] -in @($true, 1, 'true', 'True'))
+    }
+    # Safe defaults for GUI / sync fields (backward compatible).
+    if (-not $config.ContainsKey('updateMode') -or [string]::IsNullOrWhiteSpace([string]$config['updateMode'])) {
+        if ($config.ContainsKey('mode') -and [string]$config['mode'] -eq 'allowlist') {
+            $config['updateMode'] = 'selected'
+        }
+        else {
+            $config['updateMode'] = 'all'
+        }
+    }
+    if (-not $config.ContainsKey('includedApps') -or $null -eq $config['includedApps']) {
+        $config['includedApps'] = @()
+    }
+    if (-not $config.ContainsKey('configUrl') -or $null -eq $config['configUrl']) {
+        $config['configUrl'] = ''
     }
     return $config
 }
@@ -142,6 +157,47 @@ function Test-WingetPatchingConfig {
 
     if ($Config.ContainsKey('mode') -and $Config.mode -notin @('blocklist', 'allowlist', $null, '')) {
         $errors.Add("mode must be 'blocklist' or 'allowlist' when set")
+    }
+
+    if ($Config.ContainsKey('updateMode') -and $null -ne $Config.updateMode -and "$($Config.updateMode)" -ne '') {
+        if ($Config.updateMode -notin @('all', 'selected')) {
+            $errors.Add("updateMode must be 'all' or 'selected' when set")
+        }
+        elseif ("$($Config.updateMode)" -eq 'selected') {
+            $inc = @()
+            if ($Config.ContainsKey('includedApps') -and $null -ne $Config.includedApps) {
+                $rawInc = $Config.includedApps
+                if ($rawInc -is [string]) { $rawInc = @([string]$rawInc) }
+                $inc = @($rawInc | Where-Object { $_ -and -not [string]::IsNullOrWhiteSpace([string]$_) })
+            }
+            if ($inc.Count -eq 0) {
+                $errors.Add('updateMode=selected requires at least one includedApps entry')
+            }
+        }
+    }
+
+    if ($Config.ContainsKey('includedApps') -and $null -ne $Config.includedApps) {
+        if ($Config.includedApps -is [string]) {
+            $Config.includedApps = @([string]$Config.includedApps)
+        }
+        if ($Config.includedApps -isnot [System.Collections.IEnumerable] -or $Config.includedApps -is [hashtable]) {
+            $errors.Add('includedApps must be an array of strings')
+        }
+        else {
+            foreach ($id in @($Config.includedApps)) {
+                if ($null -eq $id -or [string]::IsNullOrWhiteSpace([string]$id)) {
+                    $errors.Add('includedApps entries must be non-empty strings')
+                    break
+                }
+            }
+        }
+    }
+
+    if ($Config.ContainsKey('configUrl') -and $null -ne $Config.configUrl -and "$($Config.configUrl)" -ne '') {
+        $url = [string]$Config.configUrl
+        if ($url -notmatch '^(https?|file)://' -and $url -notmatch '^[A-Za-z]:\\') {
+            $errors.Add('configUrl must be an http(s)/file URL or a local path when set')
+        }
     }
 
     if ($Config.ContainsKey('pinnedApps') -and $null -ne $Config.pinnedApps) {
@@ -793,12 +849,25 @@ function ConvertTo-WingetPatchingConfigPlainHashtable {
         [string[]]$RemoveAppsOverride = $null
     )
 
+    $updateMode = 'all'
+    if ($Config.ContainsKey('updateMode') -and -not [string]::IsNullOrWhiteSpace([string]$Config.updateMode)) {
+        $updateMode = [string]$Config.updateMode
+    }
+    elseif ($Config.ContainsKey('mode') -and [string]$Config.mode -eq 'allowlist') {
+        $updateMode = 'selected'
+    }
+    $mode = if ($updateMode -eq 'selected') { 'allowlist' } else {
+        if ($Config.ContainsKey('mode') -and $Config.mode) { [string]$Config.mode } else { 'blocklist' }
+    }
+
     $plain = @{
         schemaVersion     = $Config.schemaVersion
         configVersion     = $Config.configVersion
         ring              = $Config.ring
         paused            = [bool](Get-WingetPatchingPaused -Config $Config)
-        mode              = $Config.mode
+        mode              = $mode
+        updateMode        = $updateMode
+        includedApps      = @()
         excludedApps      = @($Config.excludedApps)
         pinnedApps        = @()
         lockMajorVersion  = [bool]$Config.lockMajorVersion
@@ -807,6 +876,7 @@ function ConvertTo-WingetPatchingConfigPlainHashtable {
         removeApps        = @()
         notificationLevel = $Config.notificationLevel
         removalNotify     = $null
+        configUrl         = $(if ($Config.ContainsKey('configUrl') -and $Config.configUrl) { [string]$Config.configUrl } else { '' })
     }
     if ($Config.ContainsKey('removalNotify') -and $Config.removalNotify) {
         $rn = ConvertTo-WingetPatchingHashtable $Config.removalNotify
@@ -816,6 +886,17 @@ function ConvertTo-WingetPatchingConfigPlainHashtable {
                 if ($rn.ContainsKey($k) -and $null -ne $rn[$k]) { $plain.removalNotify[$k] = $rn[$k] }
             }
         }
+    }
+    if ($Config.ContainsKey('includedApps') -and $null -ne $Config.includedApps) {
+        $inc = New-Object System.Collections.ArrayList
+        $rawInc = $Config.includedApps
+        if ($rawInc -is [string]) { $rawInc = @([string]$rawInc) }
+        foreach ($x in @($rawInc)) {
+            if ($x -and -not [string]::IsNullOrWhiteSpace([string]$x)) {
+                [void]$inc.Add([string]$x.Trim())
+            }
+        }
+        $plain.includedApps = @($inc.ToArray())
     }
     if ($Config.ContainsKey('pinnedApps') -and $Config.pinnedApps) {
         $pins = New-Object System.Collections.ArrayList
@@ -1033,8 +1114,8 @@ function Invoke-WingetPatchingConfigPrep {
     $paused = Get-WingetPatchingPaused -Config $config
 
     $majorLock = $null
-    $isWindows = ($env:OS -eq 'Windows_NT') -or ($PSVersionTable.PSEdition -eq 'Desktop') -or ($IsWindows -eq $true)
-    if ($isWindows -and -not $paused) {
+    $onWindows = ($env:OS -eq 'Windows_NT') -or ($PSVersionTable.PSEdition -eq 'Desktop') -or ($IsWindows -eq $true)
+    if ($onWindows -and -not $paused) {
         try {
             $majorLock = Invoke-WingetPatchingMajorLockRefresh -Config $config -ExcludedAppsPath $ExcludedAppsPath
         }

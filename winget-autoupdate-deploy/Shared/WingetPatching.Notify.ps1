@@ -106,19 +106,27 @@ function Get-WingetPatchingRemovalNotifySettings {
 
     $app = @{}
     if ($AppEntry -is [hashtable] -or $AppEntry -is [System.Collections.IDictionary]) {
-        foreach ($k in @('notify', 'notifyTitle', 'notifyMessage', 'notifyMessageAfter', 'notifyAfter')) {
+        foreach ($k in @('notify', 'notifyTitle', 'notifyMessage', 'notificationMessage', 'notifyMessageAfter', 'notifyAfter')) {
             if ($AppEntry.ContainsKey($k) -and $null -ne $AppEntry[$k]) { $app[$k] = $AppEntry[$k] }
         }
     }
     elseif ($AppEntry -and $AppEntry.PSObject) {
         foreach ($p in $AppEntry.PSObject.Properties) {
-            if ($p.Name -match '^notify') { $app[$p.Name] = $p.Value }
+            if ($p.Name -match '^(notify|notificationMessage)') { $app[$p.Name] = $p.Value }
         }
+    }
+    # Unified schema: notificationMessage (GUI/main) aliases notifyMessage (body override)
+    if ($app.ContainsKey('notificationMessage') -and -not $app.ContainsKey('notifyMessage')) {
+        $app['notifyMessage'] = $app['notificationMessage']
     }
 
     $enabled = $defaults.enabled
     if ($cfg.ContainsKey('enabled')) { $enabled = [bool]$cfg.enabled }
     if ($app.ContainsKey('notify')) { $enabled = [bool]$app.notify }
+    # Presence of notificationMessage implies notify unless explicitly false
+    if (-not $app.ContainsKey('notify') -and $app.ContainsKey('notificationMessage') -and $app.notificationMessage) {
+        $enabled = $true
+    }
 
     $title = [string]$defaults.title
     if ($cfg.ContainsKey('title') -and $cfg.title) { $title = [string]$cfg.title }

@@ -39,6 +39,39 @@ Describe 'WingetPatching config' {
         $cfg.ring | Should -Be 'pilot'
         @( $cfg.excludedApps ).Count | Should -Be 0
         (Get-WingetPatchingPaused -Config $cfg) | Should -BeFalse
+        $cfg.updateMode | Should -Be 'all'
+        @($cfg.includedApps).Count | Should -Be 0
+    }
+
+    It 'rejects updateMode=selected without includedApps' {
+        $cfg = @{
+            schemaVersion = 1
+            configVersion = 1
+            paused        = $false
+            excludedApps  = @()
+            updateMode    = 'selected'
+            includedApps  = @()
+        }
+        $v = Test-WingetPatchingConfig -Config $cfg
+        $v.IsValid | Should -BeFalse
+        ($v.Errors -join ' ') | Should -Match 'includedApps'
+    }
+
+    It 'accepts updateMode=selected with includedApps' {
+        $cfg = @{
+            schemaVersion = 1
+            configVersion = 1
+            paused        = $false
+            excludedApps  = @()
+            updateMode    = 'selected'
+            includedApps  = @('Vendor.App')
+        }
+        $v = Test-WingetPatchingConfig -Config $cfg
+        $v.IsValid | Should -BeTrue
+        $plain = ConvertTo-WingetPatchingConfigPlainHashtable -Config $cfg
+        $plain.updateMode | Should -Be 'selected'
+        @($plain.includedApps)[0] | Should -Be 'Vendor.App'
+        $plain.mode | Should -Be 'allowlist'
     }
 
     It 'rejects missing required fields' {

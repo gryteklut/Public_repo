@@ -1,9 +1,12 @@
 {
   "schemaVersion": 1,
-  "configVersion": 4,
+  "configVersion": 5,
   "ring": "pilot",
   "paused": false,
   "mode": "blocklist",
+  "updateMode": "all",
+  "includedApps": [],
+  "configUrl": "",
   "excludedApps": [],
   "pinnedApps": [],
   "lockMajorVersion": false,

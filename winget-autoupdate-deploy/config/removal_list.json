@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "Apps to uninstall and keep off the device. Also merged into WAU excluded_apps so they are not updated or reinstalled. Optional per-app notify* fields override config.removalNotify.",
+  "description": "Apps to uninstall and keep off the device. Also merged into WAU excluded_apps so they are not updated or reinstalled. Optional per-app notify / notifyMessage / notificationMessage override config.removalNotify (title defaults to {AppName}).",
   "apps": [
     {
       "id": "Mozilla.Firefox",

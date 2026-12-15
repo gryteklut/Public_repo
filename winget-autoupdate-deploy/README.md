@@ -6,27 +6,46 @@ Automated third-party app updates using [Winget-AutoUpdate (WAU)](https://github
 
 ## What operators edit
 
-Edit **only** `config/config.json` (see `config/CONFIG.md`).
+Edit **only** `config/config.json` (see `config/CONFIG.md`), or use the static GUI:
+
+- Open `gui/index.html` in a browser (no build step). Configure rings, export `config.json` / `removal_list.json` / RMM install script, then upload the files to your storage manually.
 
 - `excludedApps`: winget package IDs to skip (empty = update everything, including browsers).
+- `updateMode` / `includedApps`: `all` (default) or `selected` with an allow-intent list (WAU still applies the generated blocklist; keep exclusions for apps that must never upgrade).
 - `paused`: `true` skips upgrades on the next WAU run.
 - `pinnedApps`: optional `{ "id", "version" }` pins.
 - `majorLockedApps` / `lockMajorVersion` / `seriesMaps`: keep upgrades within the installed major. KeePass 1.x maps to `DominikReichl.KeePass.Classic` (never the 2.x id `DominikReichl.KeePass`).
-- `removeApps` + `config/removal_list.json`: uninstall and block reinstall (Firefox, Firefox ESR, Acrobat Reader, Notepad++, 7-Zip). `Install-WingetPatching.ps1` runs removal best-effort after policy deploy; operators can also run `scripts/Remove-WingetPatchingApps.ps1` alone.
+- `removeApps` + `config/removal_list.json`: uninstall and block reinstall (Firefox, Firefox ESR, Acrobat Reader, Notepad++, 7-Zip). `Install-WingetPatching.ps1` runs removal best-effort after policy deploy; operators can also run `scripts/Remove-WingetPatchingApps.ps1` alone (optional English user toast via `config.removalNotify`).
+- `ring` / `configUrl`: ring label and optional remote URL (device sync settings live in `ProgramData\Winget-Patching\sync.json`).
 
 `excluded_apps.txt` is **generated** on install/config deploy and at the start of each WAU run — do not hand-edit it.
+
+### Config schema (short)
+
+Backward compatible with existing `config.json`. New optional fields default safely:
+
+| Field | Default | Notes |
+|-------|---------|-------|
+| `updateMode` | `all` | `selected` requires `includedApps` |
+| `includedApps` | `[]` | Winget IDs for selected mode |
+| `configUrl` | `""` | Informational; sync uses `sync.json` |
+| `ring` | e.g. `pilot` | Already supported |
+
+Older clients ignore unknown fields; `Shared/WingetPatching.Config.ps1` normalizes missing ones.
 
 ## Scripts
 
 | Script | Purpose |
 |--------|---------|
-| `scripts/Install-WingetPatching.ps1` | Install/repair: download pinned WAU MSI (SHA256), install with MSI props, harden Sunday 11:00 task, deploy config + mods |
+| `scripts/Install-WingetPatching.ps1` | Install/repair: download pinned WAU MSI (SHA256), install with MSI props, harden Sunday 11:00 task, deploy config + mods; optional `-ConfigUrl` registers sync task |
 | `scripts/Deploy-WingetPatchingConfig.ps1` | Overwrite `config.json` only + regenerate exclude list |
+| `scripts/Sync-WingetPatchingConfig.ps1` | Pull remote config/removal list from `sync.json`, verify optional SHA256, deploy only when changed |
 | `scripts/Disable-WingetPatchingTasks.ps1` | Emergency pause: disable WAU scheduled tasks |
 | `scripts/Enable-WingetPatchingTasks.ps1` | Re-enable WAU tasks after emergency pause |
 | `scripts/Uninstall-WingetPatching.ps1` | Remove policy folder; optional `-RemoveWau` |
 | `scripts/Bootstrap-WingetPatchingDeploy.ps1` | RMM-style: download/copy package zip, extract, run Install elevated |
 | `scripts/Remove-WingetPatchingApps.ps1` | Uninstall apps from `removal_list.json` / `removeApps`; verify gone; exclude from WAU; optional English user toast via WAU Notify (`config.removalNotify`) |
+| `gui/index.html` | Static config GUI (English UI) — export JSON + RMM scripts per ring |
 
 ### WAU MSI properties used (upstream README)
 

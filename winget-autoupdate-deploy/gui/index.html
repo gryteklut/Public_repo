@@ -1,0 +1,1131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Winget Patching — Configuration</title>
+  <style>
+    :root {
+      --bg: #e8ebe6;
+      --bg-elev: #f3f5f1;
+      --surface: #fafbf8;
+      --ink: #2a3128;
+      --muted: #5c6658;
+      --line: #c5cdc0;
+      --accent: #4a6b3a;
+      --accent-soft: #d7e4cf;
+      --warn: #8a5a12;
+      --warn-bg: #f5ead4;
+      --danger: #8b3a32;
+      --danger-bg: #f3e0dd;
+      --ok: #2f5d3a;
+      --ok-bg: #dce9df;
+      --shadow: 0 1px 2px rgba(42, 49, 40, 0.06), 0 8px 24px rgba(42, 49, 40, 0.06);
+      --radius: 12px;
+      --font: "Segoe UI", "Helvetica Neue", system-ui, sans-serif;
+      --mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: var(--font);
+      color: var(--ink);
+      background:
+        radial-gradient(1200px 600px at 10% -10%, #dfe8d8 0%, transparent 55%),
+        radial-gradient(900px 500px at 100% 0%, #d5e0ef 0%, transparent 50%),
+        var(--bg);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
+    header.app {
+      display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end;
+      justify-content: space-between; margin-bottom: 1.25rem;
+    }
+    header.app h1 {
+      margin: 0; font-size: 1.55rem; font-weight: 650; letter-spacing: -0.02em;
+    }
+    header.app p { margin: 0.25rem 0 0; color: var(--muted); max-width: 42rem; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    button, .btn {
+      appearance: none; border: 1px solid var(--line); background: var(--surface);
+      color: var(--ink); border-radius: 999px; padding: 0.45rem 0.9rem;
+      font: inherit; font-size: 0.92rem; cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, transform 0.1s;
+    }
+    button:hover, .btn:hover { background: var(--bg-elev); border-color: #aab4a4; }
+    button:active { transform: translateY(1px); }
+    button.primary {
+      background: var(--accent); border-color: var(--accent); color: #f4f7f2;
+    }
+    button.primary:hover { filter: brightness(1.05); }
+    button.ghost { background: transparent; }
+    button.danger { color: var(--danger); border-color: #e0b8b3; background: var(--danger-bg); }
+    .layout { display: grid; gap: 1rem; }
+    @media (min-width: 900px) {
+      .layout { grid-template-columns: 220px 1fr; align-items: start; }
+    }
+    nav.rings {
+      background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+      box-shadow: var(--shadow); padding: 0.75rem;
+    }
+    nav.rings h2 { margin: 0 0 0.5rem; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .ring-list { display: flex; flex-direction: column; gap: 0.35rem; }
+    .ring-btn {
+      text-align: left; border-radius: 10px; width: 100%;
+      display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;
+    }
+    .ring-btn.active { background: var(--accent-soft); border-color: #9bb58c; font-weight: 600; }
+    .ring-btn .meta { font-size: 0.75rem; color: var(--muted); font-weight: 400; }
+    main.panel {
+      display: flex; flex-direction: column; gap: 1rem;
+    }
+    section.card {
+      background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+      box-shadow: var(--shadow); padding: 1rem 1.1rem 1.15rem;
+    }
+    section.card h3 {
+      margin: 0 0 0.35rem; font-size: 1.05rem; letter-spacing: -0.01em;
+    }
+    section.card .hint { margin: 0 0 0.85rem; color: var(--muted); font-size: 0.9rem; }
+    .grid-2 { display: grid; gap: 0.75rem; }
+    @media (min-width: 700px) { .grid-2 { grid-template-columns: 1fr 1fr; } }
+    label.field { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; }
+    label.field > span { color: var(--muted); font-weight: 500; }
+    input[type="text"], input[type="number"], input[type="time"], select, textarea {
+      font: inherit; border: 1px solid var(--line); border-radius: 10px;
+      padding: 0.5rem 0.65rem; background: #fff; color: var(--ink);
+    }
+    textarea { min-height: 6rem; font-family: var(--mono); font-size: 0.85rem; resize: vertical; }
+    input:focus, select:focus, textarea:focus, button:focus-visible {
+      outline: 2px solid #8fb07c; outline-offset: 1px;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+    .switch {
+      display: inline-flex; align-items: center; gap: 0.55rem; cursor: pointer; user-select: none;
+    }
+    .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+    .switch .track {
+      width: 42px; height: 24px; border-radius: 999px; background: #c9d0c4;
+      position: relative; transition: background 0.15s;
+    }
+    .switch .track::after {
+      content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px;
+      border-radius: 50%; background: #fff; transition: transform 0.15s;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.15);
+    }
+    .switch input:checked + .track { background: var(--accent); }
+    .switch input:checked + .track::after { transform: translateX(18px); }
+    .list {
+      border: 1px solid var(--line); border-radius: 10px; background: #fff; overflow: hidden;
+    }
+    .list-item {
+      display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; align-items: center;
+      padding: 0.55rem 0.7rem; border-bottom: 1px solid #e6ebe2;
+    }
+    .list-item:last-child { border-bottom: 0; }
+    .list-item code, code {
+      font-family: var(--mono); font-size: 0.84rem; background: var(--bg-elev);
+      padding: 0.1rem 0.35rem; border-radius: 6px;
+    }
+    .list-empty { padding: 0.85rem; color: var(--muted); font-size: 0.9rem; }
+    .add-row { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 0.65rem; }
+    .add-row input { flex: 1 1 180px; }
+    .pill {
+      display: inline-block; font-size: 0.75rem; padding: 0.15rem 0.5rem; border-radius: 999px;
+      background: var(--accent-soft); color: var(--ok);
+    }
+    .alert {
+      border-radius: 10px; padding: 0.7rem 0.85rem; font-size: 0.9rem; margin-top: 0.75rem;
+    }
+    .alert.ok { background: var(--ok-bg); color: var(--ok); }
+    .alert.warn { background: var(--warn-bg); color: var(--warn); }
+    .alert.err { background: var(--danger-bg); color: var(--danger); }
+    .tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.75rem; }
+    .tabs button { border-radius: 8px; }
+    .tabs button.active { background: var(--accent-soft); border-color: #9bb58c; font-weight: 600; }
+    pre.diff, pre.preview {
+      margin: 0; padding: 0.85rem; background: #1e241c; color: #e6ebdf;
+      border-radius: 10px; overflow: auto; max-height: 360px;
+      font-family: var(--mono); font-size: 0.78rem; line-height: 1.45;
+    }
+    .diff-add { color: #9ad4a4; }
+    .diff-del { color: #f0a8a0; }
+    .diff-ctx { color: #b7c0ae; }
+    footer.note {
+      margin-top: 1.5rem; color: var(--muted); font-size: 0.85rem;
+    }
+    .hidden { display: none !important; }
+    .file-btn input { display: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="app">
+      <div>
+        <h1>Winget Patching — Configuration</h1>
+        <p>Simple GUI to build <code>config.json</code>, <code>removal_list.json</code>, and an RMM install script. No backend — upload the files manually to your storage location.</p>
+      </div>
+      <div class="toolbar">
+        <label class="btn file-btn">Load config.json<input type="file" id="importConfig" accept=".json,application/json" /></label>
+        <label class="btn file-btn">Load removal_list.json<input type="file" id="importRemoval" accept=".json,application/json" /></label>
+        <button type="button" id="btnValidate">Validate</button>
+        <button type="button" id="btnPreview" class="primary">Preview / export</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <nav class="rings" aria-label="Rings">
+        <h2>Groups / rings</h2>
+        <div class="ring-list" id="ringList"></div>
+        <div class="add-row">
+          <input type="text" id="newRingName" placeholder="New ring (e.g. Pilot)" />
+          <button type="button" id="btnAddRing">Add</button>
+        </div>
+        <p class="hint" style="margin:0.75rem 0 0;font-size:0.8rem;color:var(--muted)">Each ring has its own policy. Export creates files per ring.</p>
+      </nav>
+
+      <main class="panel">
+        <section class="card">
+          <h3>Active ring</h3>
+          <p class="hint">Name and identity for the selected ring.</p>
+          <div class="grid-2">
+            <label class="field"><span>Display name</span><input type="text" id="ringDisplayName" /></label>
+            <label class="field"><span>Ring id (filename)</span><input type="text" id="ringId" /></label>
+            <label class="field"><span>configVersion</span><input type="number" id="configVersion" min="1" step="1" /></label>
+            <label class="field"><span>schemaVersion</span><input type="number" id="schemaVersion" min="1" step="1" /></label>
+          </div>
+        </section>
+
+        <section class="card">
+          <h3>What to update</h3>
+          <p class="hint">All installed apps (except exclusions), or only a selected list of winget IDs.</p>
+          <div class="row" style="margin-bottom:0.75rem;gap:1rem">
+            <label class="row" style="gap:0.4rem;cursor:pointer"><input type="radio" name="updateMode" value="all" checked /> All apps</label>
+            <label class="row" style="gap:0.4rem;cursor:pointer"><input type="radio" name="updateMode" value="selected" /> Selected apps only</label>
+          </div>
+          <div id="includedSection" class="hidden">
+            <div class="list" id="includedList"></div>
+            <div class="add-row">
+              <input type="text" id="includedInput" placeholder="Winget ID, e.g. Microsoft.VisualStudioCode" />
+              <button type="button" id="btnAddIncluded">Add</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h3>Exclusions</h3>
+          <p class="hint">Apps that should not be updated (winget ID).</p>
+          <div class="list" id="excludedList"></div>
+          <div class="add-row">
+            <input type="text" id="excludedInput" placeholder="Winget ID" />
+            <button type="button" id="btnAddExcluded">Add</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <h3>Uninstall</h3>
+          <p class="hint">Compatible with <code>removal_list.json</code>. These apps are uninstalled and kept out of WAU.</p>
+          <div class="list" id="removalList"></div>
+          <div class="add-row">
+            <input type="text" id="removalId" placeholder="Winget ID" />
+            <input type="text" id="removalName" placeholder="Display name (optional)" />
+            <input type="text" id="removalNotify" placeholder="Notification message (English)" style="flex:1 1 280px" />
+            <button type="button" id="btnAddRemoval">Add</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <h3>Extra policy</h3>
+          <p class="hint">Pause, maintenance window, version locks, and seriesMaps (e.g. KeePass Classic).</p>
+          <div class="row" style="margin-bottom:0.85rem">
+            <label class="switch"><input type="checkbox" id="paused" /><span class="track"></span><span>Pause (skip upgrades)</span></label>
+            <label class="switch"><input type="checkbox" id="lockMajorVersion" /><span class="track"></span><span>Lock major for all installed apps</span></label>
+          </div>
+          <div class="grid-2">
+            <label class="field"><span>Weekday</span>
+              <select id="weekday">
+                <option>Sunday</option><option>Monday</option><option>Tuesday</option>
+                <option>Wednesday</option><option>Thursday</option><option>Friday</option><option>Saturday</option>
+              </select>
+            </label>
+            <label class="field"><span>Local time</span><input type="time" id="localTime" step="1" /></label>
+            <label class="field"><span>Max random delay</span><input type="text" id="randomDelayMax" placeholder="02:00:00" /></label>
+            <label class="field"><span>At logon</span>
+              <select id="atLogon"><option value="true">Yes</option><option value="false">No</option></select>
+            </label>
+            <label class="field"><span>Notification level</span>
+              <select id="notificationLevel"><option>Full</option><option>SuccessOnly</option><option>None</option></select>
+            </label>
+          </div>
+
+          <h3 style="margin-top:1.1rem;font-size:0.98rem">Major lock (per app)</h3>
+          <div class="list" id="majorLockList"></div>
+          <div class="add-row">
+            <input type="text" id="majorLockId" placeholder="Winget ID" />
+            <input type="number" id="majorLockMax" placeholder="maxMajor (optional)" min="0" />
+            <button type="button" id="btnAddMajorLock">Add</button>
+          </div>
+
+          <h3 style="margin-top:1.1rem;font-size:0.98rem">Series maps</h3>
+          <div class="list" id="seriesMapList"></div>
+          <div class="add-row">
+            <input type="text" id="seriesFrom" placeholder="fromId" />
+            <input type="text" id="seriesTo" placeholder="toId" />
+            <input type="number" id="seriesWhen" placeholder="whenMajor" min="0" value="1" />
+            <input type="text" id="seriesName" placeholder="displayNameMatch" />
+            <button type="button" id="btnAddSeries">Add</button>
+          </div>
+
+          <h3 style="margin-top:1.1rem;font-size:0.98rem">Pinned apps</h3>
+          <div class="list" id="pinnedList"></div>
+          <div class="add-row">
+            <input type="text" id="pinId" placeholder="Winget ID" />
+            <input type="text" id="pinVersion" placeholder="Version" />
+            <button type="button" id="btnAddPin">Add</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <h3>Storage (manual upload)</h3>
+          <p class="hint">Base URL is used in generated RMM scripts. Fill in later when files are hosted. Optional SHA256 for package/config.</p>
+          <div class="grid-2">
+            <label class="field"><span>Base URL for config (optional)</span><input type="text" id="baseUrl" placeholder="https://example.com/winget-config" /></label>
+            <label class="field"><span>Base URL for package (optional)</span><input type="text" id="packageUrl" placeholder="https://example.com/winget-autoupdate-deploy.zip" /></label>
+            <label class="field"><span>SHA256 for config.json (optional)</span><input type="text" id="configSha256" placeholder="empty = skip check" /></label>
+            <label class="field"><span>SHA256 for package (optional)</span><input type="text" id="packageSha256" placeholder="empty = -SkipHashCheck" /></label>
+            <label class="field"><span>SHA256 for removal_list.json (optional)</span><input type="text" id="removalSha256" placeholder="empty = skip check" /></label>
+          </div>
+        </section>
+
+        <section class="card" id="exportCard">
+          <h3>Validation and export</h3>
+          <p class="hint">Check for errors, preview/diff, then download files for the active ring or all rings.</p>
+          <div id="validationOut"></div>
+          <div class="tabs">
+            <button type="button" class="active" data-tab="config">config.json</button>
+            <button type="button" data-tab="removal">removal_list.json</button>
+            <button type="button" data-tab="rmm">RMM-script</button>
+            <button type="button" data-tab="diff">Diff vs loaded</button>
+          </div>
+          <pre class="preview" id="previewOut"></pre>
+          <div class="toolbar" style="margin-top:0.85rem">
+            <button type="button" id="btnExportActive" class="primary">Download active ring</button>
+            <button type="button" id="btnExportAll">Download all rings</button>
+            <button type="button" id="btnBumpVersion">Bump configVersion</button>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <footer class="note">
+      This file is standalone (no build step). Open <code>gui/index.html</code> in a browser. Existing scripts remain backward compatible.
+    </footer>
+  </div>
+
+  <script>
+  (function () {
+    'use strict';
+
+    var DEFAULT_REMOVAL = [
+      { id: 'Mozilla.Firefox', displayNameMatch: 'Mozilla Firefox', scope: 'machine', killProcesses: ['firefox'], notificationMessage: 'Mozilla Firefox is being removed from your computer by IT' },
+      { id: 'Mozilla.Firefox.ESR', displayNameMatch: 'Firefox ESR', scope: 'machine', killProcesses: ['firefox'], notificationMessage: 'Firefox ESR is being removed from your computer by IT' },
+      { id: 'Adobe.Acrobat.Reader.64-bit', displayNameMatch: 'Adobe Acrobat', scope: 'machine', killProcesses: ['AcroRd32', 'Acrobat'], notificationMessage: 'Adobe Acrobat is being removed from your computer by IT' },
+      { id: 'Notepad++.Notepad++', displayNameMatch: 'Notepad\\\\+\\\\+', scope: 'machine', killProcesses: ['notepad++'], notificationMessage: 'Notepad++ is being removed from your computer by IT' },
+      { id: '7zip.7zip', displayNameMatch: '7-Zip', scope: 'machine', killProcesses: ['7zFM', '7zG', '7z'], notificationMessage: '7-Zip is being removed from your computer by IT' }
+    ];
+
+    function defaultConfig(ring) {
+      return {
+        schemaVersion: 1,
+        configVersion: 5,
+        ring: ring || 'pilot',
+        paused: false,
+        mode: 'blocklist',
+        updateMode: 'all',
+        includedApps: [],
+        excludedApps: [],
+        pinnedApps: [],
+        lockMajorVersion: false,
+        majorLockedApps: [
+          'DominikReichl.KeePass',
+          { id: 'DominikReichl.KeePass.Classic', maxMajor: 1 }
+        ],
+        seriesMaps: [
+          {
+            fromId: 'DominikReichl.KeePass',
+            toId: 'DominikReichl.KeePass.Classic',
+            whenMajor: 1,
+            displayNameMatch: 'KeePass'
+          }
+        ],
+        removeApps: DEFAULT_REMOVAL.map(function (a) { return a.id; }),
+        schedule: {
+          weekday: 'Sunday',
+          localTime: '11:00:00',
+          randomDelayMax: '02:00:00',
+          atLogon: true
+        },
+        notificationLevel: 'Full',
+        configUrl: ''
+      };
+    }
+
+    function defaultRemoval() {
+      return {
+        schemaVersion: 1,
+        description: 'Apps to uninstall and keep off the device. Also merged into WAU excluded_apps so they are not updated or reinstalled.',
+        apps: DEFAULT_REMOVAL.map(function (a) {
+          return {
+            id: a.id,
+            displayNameMatch: a.displayNameMatch.replace(/\\\\\\\\/g, '\\\\'),
+            scope: a.scope,
+            killProcesses: a.killProcesses.slice(),
+            notificationMessage: a.notificationMessage || (a.id + ' is being removed from your computer by IT')
+          };
+        })
+      };
+    }
+
+    function slugify(name) {
+      return String(name || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9æøå]+/gi, '-')
+        .replace(/^-+|-+$/g, '')
+        .replace(/æ/g, 'ae').replace(/ø/g, 'o').replace(/å/g, 'a') || 'ring';
+    }
+
+    function deepClone(o) {
+      return JSON.parse(JSON.stringify(o));
+    }
+
+    function normalizeConfig(raw) {
+      var incoming = raw || {};
+      var c = Object.assign(defaultConfig(incoming.ring || 'pilot'), incoming);
+      if (!Object.prototype.hasOwnProperty.call(incoming, 'updateMode') || !incoming.updateMode) {
+        c.updateMode = (c.mode === 'allowlist') ? 'selected' : 'all';
+      }
+      if (!Array.isArray(c.includedApps)) c.includedApps = c.includedApps ? [c.includedApps] : [];
+      if (!Array.isArray(c.excludedApps)) c.excludedApps = c.excludedApps ? [c.excludedApps] : [];
+      if (!Array.isArray(c.pinnedApps)) c.pinnedApps = [];
+      if (!Array.isArray(c.majorLockedApps)) c.majorLockedApps = [];
+      if (!Array.isArray(c.seriesMaps)) c.seriesMaps = [];
+      if (!Array.isArray(c.removeApps)) c.removeApps = [];
+      if (!c.schedule || typeof c.schedule !== 'object') {
+        c.schedule = defaultConfig().schedule;
+      }
+      c.paused = !!c.paused;
+      c.lockMajorVersion = !!c.lockMajorVersion;
+      c.mode = c.updateMode === 'selected' ? 'allowlist' : 'blocklist';
+      return c;
+    }
+
+    function normalizeRemoval(raw, removeApps) {
+      var r = raw && typeof raw === 'object' ? deepClone(raw) : defaultRemoval();
+      if (!Array.isArray(r.apps)) r.apps = [];
+      if ((!r.apps || r.apps.length === 0) && Array.isArray(removeApps) && removeApps.length) {
+        r.apps = removeApps.map(function (id) {
+          if (typeof id === 'string') {
+            return {
+              id: id,
+              displayNameMatch: '',
+              scope: 'machine',
+              killProcesses: [],
+              notificationMessage: id + ' is being removed from your computer by IT'
+            };
+          }
+          return {
+            id: id.id,
+            displayNameMatch: id.displayNameMatch || '',
+            scope: id.scope || 'machine',
+            killProcesses: id.killProcesses || [],
+            notificationMessage: id.notificationMessage || ((id.displayNameMatch || id.id) + ' is being removed from your computer by IT')
+          };
+        });
+      }
+      r.schemaVersion = r.schemaVersion || 1;
+      return r;
+    }
+
+    var state = {
+      rings: [
+        { id: 'pilot', name: 'Pilot', config: defaultConfig('pilot'), removal: defaultRemoval(), baseline: null },
+        { id: 'all', name: 'All', config: defaultConfig('all'), removal: defaultRemoval(), baseline: null }
+      ],
+      activeRingId: 'pilot',
+      storage: {
+        baseUrl: '',
+        packageUrl: '',
+        configSha256: '',
+        packageSha256: '',
+        removalSha256: ''
+      },
+      previewTab: 'config'
+    };
+
+    // Fix Notepad++ displayNameMatch in default (JSON needs \\+\\+)
+    state.rings.forEach(function (ring) {
+      ring.removal.apps.forEach(function (a) {
+        if (a.id === 'Notepad++.Notepad++') a.displayNameMatch = 'Notepad\\+\\+';
+      });
+    });
+
+    function activeRing() {
+      return state.rings.find(function (r) { return r.id === state.activeRingId; }) || state.rings[0];
+    }
+
+    function $(id) { return document.getElementById(id); }
+
+    function setRadioUpdateMode(mode) {
+      document.querySelectorAll('input[name="updateMode"]').forEach(function (el) {
+        el.checked = el.value === mode;
+      });
+      $('includedSection').classList.toggle('hidden', mode !== 'selected');
+    }
+
+    function renderIdList(containerId, items, onRemove) {
+      var el = $(containerId);
+      el.innerHTML = '';
+      if (!items.length) {
+        el.innerHTML = '<div class="list-empty">No entries yet.</div>';
+        return;
+      }
+      items.forEach(function (item, idx) {
+        var row = document.createElement('div');
+        row.className = 'list-item';
+        var label = typeof item === 'string' ? item : (item.id || JSON.stringify(item));
+        var extra = '';
+        if (item && typeof item === 'object') {
+          if (item.maxMajor != null) extra = ' <span class="pill">maxMajor ' + item.maxMajor + '</span>';
+          if (item.version) extra = ' <span class="pill">' + escapeHtml(item.version) + '</span>';
+          if (item.fromId) label = item.fromId + ' → ' + item.toId + ' @' + item.whenMajor;
+          if (item.displayNameMatch && item.id) extra = ' <span class="meta" style="color:var(--muted);font-size:0.8rem">' + escapeHtml(item.displayNameMatch) + '</span>';
+        }
+        row.innerHTML = '<div><code>' + escapeHtml(String(label)) + '</code>' + extra + '</div>';
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'danger';
+        btn.textContent = 'Remove';
+        btn.addEventListener('click', function () { onRemove(idx); });
+        row.appendChild(btn);
+        el.appendChild(row);
+      });
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, function (ch) {
+        return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch];
+      });
+    }
+
+    function syncFormFromState() {
+      var ring = activeRing();
+      var c = ring.config;
+      $('ringDisplayName').value = ring.name;
+      $('ringId').value = ring.id;
+      $('configVersion').value = c.configVersion;
+      $('schemaVersion').value = c.schemaVersion;
+      setRadioUpdateMode(c.updateMode || 'all');
+      $('paused').checked = !!c.paused;
+      $('lockMajorVersion').checked = !!c.lockMajorVersion;
+      $('weekday').value = (c.schedule && c.schedule.weekday) || 'Sunday';
+      var lt = (c.schedule && c.schedule.localTime) || '11:00:00';
+      $('localTime').value = lt.length === 8 ? lt.slice(0, 5) : lt;
+      $('randomDelayMax').value = (c.schedule && c.schedule.randomDelayMax) || '02:00:00';
+      $('atLogon').value = String(!!(c.schedule && c.schedule.atLogon));
+      $('notificationLevel').value = c.notificationLevel || 'Full';
+      $('baseUrl').value = state.storage.baseUrl;
+      $('packageUrl').value = state.storage.packageUrl;
+      $('configSha256').value = state.storage.configSha256;
+      $('packageSha256').value = state.storage.packageSha256;
+      $('removalSha256').value = state.storage.removalSha256;
+
+      renderIdList('includedList', c.includedApps || [], function (i) {
+        readFormToState();
+        activeRing().config.includedApps.splice(i, 1);
+        syncFormFromState();
+      });
+      renderIdList('excludedList', c.excludedApps || [], function (i) {
+        readFormToState();
+        activeRing().config.excludedApps.splice(i, 1);
+        syncFormFromState();
+      });
+      renderIdList('removalList', (ring.removal.apps || []).map(function (a) {
+        return { id: a.id, displayNameMatch: a.displayNameMatch || '' };
+      }), function (i) {
+        readFormToState();
+        activeRing().removal.apps.splice(i, 1);
+        activeRing().config.removeApps = activeRing().removal.apps.map(function (a) { return a.id; });
+        syncFormFromState();
+      });
+      renderIdList('majorLockList', c.majorLockedApps || [], function (i) {
+        readFormToState();
+        activeRing().config.majorLockedApps.splice(i, 1);
+        syncFormFromState();
+      });
+      renderIdList('seriesMapList', c.seriesMaps || [], function (i) {
+        readFormToState();
+        activeRing().config.seriesMaps.splice(i, 1);
+        syncFormFromState();
+      });
+      renderIdList('pinnedList', c.pinnedApps || [], function (i) {
+        readFormToState();
+        activeRing().config.pinnedApps.splice(i, 1);
+        syncFormFromState();
+      });
+      renderRings();
+      updatePreview();
+    }
+
+    function readFormToState() {
+      var ring = activeRing();
+      var oldId = ring.id;
+      ring.name = $('ringDisplayName').value.trim() || ring.name;
+      var newId = slugify($('ringId').value || ring.name);
+      if (newId !== oldId && !state.rings.some(function (r) { return r.id === newId && r !== ring; })) {
+        ring.id = newId;
+        state.activeRingId = newId;
+      }
+      ring.config.ring = ring.id;
+      ring.config.configVersion = parseInt($('configVersion').value, 10) || 1;
+      ring.config.schemaVersion = parseInt($('schemaVersion').value, 10) || 1;
+      var mode = (document.querySelector('input[name="updateMode"]:checked') || {}).value || 'all';
+      ring.config.updateMode = mode;
+      ring.config.mode = mode === 'selected' ? 'allowlist' : 'blocklist';
+      ring.config.paused = $('paused').checked;
+      ring.config.lockMajorVersion = $('lockMajorVersion').checked;
+      ring.config.schedule = {
+        weekday: $('weekday').value,
+        localTime: normalizeTime($('localTime').value),
+        randomDelayMax: $('randomDelayMax').value.trim() || '02:00:00',
+        atLogon: $('atLogon').value === 'true'
+      };
+      ring.config.notificationLevel = $('notificationLevel').value;
+      ring.config.removeApps = (ring.removal.apps || []).map(function (a) { return a.id; });
+      ring.config.configUrl = buildRingConfigUrl(ring.id);
+      state.storage.baseUrl = $('baseUrl').value.trim();
+      state.storage.packageUrl = $('packageUrl').value.trim();
+      state.storage.configSha256 = $('configSha256').value.trim();
+      state.storage.packageSha256 = $('packageSha256').value.trim();
+      state.storage.removalSha256 = $('removalSha256').value.trim();
+    }
+
+    function normalizeTime(v) {
+      if (!v) return '11:00:00';
+      if (/^\d{2}:\d{2}$/.test(v)) return v + ':00';
+      if (/^\d{2}:\d{2}:\d{2}$/.test(v)) return v;
+      return '11:00:00';
+    }
+
+    function buildRingConfigUrl(ringId) {
+      var base = (state.storage.baseUrl || '').replace(/\/+$/, '');
+      if (!base) return '';
+      return base + '/' + ringId + '/config.json';
+    }
+
+    function buildRingRemovalUrl(ringId) {
+      var base = (state.storage.baseUrl || '').replace(/\/+$/, '');
+      if (!base) return '';
+      return base + '/' + ringId + '/removal_list.json';
+    }
+
+    function renderRings() {
+      var list = $('ringList');
+      list.innerHTML = '';
+      state.rings.forEach(function (ring) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ring-btn' + (ring.id === state.activeRingId ? ' active' : '');
+        btn.innerHTML = '<span>' + escapeHtml(ring.name) + '</span><span class="meta">' + escapeHtml(ring.id) + '</span>';
+        btn.addEventListener('click', function () {
+          readFormToState();
+          state.activeRingId = ring.id;
+          syncFormFromState();
+        });
+        list.appendChild(btn);
+      });
+    }
+
+    function validateRing(ring) {
+      var errors = [];
+      var c = ring.config;
+      if (!c.schemaVersion || c.schemaVersion < 1) errors.push('schemaVersion must be ≥ 1');
+      if (!c.configVersion || c.configVersion < 1) errors.push('configVersion must be ≥ 1');
+      if (typeof c.paused !== 'boolean') errors.push('paused must be a boolean');
+      if (c.updateMode === 'selected' && (!c.includedApps || !c.includedApps.length)) {
+        errors.push('updateMode=selected requires at least one includedApps entry');
+      }
+      (c.excludedApps || []).forEach(function (id) {
+        if (!id || !String(id).trim()) errors.push('Empty exclusion entry');
+      });
+      (c.includedApps || []).forEach(function (id) {
+        if (!id || !String(id).trim()) errors.push('Empty includedApps entry');
+      });
+      (c.pinnedApps || []).forEach(function (p) {
+        if (!p || !p.id || !p.version) errors.push('pinnedApps entries require id and version');
+      });
+      (c.seriesMaps || []).forEach(function (m) {
+        if (!m || !m.fromId || !m.toId) errors.push('seriesMaps entries require fromId and toId');
+      });
+      (ring.removal.apps || []).forEach(function (a) {
+        if (!a || !a.id) errors.push('removal_list apps require id');
+      });
+      var weekdays = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+      if (c.schedule && c.schedule.weekday && weekdays.indexOf(c.schedule.weekday) < 0) {
+        errors.push('Invalid weekday');
+      }
+      if (c.schedule && c.schedule.localTime && !/^\d{2}:\d{2}:\d{2}$/.test(c.schedule.localTime)) {
+        errors.push('localTime must be HH:MM:SS');
+      }
+      return errors;
+    }
+
+    function buildExportConfig(ring) {
+      var c = deepClone(ring.config);
+      c.ring = ring.id;
+      c.mode = c.updateMode === 'selected' ? 'allowlist' : 'blocklist';
+      c.removeApps = (ring.removal.apps || []).map(function (a) { return a.id; });
+      c.configUrl = buildRingConfigUrl(ring.id);
+      // Keep empty includedApps array for all-mode for schema clarity
+      if (!Array.isArray(c.includedApps)) c.includedApps = [];
+      if (c.updateMode !== 'selected') {
+        // still export field for forward compat
+      }
+      return c;
+    }
+
+    function buildExportRemoval(ring) {
+      return {
+        schemaVersion: ring.removal.schemaVersion || 1,
+        description: ring.removal.description || defaultRemoval().description,
+        apps: (ring.removal.apps || []).map(function (a) {
+          return {
+            id: a.id,
+            displayNameMatch: a.displayNameMatch || '',
+            scope: a.scope || 'machine',
+            killProcesses: Array.isArray(a.killProcesses) ? a.killProcesses : [],
+            notificationMessage: a.notificationMessage || ((a.displayNameMatch || a.id) + ' is being removed from your computer by IT')
+          };
+        })
+      };
+    }
+
+    function pretty(obj) {
+      return JSON.stringify(obj, null, 2) + '\n';
+    }
+
+    function buildRmmScript(ring) {
+      var cfg = buildExportConfig(ring);
+      var base = (state.storage.baseUrl || '').replace(/\/+$/, '');
+      var packageUrl = state.storage.packageUrl || '';
+      var packageHash = state.storage.packageSha256 || '';
+      var configUrl = buildRingConfigUrl(ring.id);
+      var removalUrl = buildRingRemovalUrl(ring.id);
+      var configHash = state.storage.configSha256 || '';
+      var removalHash = state.storage.removalSha256 || '';
+      var skipHash = packageHash ? '$false' : '$true';
+      var expected = packageHash ? ("'" + packageHash.replace(/'/g, "''") + "'") : "''";
+
+      return [
+        '#Requires -Version 5.1',
+        '<#',
+        '.SYNOPSIS',
+        '  Generated RMM install script for ring: ' + ring.id,
+        '.DESCRIPTION',
+        '  Downloads package (optional), runs Install-WingetPatching.ps1, and registers',
+        '  config sync against Base URL when set. No personal data.',
+        '  Generated by winget-autoupdate-deploy/gui/index.html',
+        '#>',
+        '[CmdletBinding()]',
+        'param(',
+        "    [string]$PackageZipUrl = '" + packageUrl.replace(/'/g, "''") + "',",
+        '    [string]$ExpectedSha256 = ' + expected + ',',
+        "    [string]$ConfigUrl = '" + configUrl.replace(/'/g, "''") + "',",
+        "    [string]$RemovalListUrl = '" + removalUrl.replace(/'/g, "''") + "',",
+        "    [string]$ConfigSha256 = '" + configHash.replace(/'/g, "''") + "',",
+        "    [string]$RemovalListSha256 = '" + removalHash.replace(/'/g, "''") + "',",
+        "    [string]$Ring = '" + ring.id.replace(/'/g, "''") + "'",
+        ')',
+        '',
+        '$ErrorActionPreference = \'Stop\'',
+        '',
+        'function Write-RmmLog([string]$Message, [string]$Level = \'INFO\') {',
+        '    Write-Output (\'[{0}] [{1}] {2}\' -f ([DateTime]::UtcNow.ToString(\'o\')), $Level, $Message)',
+        '}',
+        '',
+        'try {',
+        '    $id = [Security.Principal.WindowsIdentity]::GetCurrent()',
+        '    $principal = New-Object Security.Principal.WindowsPrincipal($id)',
+        '    if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {',
+        '        throw \'This script must run elevated (Administrator / SYSTEM).\'',
+        '    }',
+        '',
+        '    if ([string]::IsNullOrWhiteSpace($PackageZipUrl)) {',
+        '        Write-RmmLog \'PackageZipUrl is empty — expecting the package already present next to Bootstrap/Install.\' \'WARN\'',
+        '    }',
+        '    else {',
+        '        $boot = Join-Path $PSScriptRoot \'Bootstrap-WingetPatchingDeploy.ps1\'',
+        '        if (-not (Test-Path -LiteralPath $boot)) {',
+        '            # Fallback: common package layout when this script is shipped alone with package zip URL',
+        '            $boot = Join-Path $env:TEMP \'Winget-Patching-Bootstrap-Entry.ps1\'',
+        '        }',
+        '        $arg = @{',
+        '            PackageZipUrl = $PackageZipUrl',
+        '        }',
+        '        if (' + skipHash + ') { $arg.SkipHashCheck = $true } else { $arg.ExpectedSha256 = $ExpectedSha256 }',
+        '        if (Test-Path -LiteralPath (Join-Path $PSScriptRoot \'Bootstrap-WingetPatchingDeploy.ps1\')) {',
+        '            Write-RmmLog "Running Bootstrap from $PSScriptRoot"',
+        '            & (Join-Path $PSScriptRoot \'Bootstrap-WingetPatchingDeploy.ps1\') @arg',
+        '            if ($LASTEXITCODE -notin @(0, $null)) { exit $LASTEXITCODE }',
+        '        }',
+        '        else {',
+        '            Write-RmmLog \'Bootstrap-WingetPatchingDeploy.ps1 not found in $PSScriptRoot — registering sync settings only.\' \'WARN\'',
+        '        }',
+        '    }',
+        '',
+        '    $install = Join-Path $PSScriptRoot \'Install-WingetPatching.ps1\'',
+        '    if (Test-Path -LiteralPath $install) {',
+        '        $pkgRoot = Split-Path -Parent $PSScriptRoot',
+        '        if (-not (Test-Path -LiteralPath (Join-Path $pkgRoot \'version.json\'))) { $pkgRoot = $PSScriptRoot }',
+        '        Write-RmmLog "Installing / repairing with PackageRoot=$pkgRoot Ring=$Ring"',
+        '        & $install -PackageRoot $pkgRoot -ConfigUrl $ConfigUrl -RemovalListUrl $RemovalListUrl -ConfigSha256 $ConfigSha256 -RemovalListSha256 $RemovalListSha256',
+        '        if ($LASTEXITCODE -notin @(0, $null)) { exit $LASTEXITCODE }',
+        '    }',
+        '    else {',
+        '        # Register sync settings into ProgramData without full package tree',
+        '        $policy = Join-Path $env:ProgramData \'Winget-Patching\'',
+        '        New-Item -ItemType Directory -Path $policy -Force | Out-Null',
+        '        $sync = @{',
+        '            schemaVersion = 1',
+        '            ring = $Ring',
+        '            configUrl = $ConfigUrl',
+        '            removalListUrl = $RemovalListUrl',
+        '            configSha256 = $ConfigSha256',
+        '            removalListSha256 = $RemovalListSha256',
+        "            baseUrl = '" + base.replace(/'/g, "''") + "'",
+        '        }',
+        '        $syncPath = Join-Path $policy \'sync.json\'',
+        '        ($sync | ConvertTo-Json -Depth 6) | Set-Content -LiteralPath $syncPath -Encoding utf8',
+        '        Write-RmmLog "Wrote sync.json (configUrl=$ConfigUrl)"',
+        '    }',
+        '',
+        '    Write-RmmLog \'Done\'',
+        '    exit 0',
+        '}',
+        'catch {',
+        '    Write-RmmLog $_.Exception.Message \'ERROR\'',
+        '    exit 1',
+        '}',
+        ''
+      ].join('\n');
+    }
+
+    function lineDiff(a, b) {
+      var aLines = String(a || '').split('\n');
+      var bLines = String(b || '').split('\n');
+      var max = Math.max(aLines.length, bLines.length);
+      var out = [];
+      for (var i = 0; i < max; i++) {
+        var al = aLines[i];
+        var bl = bLines[i];
+        if (al === bl) {
+          if (al !== undefined) out.push({ t: 'ctx', s: '  ' + al });
+        } else {
+          if (al !== undefined) out.push({ t: 'del', s: '- ' + al });
+          if (bl !== undefined) out.push({ t: 'add', s: '+ ' + bl });
+        }
+      }
+      return out;
+    }
+
+    function updatePreview() {
+      readFormToState();
+      var ring = activeRing();
+      var out = $('previewOut');
+      if (state.previewTab === 'config') {
+        out.textContent = pretty(buildExportConfig(ring));
+      } else if (state.previewTab === 'removal') {
+        out.textContent = pretty(buildExportRemoval(ring));
+      } else if (state.previewTab === 'rmm') {
+        out.textContent = buildRmmScript(ring);
+      } else {
+        var baseline = ring.baseline;
+        if (!baseline) {
+          out.textContent = 'No loaded baseline yet. Load config.json to see a diff.';
+          return;
+        }
+        var next = pretty(buildExportConfig(ring));
+        var prev = pretty(baseline.config || baseline);
+        var chunks = lineDiff(prev, next);
+        out.innerHTML = chunks.map(function (c) {
+          var cls = c.t === 'add' ? 'diff-add' : (c.t === 'del' ? 'diff-del' : 'diff-ctx');
+          return '<span class="' + cls + '">' + escapeHtml(c.s) + '</span>';
+        }).join('\n');
+      }
+    }
+
+    function showValidation() {
+      readFormToState();
+      var box = $('validationOut');
+      var allErrors = [];
+      state.rings.forEach(function (ring) {
+        validateRing(ring).forEach(function (e) {
+          allErrors.push('[' + ring.id + '] ' + e);
+        });
+      });
+      if (allErrors.length) {
+        box.innerHTML = '<div class="alert err"><strong>Validation failed</strong><br>' +
+          allErrors.map(escapeHtml).join('<br>') + '</div>';
+        return false;
+      }
+      box.innerHTML = '<div class="alert ok">Validation OK for ' + state.rings.length + ' ring(s).</div>';
+      return true;
+    }
+
+    function downloadText(filename, text) {
+      var blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+    }
+
+    function exportRing(ring) {
+      var errors = validateRing(ring);
+      if (errors.length) {
+        alert('Cannot export ' + ring.id + ':\n' + errors.join('\n'));
+        return;
+      }
+      downloadText('config.' + ring.id + '.json', pretty(buildExportConfig(ring)));
+      downloadText('removal_list.' + ring.id + '.json', pretty(buildExportRemoval(ring)));
+      downloadText('Install-WingetPatching.' + ring.id + '.ps1', buildRmmScript(ring));
+    }
+
+    function addUnique(arr, value) {
+      var v = String(value || '').trim();
+      if (!v) return;
+      if (arr.indexOf(v) >= 0) return;
+      arr.push(v);
+    }
+
+    // Events
+    $('btnAddRing').addEventListener('click', function () {
+      readFormToState();
+      var name = $('newRingName').value.trim();
+      if (!name) return;
+      var id = slugify(name);
+      if (state.rings.some(function (r) { return r.id === id; })) {
+        alert('Ring already exists: ' + id);
+        return;
+      }
+      var cfg = defaultConfig(id);
+      state.rings.push({ id: id, name: name, config: cfg, removal: defaultRemoval(), baseline: null });
+      state.activeRingId = id;
+      $('newRingName').value = '';
+      syncFormFromState();
+    });
+
+    document.querySelectorAll('input[name="updateMode"]').forEach(function (el) {
+      el.addEventListener('change', function () {
+        readFormToState();
+        syncFormFromState();
+      });
+    });
+
+    $('btnAddIncluded').addEventListener('click', function () {
+      readFormToState();
+      addUnique(activeRing().config.includedApps, $('includedInput').value);
+      $('includedInput').value = '';
+      syncFormFromState();
+    });
+    $('btnAddExcluded').addEventListener('click', function () {
+      readFormToState();
+      addUnique(activeRing().config.excludedApps, $('excludedInput').value);
+      $('excludedInput').value = '';
+      syncFormFromState();
+    });
+    $('btnAddRemoval').addEventListener('click', function () {
+      readFormToState();
+      var id = $('removalId').value.trim();
+      if (!id) return;
+      var ring = activeRing();
+      if (ring.removal.apps.some(function (a) { return a.id === id; })) return;
+      var display = $('removalName').value.trim();
+      var notify = $('removalNotify').value.trim();
+      if (!notify) {
+        notify = (display || id) + ' is being removed from your computer by IT';
+      }
+      ring.removal.apps.push({
+        id: id,
+        displayNameMatch: display,
+        scope: 'machine',
+        killProcesses: [],
+        notificationMessage: notify
+      });
+      ring.config.removeApps = ring.removal.apps.map(function (a) { return a.id; });
+      $('removalId').value = '';
+      $('removalName').value = '';
+      $('removalNotify').value = '';
+      syncFormFromState();
+    });
+    $('btnAddMajorLock').addEventListener('click', function () {
+      readFormToState();
+      var id = $('majorLockId').value.trim();
+      if (!id) return;
+      var max = $('majorLockMax').value;
+      var entry = max === '' ? id : { id: id, maxMajor: parseInt(max, 10) };
+      activeRing().config.majorLockedApps.push(entry);
+      $('majorLockId').value = '';
+      $('majorLockMax').value = '';
+      syncFormFromState();
+    });
+    $('btnAddSeries').addEventListener('click', function () {
+      readFormToState();
+      var fromId = $('seriesFrom').value.trim();
+      var toId = $('seriesTo').value.trim();
+      if (!fromId || !toId) return;
+      activeRing().config.seriesMaps.push({
+        fromId: fromId,
+        toId: toId,
+        whenMajor: parseInt($('seriesWhen').value, 10) || 1,
+        displayNameMatch: $('seriesName').value.trim()
+      });
+      $('seriesFrom').value = '';
+      $('seriesTo').value = '';
+      $('seriesName').value = '';
+      syncFormFromState();
+    });
+    $('btnAddPin').addEventListener('click', function () {
+      readFormToState();
+      var id = $('pinId').value.trim();
+      var version = $('pinVersion').value.trim();
+      if (!id || !version) return;
+      activeRing().config.pinnedApps.push({ id: id, version: version });
+      $('pinId').value = '';
+      $('pinVersion').value = '';
+      syncFormFromState();
+    });
+
+    ['ringDisplayName','ringId','configVersion','schemaVersion','paused','lockMajorVersion',
+     'weekday','localTime','randomDelayMax','atLogon','notificationLevel',
+     'baseUrl','packageUrl','configSha256','packageSha256','removalSha256'].forEach(function (id) {
+      var el = $(id);
+      el.addEventListener('change', function () { readFormToState(); updatePreview(); renderRings(); });
+      el.addEventListener('input', function () { /* live preview for urls */ });
+    });
+
+    $('btnValidate').addEventListener('click', function () {
+      showValidation();
+      updatePreview();
+      $('exportCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    $('btnPreview').addEventListener('click', function () {
+      showValidation();
+      updatePreview();
+      $('exportCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    $('btnBumpVersion').addEventListener('click', function () {
+      readFormToState();
+      activeRing().config.configVersion = (parseInt(activeRing().config.configVersion, 10) || 0) + 1;
+      syncFormFromState();
+    });
+    $('btnExportActive').addEventListener('click', function () {
+      if (!showValidation()) return;
+      exportRing(activeRing());
+    });
+    $('btnExportAll').addEventListener('click', function () {
+      if (!showValidation()) return;
+      state.rings.forEach(exportRing);
+    });
+
+    document.querySelectorAll('.tabs button').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        document.querySelectorAll('.tabs button').forEach(function (b) { b.classList.remove('active'); });
+        btn.classList.add('active');
+        state.previewTab = btn.getAttribute('data-tab');
+        updatePreview();
+      });
+    });
+
+    $('importConfig').addEventListener('change', function (ev) {
+      var file = ev.target.files && ev.target.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        try {
+          var raw = JSON.parse(String(reader.result));
+          var cfg = normalizeConfig(raw);
+          var ringId = cfg.ring || activeRing().id || 'imported';
+          var existing = state.rings.find(function (r) { return r.id === ringId; });
+          if (!existing) {
+            existing = {
+              id: ringId,
+              name: ringId.charAt(0).toUpperCase() + ringId.slice(1),
+              config: cfg,
+              removal: defaultRemoval(),
+              baseline: null
+            };
+            state.rings.push(existing);
+          } else {
+            existing.config = cfg;
+          }
+          existing.removal = normalizeRemoval(existing.removal, cfg.removeApps);
+          existing.baseline = { config: deepClone(cfg) };
+          state.activeRingId = existing.id;
+          syncFormFromState();
+          showValidation();
+        } catch (err) {
+          alert('Could not read config.json: ' + err.message);
+        }
+        ev.target.value = '';
+      };
+      reader.readAsText(file);
+    });
+
+    $('importRemoval').addEventListener('change', function (ev) {
+      var file = ev.target.files && ev.target.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        try {
+          var raw = JSON.parse(String(reader.result));
+          var ring = activeRing();
+          ring.removal = normalizeRemoval(raw, []);
+          ring.config.removeApps = (ring.removal.apps || []).map(function (a) { return a.id; });
+          if (!ring.baseline) ring.baseline = {};
+          ring.baseline.removal = deepClone(ring.removal);
+          syncFormFromState();
+          showValidation();
+        } catch (err) {
+          alert('Could not read removal_list.json: ' + err.message);
+        }
+        ev.target.value = '';
+      };
+      reader.readAsText(file);
+    });
+
+    // Expose for node tests
+    window.WingetPatchingGui = {
+      getState: function () { readFormToState(); return deepClone(state); },
+      setState: function (s) { state = s; syncFormFromState(); },
+      validateRing: validateRing,
+      buildExportConfig: function (ring) { return buildExportConfig(ring || activeRing()); },
+      buildExportRemoval: function (ring) { return buildExportRemoval(ring || activeRing()); },
+      buildRmmScript: function (ring) { return buildRmmScript(ring || activeRing()); },
+      normalizeConfig: normalizeConfig,
+      defaultConfig: defaultConfig,
+      slugify: slugify,
+      activeRing: activeRing
+    };
+
+    syncFormFromState();
+  })();
+  </script>
+</body>
+</html>
