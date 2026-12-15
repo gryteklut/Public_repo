@@ -31,11 +31,22 @@ pwsh -NoProfile -File tests/Run-Tests.ps1
 
 Covers: config parse/validate, exclude generation, paused handling, status.json shape, Abort JSON, fail-closed invalid config. Windows task/MSI paths are **not** executed here.
 
-## C. Windows VM manual runbook (required for full verification)
+## C. Windows VM verification (required for full verification)
 
 > Do not mark Windows steps verified unless you ran them on a real Windows 10/11 endpoint.
 
-### C1. Install
+### C0. Automated suite (preferred)
+
+Elevated on the VM (reports under `C:\wp-test\results` by default):
+
+```powershell
+cd C:\path\to\winget-autoupdate-deploy
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\windows\Invoke-WindowsTests.ps1
+```
+
+Scenarios: clean install, verify (`\WAU\` task path, Sunday 11:00, StartWhenAvailable, logon, config/mods/status), idempotent repair, config exclude deploy, disable/enable, real winget update + exclude, uninstall, reinstall, bootstrap zip install.
+
+### C1. Install (manual)
 
 1. Copy `winget-autoupdate-deploy/` to the VM (e.g. `C:\Temp\winget-autoupdate-deploy`).
 2. Elevated PowerShell:
@@ -50,11 +61,13 @@ echo $LASTEXITCODE
 
 ### C2. Verify scheduled tasks
 
+WAU 2.12 registers under **TaskPath `\WAU\`** (full name `\WAU\Winget-AutoUpdate`).
+
 ```powershell
-Get-ScheduledTask -TaskName 'Winget-AutoUpdate','Winget-AutoUpdate-UserContext' |
-  Format-List TaskName,State
-(Get-ScheduledTask -TaskName 'Winget-AutoUpdate').Triggers
-(Get-ScheduledTask -TaskName 'Winget-AutoUpdate').Settings.StartWhenAvailable
+Get-ScheduledTask -TaskPath '\WAU\' -TaskName 'Winget-AutoUpdate','Winget-AutoUpdate-UserContext' |
+  Format-List TaskName,TaskPath,State
+(Get-ScheduledTask -TaskPath '\WAU\' -TaskName 'Winget-AutoUpdate').Triggers
+(Get-ScheduledTask -TaskPath '\WAU\' -TaskName 'Winget-AutoUpdate').Settings.StartWhenAvailable
 ```
 
 Check: Weekly **Sunday** ~11:00 **local**, random delay up to 2h, StartWhenAvailable True, logon trigger present.

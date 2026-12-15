@@ -23,6 +23,7 @@ Edit **only** `config/config.json` (see `config/CONFIG.md`).
 | `scripts/Disable-WingetPatchingTasks.ps1` | Emergency pause: disable WAU scheduled tasks |
 | `scripts/Enable-WingetPatchingTasks.ps1` | Re-enable WAU tasks after emergency pause |
 | `scripts/Uninstall-WingetPatching.ps1` | Remove policy folder; optional `-RemoveWau` |
+| `scripts/Bootstrap-WingetPatchingDeploy.ps1` | RMM-style: download/copy package zip, extract, run Install elevated |
 
 ### WAU MSI properties used (upstream README)
 
@@ -74,13 +75,17 @@ Run these scripts as **SYSTEM** (or another elevated local admin context) on Win
 | Hard stop now | `Disable-WingetPatchingTasks.ps1` |
 | Resume | `paused: false` redeploy + `Enable-WingetPatchingTasks.ps1` |
 
-## Tests (Linux-friendly)
+## Tests
 
 ```powershell
+# Cross-platform config unit tests (Pester 5; needs pwsh)
 pwsh -NoProfile -File tests/Run-Tests.ps1
+
+# Windows VM end-to-end suite (elevated Windows PowerShell 5.1+)
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\windows\Invoke-WindowsTests.ps1 -ResultsDir C:\wp-test\results
 ```
 
-See `.cursor/skills/winget-autoupdate-test/SKILL.md` for the Windows VM manual runbook.
+See `.cursor/skills/winget-autoupdate-test/SKILL.md` for the Windows checklist and automated runner details.
 
 ## Skills
 

@@ -71,6 +71,20 @@ Describe 'WingetPatching config' {
         $raw | Should -Match 'configVersion=3'
     }
 
+    It 'normalizes single-element excludedApps JSON array (PS 5.1 unwrap)' {
+        $paths = Get-WingetPatchingPathBag
+        # Literal single-element array in file; PS 5.1 ConvertFrom-Json may yield a string.
+        Set-Content -LiteralPath $paths.ConfigPath -Value '{"schemaVersion":1,"configVersion":4,"paused":false,"excludedApps":["Vendor.OnlyOne"]}' -Encoding utf8
+        $cfg = Read-WingetPatchingConfig -Path $paths.ConfigPath
+        $v = Test-WingetPatchingConfig -Config $cfg
+        $v.IsValid | Should -BeTrue
+        @($cfg.excludedApps).Count | Should -Be 1
+        @($cfg.excludedApps)[0] | Should -Be 'Vendor.OnlyOne'
+        $content = Get-WingetPatchingExcludedAppsContent -Config $cfg
+        $content | Should -Match 'Vendor\.OnlyOne'
+        ($content -split "`n" | Where-Object { $_ -match 'Vendor\.OnlyOne' }).Count | Should -Be 1
+    }
+
     It 'detects paused=true and prep skips upgrades' {
         $paths = Get-WingetPatchingPathBag
         $cfgObj = @{

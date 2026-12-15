@@ -77,15 +77,56 @@ try {
     }
 
     if ($RemoveWau) {
-        $product = Get-CimInstance -ClassName Win32_Product -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -match 'Winget-AutoUpdate|Winget AutoUpdate' } |
-            Select-Object -First 1
-        if ($product) {
-            $product.Uninstall() | Out-Null
-            Write-Output "Uninstalled WAU product $($product.Name)"
+        # Prefer Uninstall registry + msiexec /x (Win32_Product is slow and often misses WiX packages).
+        $uninstKeys = @(
+            'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+            'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+        )
+        $apps = Get-ItemProperty -Path $uninstKeys -ErrorAction SilentlyContinue |
+            Where-Object { $_.DisplayName -match 'Winget-AutoUpdate|Winget AutoUpdate' }
+
+        $removed = $false
+        foreach ($app in @($apps)) {
+            $productCode = [string]$app.PSChildName
+            if ($productCode -match '^\{[0-9A-Fa-f\-]+\}$') {
+                Write-Output "msiexec /x $productCode ($($app.DisplayName))"
+                $p = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/x', $productCode, '/qn', '/norestart') -Wait -PassThru
+                Write-Output "msiexec /x exit $($p.ExitCode)"
+                if ($p.ExitCode -in @(0, 1605, 1614, 3010)) {
+                    $removed = $true
+                }
+            }
+            elseif ($app.UninstallString) {
+                Write-Output "UninstallString present but not a product code: $($app.UninstallString)"
+            }
         }
-        else {
-            Write-Output 'WAU product not found via Win32_Product (may need manual msiexec /x)'
+
+        if (-not $removed) {
+            $product = Get-CimInstance -ClassName Win32_Product -ErrorAction SilentlyContinue |
+                Where-Object { $_.Name -match 'Winget-AutoUpdate|Winget AutoUpdate' } |
+                Select-Object -First 1
+            if ($product) {
+                $product.Uninstall() | Out-Null
+                Write-Output "Uninstalled WAU product via Win32_Product $($product.Name)"
+                $removed = $true
+            }
+        }
+
+        if (-not $removed) {
+            Write-Output 'WAU product not found in Uninstall registry or Win32_Product'
+        }
+
+        # WAU custom actions may leave \WAU\ tasks; remove known names after MSI uninstall.
+        $taskPath = '\WAU\'
+        foreach ($name in @('Winget-AutoUpdate', 'Winget-AutoUpdate-UserContext', 'Winget-AutoUpdate-Notify', 'Winget-AutoUpdate-Policies')) {
+            $task = Get-ScheduledTask -TaskName $name -TaskPath $taskPath -ErrorAction SilentlyContinue
+            if (-not $task) {
+                $task = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue | Select-Object -First 1
+            }
+            if ($task) {
+                Unregister-ScheduledTask -TaskName $task.TaskName -TaskPath $task.TaskPath -Confirm:$false -ErrorAction SilentlyContinue
+                Write-Output "Unregistered leftover task $($task.TaskPath)$($task.TaskName)"
+            }
         }
     }
 

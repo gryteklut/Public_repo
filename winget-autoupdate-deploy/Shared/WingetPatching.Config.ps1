@@ -58,7 +58,32 @@ function Read-WingetPatchingConfig {
         throw "Config JSON parse failed: $($_.Exception.Message)"
     }
 
-    return ConvertTo-WingetPatchingHashtable $obj
+    $config = ConvertTo-WingetPatchingHashtable $obj
+    # Windows PowerShell 5.1 ConvertFrom-Json unwraps single-element JSON arrays into scalars.
+    # Normalize list fields so validation and exclude generation work on PS 5.1 and pwsh 7+.
+    if ($null -eq $config) {
+        throw "Config JSON did not deserialize to an object: $Path"
+    }
+    foreach ($listKey in @('excludedApps', 'pinnedApps')) {
+        if (-not $config.ContainsKey($listKey)) { continue }
+        if ($null -eq $config[$listKey]) {
+            $config[$listKey] = @()
+            continue
+        }
+        # PS 5.1: single-element JSON arrays deserialize as a scalar string/object.
+        if ($config[$listKey] -is [string]) {
+            $config[$listKey] = @([string]$config[$listKey])
+            continue
+        }
+        if ($config[$listKey] -is [System.Collections.IEnumerable] -and
+            -not ($config[$listKey] -is [hashtable]) -and
+            -not ($config[$listKey] -is [System.Collections.IDictionary])) {
+            $config[$listKey] = @($config[$listKey])
+            continue
+        }
+        $config[$listKey] = @($config[$listKey])
+    }
+    return $config
 }
 
 function Test-WingetPatchingConfig {
@@ -92,11 +117,12 @@ function Test-WingetPatchingConfig {
     }
 
     if ($Config.ContainsKey('excludedApps') -and $null -ne $Config.excludedApps) {
+        # Accept a lone string (PS 5.1 ConvertFrom-Json unwrap / ConvertTo-Json collapse) by normalizing.
         if ($Config.excludedApps -is [string]) {
-            $errors.Add('excludedApps must be an array of strings, not a single string')
+            $Config.excludedApps = @([string]$Config.excludedApps)
         }
-        elseif ($Config.excludedApps -isnot [System.Collections.IEnumerable]) {
-            $errors.Add('excludedApps must be an array')
+        if ($Config.excludedApps -isnot [System.Collections.IEnumerable] -or $Config.excludedApps -is [hashtable]) {
+            $errors.Add('excludedApps must be an array of strings')
         }
         else {
             foreach ($id in @($Config.excludedApps)) {
@@ -160,7 +186,16 @@ function Get-WingetPatchingExcludedAppsContent {
 
     $apps = @()
     if ($Config.ContainsKey('excludedApps') -and $null -ne $Config.excludedApps) {
-        $apps = @($Config.excludedApps | ForEach-Object { [string]$_ } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+        $rawApps = $Config.excludedApps
+        if ($rawApps -is [string]) {
+            $rawApps = @([string]$rawApps)
+        }
+        else {
+            $rawApps = @($rawApps)
+        }
+        $apps = @(
+            $rawApps | ForEach-Object { [string]$_ } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+        )
     }
 
     if ($apps.Count -eq 0) {

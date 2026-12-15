@@ -25,7 +25,16 @@ Pin: `winget-autoupdate-deploy/version.json` (WAU MSI URL + SHA256).
 3. Confirm exit code **0** and presence of:
    - `C:\ProgramData\Winget-Patching\config.json`
    - `C:\ProgramData\Winget-Patching\status.json`
-   - Tasks `Winget-AutoUpdate` (+ UserContext)
+   - Tasks `\WAU\Winget-AutoUpdate` (+ `\WAU\Winget-AutoUpdate-UserContext`)
+
+### Bootstrap zip (RMM-style)
+
+```powershell
+.\scripts\Bootstrap-WingetPatchingDeploy.ps1 `
+  -PackageZipUrl 'https://github.com/gryteklut/Public_repo/archive/refs/heads/main.zip' `
+  -SkipHashCheck
+# Or pin: -ExpectedSha256 '<sha256 of the zip>'
+```
 
 ## Update policy (config only)
 
