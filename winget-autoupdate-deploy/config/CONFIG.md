@@ -12,7 +12,7 @@ Operators edit **only** this file. `excluded_apps.txt` is generated automaticall
 | `updateMode` | string | no | `all` (default) or `selected`. GUI field; `selected` requires `includedApps` |
 | `includedApps` | string[] | no | Winget IDs to update when `updateMode` is `selected` (default `[]`) |
 | `configUrl` | string | no | Optional remote URL for this config (informational / GUI export). Device sync uses `ProgramData\Winget-Patching\sync.json` |
-| `excludedApps` | string[] | yes | Winget package IDs to skip (may be `[]`) |
+| `excludedApps` | string[] | yes | Winget package IDs to skip (may be `[]`). On agent/lab VMs exclude tooling WAU must not rewrite (e.g. `Git.Git`) — silent Git for Windows upgrades can leave a broken install (registry present, Git Bash missing) until repaired. |
 | `pinnedApps` | object[] | no | `{ "id": "Vendor.App", "version": "1.2.3" }` — written as WAU `mods/<id>-arguments.txt` with `--version` |
 | `lockMajorVersion` | bool | no | When `true`, lock **every** installed winget package to its currently installed major (`N.*`) |
 | `majorLockedApps` | (string\|object)[] | no | Per-app major locks. String = package id (lock to installed major). Object = `{ "id": "Vendor.App", "maxMajor": 1 }`. |
