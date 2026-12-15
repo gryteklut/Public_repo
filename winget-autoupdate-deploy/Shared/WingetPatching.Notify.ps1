@@ -83,9 +83,9 @@ function Get-WingetPatchingRemovalNotifySettings {
     )
     $defaults = @{
         enabled       = $true
-        title         = 'Software'
-        messageBefore = '{AppName} is being removed from your computer by IT'
-        messageAfter  = '{AppName} has been removed'
+        title         = '{AppName}'
+        messageBefore = 'Being removed by IT'
+        messageAfter  = 'Has been removed by IT'
         notifyAfter   = $true
     }
     $cfg = @{}
@@ -203,7 +203,7 @@ function Send-WingetPatchingWauToast {
     <binding template="ToastGeneric">
       $iconXml
       <text>$(Esc $Title)</text>
-      <text>$(Esc $Message)</text>
+      <text hint-wrap="true">$(Esc $Message)</text>
     </binding>
   </visual>
   <actions></actions>

@@ -1080,8 +1080,12 @@ if (Should-RunScenario 'm-removal-notify') {
         if (-not $settings.Enabled) {
             return @{ Status = 'FAIL'; Notes = 'removalNotify should default enabled'; Evidence = ($Evidence -join "`r`n") }
         }
-        if ($settings.MessageBefore -notmatch 'Notepad') {
-            return @{ Status = 'FAIL'; Notes = "placeholder expand failed: $($settings.MessageBefore)"; Evidence = ($Evidence -join "`r`n") }
+        # Title carries {AppName}; body is a short fixed English sentence (must not truncate in toast).
+        if ($settings.Title -notmatch 'Notepad') {
+            return @{ Status = 'FAIL'; Notes = ("title AppName expand failed: {0}" -f $settings.Title); Evidence = ($Evidence -join "`r`n") }
+        }
+        if ($settings.MessageBefore -notmatch '(?i)Being removed by IT') {
+            return @{ Status = 'FAIL'; Notes = ("body default unexpected: {0}" -f $settings.MessageBefore); Evidence = ($Evidence -join "`r`n") }
         }
 
         $session = Test-WingetPatchingInteractiveSession

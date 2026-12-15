@@ -35,9 +35,9 @@
   "notificationLevel": "Full",
   "removalNotify": {
     "enabled": true,
-    "title": "Software",
-    "messageBefore": "{AppName} is being removed from your computer by IT",
-    "messageAfter": "{AppName} has been removed",
+    "title": "{AppName}",
+    "messageBefore": "Being removed by IT",
+    "messageAfter": "Has been removed by IT",
     "notifyAfter": true
   }
 }
