@@ -455,7 +455,8 @@ function Uninstall-WingetPatchingGenericSilent {
                 $r = Invoke-WingetPatchingHiddenProcess -FilePath "$env:SystemRoot\System32\msiexec.exe" `
                     -ArgumentList @('/x', $hit.PSChildName, '/qn', '/norestart') -TimeoutSeconds $TimeoutSeconds
                 foreach ($u in @($r.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
-                Add-Act ("msiexec $($hit.PSChildName) exit={0}" -f $r.ExitCode)
+                # Do not embed GUID braces in -f format strings (PS treats {…} as placeholders).
+                Add-Act ("msiexec /x {0} exit={1}" -f $hit.PSChildName, $r.ExitCode)
                 if ($r.TimedOut -or (@($r.UiSeen).Count -gt 0)) {
                     $null = Stop-WingetPatchingStrayInstallerUi
                     return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = 'UI/timeout msiexec' }
