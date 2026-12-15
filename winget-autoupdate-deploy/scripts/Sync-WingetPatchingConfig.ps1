@@ -151,13 +151,13 @@ try {
     }
 
     if (-not (Test-Path -LiteralPath $SyncSettingsPath)) {
-        Write-SyncLog "No sync settings at $SyncSettingsPath — nothing to do" 'INFO' $logPath
+        Write-SyncLog "No sync settings at $SyncSettingsPath - nothing to do" 'INFO' $logPath
         exit 0
     }
 
     $syncRaw = Get-Content -LiteralPath $SyncSettingsPath -Raw -ErrorAction Stop
     if ([string]::IsNullOrWhiteSpace($syncRaw)) {
-        Write-SyncLog 'sync.json is empty — nothing to do' 'INFO' $logPath
+        Write-SyncLog 'sync.json is empty - nothing to do' 'INFO' $logPath
         exit 0
     }
 
@@ -168,7 +168,7 @@ try {
     $removalSha = if ($sync.PSObject.Properties['removalListSha256']) { [string]$sync.removalListSha256 } else { '' }
 
     if ([string]::IsNullOrWhiteSpace($configUrl)) {
-        Write-SyncLog 'configUrl is empty — sync disabled' 'INFO' $logPath
+        Write-SyncLog 'configUrl is empty - sync disabled' 'INFO' $logPath
         exit 0
     }
 
@@ -225,11 +225,11 @@ try {
         $removalChanged = $haveRemoval -and ($oldRemovalHash -ne $newRemovalHash)
 
         if (-not $configChanged -and -not $removalChanged) {
-            Write-SyncLog 'Remote config unchanged — no deploy' 'INFO' $logPath
+            Write-SyncLog 'Remote config unchanged - no deploy' 'INFO' $logPath
             exit 0
         }
 
-        Write-SyncLog "Change detected configChanged=$configChanged removalChanged=$removalChanged — deploying" 'INFO' $logPath
+        Write-SyncLog "Change detected configChanged=$configChanged removalChanged=$removalChanged - deploying" 'INFO' $logPath
 
         # Stage into a mini package layout so Deploy can copy Shared + removal from PackageRoot/config.
         $stage = Join-Path $work 'package'
@@ -250,7 +250,7 @@ try {
             Copy-Item -LiteralPath (Join-Path $root 'version.json') -Destination $stage -Force
         }
         else {
-            '{"packageVersion":"sync-stage"}' | Set-Content -LiteralPath (Join-Path $stage 'version.json') -Encoding utf8
+            (@{ packageVersion = 'sync-stage' } | ConvertTo-Json -Compress) | Set-Content -LiteralPath (Join-Path $stage 'version.json') -Encoding utf8
         }
 
         $deployScript = Join-Path $root 'scripts\Deploy-WingetPatchingConfig.ps1'
@@ -305,7 +305,7 @@ try {
                 Write-SyncLog "Remove-WingetPatchingApps exit=$($rp.ExitCode)" 'INFO' $logPath
             }
             else {
-                Write-SyncLog 'Remove-WingetPatchingApps.ps1 not found — skipped' 'WARN' $logPath
+                Write-SyncLog 'Remove-WingetPatchingApps.ps1 not found - skipped' 'WARN' $logPath
             }
         }
 

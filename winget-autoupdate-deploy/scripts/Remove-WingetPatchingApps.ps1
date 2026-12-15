@@ -1,11 +1,13 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
   Uninstall apps from the maintainable removal list (config/removal_list.json + config.removeApps).
 .DESCRIPTION
-  Finds installed matches via winget list and Uninstall registry fallback, uninstalls silently,
-  verifies removal, logs to ProgramData\Winget-Patching\logs\removal.log and updates status.json.
-  Apps on the list are also excluded from WAU (via config prep) so they are not reinstalled.
+  Fully silent / unattended. Uses vendor silent switches (Firefox helper.exe /S verified chain,
+  NPP/7-Zip /S, Adobe MSI /qn) with winget --silent fallbacks. Never leaves installer UI open:
+  timeouts kill stray windows and fail the run.
+  Optional best-effort toast to the interactive user (WAU Notify task → user task → msg.exe)
+  before/after each uninstall; never blocks or fails removal.
 .NOTES
   Exit codes: 0 success (all targeted apps absent or removed), 1 failure, 2 invalid config/list
 #>
@@ -66,6 +68,9 @@ try {
     $root = Resolve-WPBootstrapRoot -Hint $PackageRoot
     . (Join-Path $root 'Shared\WingetPatching.Paths.ps1')
     . (Join-Path $root 'Shared\WingetPatching.Config.ps1')
+    . (Join-Path $root 'Shared\WingetPatching.SilentUninstall.ps1')
+    $notifyScript = Join-Path $root 'Shared\WingetPatching.Notify.ps1'
+    if (Test-Path -LiteralPath $notifyScript) { . $notifyScript }
 
     $paths = Get-WingetPatchingPathBag
     New-Item -ItemType Directory -Path $paths.LogDirectory -Force | Out-Null
@@ -92,7 +97,7 @@ try {
         exit 0
     }
 
-    # Ensure WAU excludes these ids (so they do not come back)
+    $cfg = $null
     if (Test-Path -LiteralPath $paths.ConfigPath) {
         $cfg = Read-WingetPatchingConfig -Path $paths.ConfigPath
         $ids = @()
@@ -101,7 +106,6 @@ try {
         }
         $null = Merge-WingetPatchingExcludeIds -Config $cfg -ExtraIds $ids
         $null = Write-WingetPatchingExcludedAppsFile -Config $cfg -Path $paths.ExcludedAppsPath
-        # Persist removeApps on live config for future prep runs
         $cfg.removeApps = @($ids)
         try {
             $null = Write-WingetPatchingConfigFile -Config $cfg -Path $paths.ConfigPath -RemoveAppsOverride $ids
@@ -118,131 +122,132 @@ try {
     foreach ($app in $apps) {
         $id = [string]$app.id
         if ([string]::IsNullOrWhiteSpace($id)) { continue }
-        $scope = 'machine'
-        if ($app.scope) { $scope = [string]$app.scope }
         $displayMatch = ''
         if ($app.displayNameMatch) { $displayMatch = [string]$app.displayNameMatch }
-
-        Write-RemovalLog "Processing $id (scope=$scope)" 'INFO' $logPath
-
-        # Kill processes if requested
-        foreach ($procName in @($app.killProcesses)) {
-            if (-not $procName) { continue }
-            Get-Process -Name $procName -ErrorAction SilentlyContinue | ForEach-Object {
-                if ($PSCmdlet.ShouldProcess($_.ProcessName, 'Stop-Process')) {
-                    try {
-                        Stop-Process -Id $_.Id -Force -ErrorAction Stop
-                        Write-RemovalLog "Stopped process $($_.ProcessName) pid=$($_.Id)" 'INFO' $logPath
-                    }
-                    catch {
-                        Write-RemovalLog "Stop-Process $($_.ProcessName) failed: $($_.Exception.Message)" 'WARN' $logPath
-                    }
-                }
-            }
-        }
-
-        $before = @(Get-WingetPatchingInstalledVersionsForId -Id $id)
-        $regHits = @()
+        $appName = $id
         if ($displayMatch) {
-            $uninstKeys = @(
-                'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
-                'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
-            )
-            $regHits = @(
-                Get-ItemProperty -Path $uninstKeys -ErrorAction SilentlyContinue |
-                    Where-Object { $_.DisplayName -and ($_.DisplayName -match $displayMatch) }
-            )
+            try {
+                $hit = @(Get-WingetPatchingArpEntries -DisplayNameMatch $displayMatch | Select-Object -First 1)
+                if ($hit -and $hit[0].DisplayName) { $appName = [string]$hit[0].DisplayName }
+            }
+            catch { }
         }
 
-        if ($before.Count -eq 0 -and $regHits.Count -eq 0) {
-            Write-RemovalLog "$id already absent" 'INFO' $logPath
-            [void]$results.Add([pscustomobject]@{ Id = $id; Status = 'Absent'; Detail = 'already gone' })
-            continue
-        }
+        Write-RemovalLog "Processing $id (silent)" 'INFO' $logPath
 
         if ($WhatIfPreference -or $WhatIfPreferenceOverride) {
-            Write-RemovalLog "WhatIf: would uninstall $id (winget versions=$($before -join ','), regHits=$($regHits.Count))" 'INFO' $logPath
-            [void]$results.Add([pscustomobject]@{ Id = $id; Status = 'WhatIf'; Detail = "versions=$($before -join ',')" })
+            Write-RemovalLog "WhatIf: would silently uninstall $id" 'INFO' $logPath
+            [void]$results.Add([pscustomobject]@{ Id = $id; Status = 'WhatIf'; Detail = 'whatif' })
             continue
         }
+        if (-not $PSCmdlet.ShouldProcess($id, 'Silent uninstall')) { continue }
 
-        if (-not $PSCmdlet.ShouldProcess($id, 'Uninstall')) {
-            continue
-        }
-
-        $wingetArgs = @(
-            'uninstall', '--id', $id, '--exact', '--disable-interactivity',
-            '--accept-source-agreements', '--force'
-        )
-        if ($scope -eq 'machine' -or $scope -eq 'user') {
-            $wingetArgs += @('--scope', $scope)
-        }
-        # Prefer removing all correlated versions under the id (KeePass-style multi-row)
-        $wingetArgs += '--all-versions'
-
-        $stdoutPath = Join-Path $env:TEMP ("wp-remove-out-{0}.txt" -f [guid]::NewGuid().ToString('N'))
-        $stderrPath = Join-Path $env:TEMP ("wp-remove-err-{0}.txt" -f [guid]::NewGuid().ToString('N'))
+        # Best-effort user toast BEFORE uninstall (never fails removal)
+        $notify = $null
         try {
-            $p = Start-Process -FilePath 'winget.exe' -ArgumentList $wingetArgs -Wait -PassThru -NoNewWindow `
-                -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
-            $out = Get-Content -LiteralPath $stdoutPath -Raw -ErrorAction SilentlyContinue
-            Write-RemovalLog "winget uninstall $id exit=$($p.ExitCode)" 'INFO' $logPath
-            if ($out) { Write-RemovalLog ($out.Trim() -replace '\r?\n', ' | ') 'INFO' $logPath }
-        }
-        finally {
-            Remove-Item -LiteralPath $stdoutPath, $stderrPath -Force -ErrorAction SilentlyContinue
-        }
-
-        # Registry uninstall fallback for leftovers matched by display name
-        Start-Sleep -Seconds 2
-        $regHits = @(
-            Get-ItemProperty -Path @(
-                'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
-                'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
-            ) -ErrorAction SilentlyContinue |
-                Where-Object { $displayMatch -and $_.DisplayName -and ($_.DisplayName -match $displayMatch) }
-        )
-        foreach ($hit in $regHits) {
-            if ($hit.PSChildName -match '^\{[0-9A-Fa-f\-]+\}$') {
-                Write-RemovalLog "msiexec /x $($hit.PSChildName) ($($hit.DisplayName))" 'INFO' $logPath
-                $mp = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/x', $hit.PSChildName, '/qn', '/norestart') -Wait -PassThru
-                Write-RemovalLog "msiexec exit=$($mp.ExitCode)" 'INFO' $logPath
-            }
-            elseif ($hit.UninstallString) {
-                $us = [string]$hit.UninstallString
-                Write-RemovalLog "UninstallString fallback: $us" 'INFO' $logPath
-                if ($us -match '(?i)unins\d*\.exe') {
-                    $exe = ($us -replace '"', '')
-                    if (Test-Path -LiteralPath $exe) {
-                        Start-Process -FilePath $exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -ErrorAction SilentlyContinue
-                    }
+            if (Get-Command Get-WingetPatchingRemovalNotifySettings -ErrorAction SilentlyContinue) {
+                $notify = Get-WingetPatchingRemovalNotifySettings -Config $cfg -AppEntry $app -AppDisplayName $appName -AppId $id
+                if ($notify.Enabled) {
+                    $n = Send-WingetPatchingRemovalNotify -Title $notify.Title -Message $notify.MessageBefore -MessageType 'warning' -TimeoutSeconds 6
+                    Write-RemovalLog "${id}: notify-before method=$($n.Method) ok=$($n.Ok) skipped=$($n.Skipped) $($n.Detail)" 'INFO' $logPath
                 }
             }
         }
+        catch {
+            Write-RemovalLog "${id}: notify-before ignored: $($_.Exception.Message)" 'WARN' $logPath
+        }
 
-        Start-Sleep -Seconds 2
-        $after = @(Get-WingetPatchingInstalledVersionsForId -Id $id)
-        $regLeft = @(
-            Get-ItemProperty -Path @(
-                'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
-                'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
-            ) -ErrorAction SilentlyContinue |
-                Where-Object { $displayMatch -and $_.DisplayName -and ($_.DisplayName -match $displayMatch) }
-        )
+        $outcome = $null
+        switch -Regex ($id) {
+            '^Mozilla\.Firefox(\.ESR)?$' {
+                $fid = if ($id -match 'ESR') { 'Mozilla.Firefox.ESR' } else { 'Mozilla.Firefox' }
+                $outcome = Uninstall-WingetPatchingFirefoxSilent -Id $fid -LogPath $logPath -TimeoutSeconds 240
+            }
+            '^Adobe\.Acrobat\.Reader' {
+                $outcome = Uninstall-WingetPatchingAdobeReaderSilent -Id $id -LogPath $logPath -TimeoutSeconds 360
+            }
+            '^Notepad\+\+\.Notepad\+\+$' {
+                $outcome = Uninstall-WingetPatchingGenericSilent -Id $id `
+                    -DisplayNameMatch 'Notepad\+\+' `
+                    -KillProcesses @('notepad++') `
+                    -SilentUninstallRelPaths @('Notepad++\uninstall.exe') `
+                    -SilentArgs @('/S') `
+                    -LogPath $logPath -TimeoutSeconds 180
+            }
+            '^7zip\.7zip$' {
+                $outcome = Uninstall-WingetPatchingGenericSilent -Id $id `
+                    -DisplayNameMatch '7-Zip' `
+                    -KillProcesses @('7zFM', '7zG', '7z') `
+                    -SilentUninstallRelPaths @('7-Zip\Uninstall.exe') `
+                    -SilentArgs @('/S') `
+                    -LogPath $logPath -TimeoutSeconds 180
+            }
+            default {
+                $kills = @($app.killProcesses | Where-Object { $_ })
+                $outcome = Uninstall-WingetPatchingGenericSilent -Id $id `
+                    -DisplayNameMatch $displayMatch `
+                    -KillProcesses $kills `
+                    -LogPath $logPath -TimeoutSeconds 240
+            }
+        }
 
-        if ($after.Count -eq 0 -and $regLeft.Count -eq 0) {
-            Write-RemovalLog "$id removed OK" 'INFO' $logPath
-            [void]$results.Add([pscustomobject]@{ Id = $id; Status = 'Removed'; Detail = 'verified absent' })
+        foreach ($a in @($outcome.Actions)) {
+            Write-RemovalLog "${id}: $a" 'INFO' $logPath
+        }
+        if (@($outcome.UiSeen).Count -gt 0) {
+            Write-RemovalLog "${id}: UI detected: $($outcome.UiSeen -join '; ')" 'ERROR' $logPath
+            $null = Stop-WingetPatchingStrayInstallerUi -LogPath $logPath
+            $failures++
+            [void]$results.Add([pscustomobject]@{ Id = $id; Status = 'Failed'; Detail = "UI:$($outcome.UiSeen -join ',')" })
+            continue
+        }
+
+        # Verify absent
+        $afterWinget = @()
+        try { $afterWinget = @(Get-WingetPatchingInstalledVersionsForId -Id $id) } catch { }
+        $regLeft = @()
+        if ($displayMatch) {
+            $regLeft = @(Get-WingetPatchingArpEntries -DisplayNameMatch $displayMatch)
+        }
+        $stray = @(Get-WingetPatchingVisibleUninstallerWindows)
+        if ($stray.Count -gt 0) {
+            $null = Stop-WingetPatchingStrayInstallerUi -LogPath $logPath
+            $failures++
+            [void]$results.Add([pscustomobject]@{ Id = $id; Status = 'Failed'; Detail = 'stray uninstaller UI remained' })
+            Write-RemovalLog "$id FAIL: stray UI after uninstall" 'ERROR' $logPath
+            continue
+        }
+
+        if ($outcome.Ok -or ($afterWinget.Count -eq 0 -and $regLeft.Count -eq 0)) {
+            Write-RemovalLog "$id removed OK (silent)" 'INFO' $logPath
+            [void]$results.Add([pscustomobject]@{ Id = $id; Status = 'Removed'; Detail = 'verified absent; no UI' })
+            try {
+                if ($notify -and $notify.Enabled -and $notify.NotifyAfter -and
+                    (Get-Command Send-WingetPatchingRemovalNotify -ErrorAction SilentlyContinue)) {
+                    $n2 = Send-WingetPatchingRemovalNotify -Title $notify.Title -Message $notify.MessageAfter -MessageType 'success' -TimeoutSeconds 5
+                    Write-RemovalLog "${id}: notify-after method=$($n2.Method) ok=$($n2.Ok) skipped=$($n2.Skipped) $($n2.Detail)" 'INFO' $logPath
+                }
+            }
+            catch {
+                Write-RemovalLog "${id}: notify-after ignored: $($_.Exception.Message)" 'WARN' $logPath
+            }
         }
         else {
             $failures++
-            $detail = "still winget=$($after -join ',') reg=$($regLeft.Count)"
+            $detail = "ok=$($outcome.Ok) reason=$($outcome.FailReason) winget=$($afterWinget -join ',') reg=$($regLeft.Count)"
             Write-RemovalLog "$id removal incomplete: $detail" 'ERROR' $logPath
             [void]$results.Add([pscustomobject]@{ Id = $id; Status = 'Failed'; Detail = $detail })
         }
     }
 
-    # status.json
+    # Final UI guard
+    $finalUi = @(Get-WingetPatchingVisibleUninstallerWindows)
+    if ($finalUi.Count -gt 0) {
+        Write-RemovalLog ("FAIL stray UI at end: " + (($finalUi | ForEach-Object { $_.MainWindowTitle }) -join '; ')) 'ERROR' $logPath
+        $null = Stop-WingetPatchingStrayInstallerUi -LogPath $logPath
+        $failures++
+    }
+
     try {
         $cfg2 = if (Test-Path -LiteralPath $paths.ConfigPath) { Read-WingetPatchingConfig -Path $paths.ConfigPath } else { @{ configVersion = 0; paused = $false; excludedApps = @() } }
         $runResult = if ($failures -eq 0) { 'Success' } else { 'Failed' }
@@ -266,6 +271,11 @@ catch {
     $msg = $_.Exception.Message
     if ([string]::IsNullOrWhiteSpace($msg)) { $msg = [string]$_ }
     Write-Output ("[{0}] [ERROR] {1}" -f ([DateTime]::UtcNow.ToString('o')), $msg)
+    try {
+        . (Join-Path (Split-Path $PSScriptRoot -Parent) 'Shared\WingetPatching.SilentUninstall.ps1') -ErrorAction SilentlyContinue
+        $null = Stop-WingetPatchingStrayInstallerUi
+    }
+    catch { }
     Write-Error -Message $msg -ErrorAction Continue
     exit 1
 }

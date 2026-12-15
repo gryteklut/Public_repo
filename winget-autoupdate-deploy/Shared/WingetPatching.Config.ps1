@@ -875,7 +875,17 @@ function ConvertTo-WingetPatchingConfigPlainHashtable {
         seriesMaps        = @()
         removeApps        = @()
         notificationLevel = $Config.notificationLevel
+        removalNotify     = $null
         configUrl         = $(if ($Config.ContainsKey('configUrl') -and $Config.configUrl) { [string]$Config.configUrl } else { '' })
+    }
+    if ($Config.ContainsKey('removalNotify') -and $Config.removalNotify) {
+        $rn = ConvertTo-WingetPatchingHashtable $Config.removalNotify
+        if ($rn) {
+            $plain.removalNotify = @{}
+            foreach ($k in @('enabled', 'title', 'messageBefore', 'messageAfter', 'notifyAfter', 'notifyTitle', 'notifyMessage')) {
+                if ($rn.ContainsKey($k) -and $null -ne $rn[$k]) { $plain.removalNotify[$k] = $rn[$k] }
+            }
+        }
     }
     if ($Config.ContainsKey('includedApps') -and $null -ne $Config.includedApps) {
         $inc = New-Object System.Collections.ArrayList

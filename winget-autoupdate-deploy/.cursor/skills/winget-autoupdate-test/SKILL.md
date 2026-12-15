@@ -44,7 +44,7 @@ cd C:\path\to\winget-autoupdate-deploy
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\windows\Invoke-WindowsTests.ps1
 ```
 
-Scenarios: clean install, verify (`\WAU\` task path, Sunday 11:00, StartWhenAvailable, logon, config/mods/status), idempotent repair, config exclude deploy, disable/enable, real winget update + exclude, uninstall, reinstall, third-party app delete → reinstall old → WAU update (WAU stays installed), bootstrap zip install.
+Scenarios: clean install, verify (`\WAU\` task path, Sunday 11:00, StartWhenAvailable, logon, config/mods/status), idempotent repair, config exclude deploy, disable/enable, real winget update + exclude (`Git.Git` / `WinSCP.WinSCP` — not on the removal list), uninstall, reinstall, third-party app delete → reinstall old → WAU update (`i-app-delete-reinstall-update`), KeePass Classic series map (`k-keepass-classic-major-lock`), removal list uninstall + no WAU reinstall (`l-app-removal-list`: Firefox, Acrobat, NPP, 7-Zip; unlisted control untouched), bootstrap zip install.
 
 ### C1. Install (manual)
 

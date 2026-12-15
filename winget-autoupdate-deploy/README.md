@@ -15,7 +15,7 @@ Edit **only** `config/config.json` (see `config/CONFIG.md`), or use the static G
 - `paused`: `true` skips upgrades on the next WAU run.
 - `pinnedApps`: optional `{ "id", "version" }` pins.
 - `majorLockedApps` / `lockMajorVersion` / `seriesMaps`: keep upgrades within the installed major. KeePass 1.x maps to `DominikReichl.KeePass.Classic` (never the 2.x id `DominikReichl.KeePass`).
-- `removeApps` + `config/removal_list.json`: uninstall and block reinstall (Firefox, Firefox ESR, Acrobat Reader, Notepad++, 7-Zip). Run `scripts/Remove-WingetPatchingApps.ps1`.
+- `removeApps` + `config/removal_list.json`: uninstall and block reinstall (Firefox, Firefox ESR, Acrobat Reader, Notepad++, 7-Zip). `Install-WingetPatching.ps1` runs removal best-effort after policy deploy; operators can also run `scripts/Remove-WingetPatchingApps.ps1` alone (optional English user toast via `config.removalNotify`).
 - `ring` / `configUrl`: ring label and optional remote URL (device sync settings live in `ProgramData\Winget-Patching\sync.json`).
 
 `excluded_apps.txt` is **generated** on install/config deploy and at the start of each WAU run — do not hand-edit it.
@@ -44,7 +44,7 @@ Older clients ignore unknown fields; `Shared/WingetPatching.Config.ps1` normaliz
 | `scripts/Enable-WingetPatchingTasks.ps1` | Re-enable WAU tasks after emergency pause |
 | `scripts/Uninstall-WingetPatching.ps1` | Remove policy folder; optional `-RemoveWau` |
 | `scripts/Bootstrap-WingetPatchingDeploy.ps1` | RMM-style: download/copy package zip, extract, run Install elevated |
-| `scripts/Remove-WingetPatchingApps.ps1` | Uninstall apps from `removal_list.json` / `removeApps`; verify gone; exclude from WAU |
+| `scripts/Remove-WingetPatchingApps.ps1` | Uninstall apps from `removal_list.json` / `removeApps`; verify gone; exclude from WAU; optional English user toast via WAU Notify (`config.removalNotify`) |
 | `gui/index.html` | Static config GUI (English UI) — export JSON + RMM scripts per ring |
 
 ### WAU MSI properties used (upstream README)
@@ -106,6 +106,8 @@ pwsh -NoProfile -File tests/Run-Tests.ps1
 # Windows VM end-to-end suite (elevated Windows PowerShell 5.1+)
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\windows\Invoke-WindowsTests.ps1 -ResultsDir C:\wp-test\results
 ```
+
+Suite includes `i-app-delete-reinstall-update`, `k-keepass-classic-major-lock`, and `l-app-removal-list` (Firefox / Acrobat / Notepad++ / 7-Zip removed and not reinstalled by WAU).
 
 See `.cursor/skills/winget-autoupdate-test/SKILL.md` for the Windows checklist and automated runner details.
 

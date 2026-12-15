@@ -279,11 +279,11 @@ function Invoke-WingetNonInteractive {
     $verb = ''
     if ($ArgumentList.Count -gt 0) { $verb = [string]$ArgumentList[0] }
     $extras = @('--disable-interactivity')
-    # list/show/search reject --accept-package-agreements; only mutating commands need it.
-    if ($verb -in @('install', 'upgrade', 'uninstall', 'download')) {
+    # list/show/search/uninstall reject --accept-package-agreements on current winget.
+    if ($verb -in @('install', 'upgrade', 'download')) {
         $extras = @('--accept-source-agreements', '--accept-package-agreements') + $extras
     }
-    elseif ($verb -in @('list', 'show', 'search', 'source')) {
+    elseif ($verb -in @('list', 'show', 'search', 'source', 'uninstall')) {
         $extras = @('--accept-source-agreements') + $extras
     }
     else {
@@ -344,13 +344,19 @@ function Get-WingetPackageVersion {
 function Install-WingetPackageVersion {
     param(
         [Parameter(Mandatory)][string]$Id,
-        [Parameter(Mandatory)][string]$Version,
+        [AllowEmptyString()][string]$Version = '',
         [ValidateSet('machine', 'user')]$Scope = 'machine'
     )
     $args = @(
-        'install', '--id', $Id, '--version', $Version, '--exact',
+        'install', '--id', $Id, '--exact',
         '--source', 'winget', '--scope', $Scope, '-e', '--force'
     )
+    if (-not [string]::IsNullOrWhiteSpace($Version)) {
+        $args = @(
+            'install', '--id', $Id, '--version', $Version, '--exact',
+            '--source', 'winget', '--scope', $Scope, '-e', '--force'
+        )
+    }
     return Invoke-WingetNonInteractive -ArgumentList $args -TimeoutSeconds 1200
 }
 
@@ -359,7 +365,8 @@ function Uninstall-WingetPackageId {
         [Parameter(Mandatory)][string]$Id,
         [ValidateSet('machine', 'user', 'any')]$Scope = 'any'
     )
-    $args = @('uninstall', '--id', $Id, '--exact', '--source', 'winget', '--force')
+    # Do not pass --accept-package-agreements (invalid for uninstall on current winget).
+    $args = @('uninstall', '--id', $Id, '--exact', '--source', 'winget', '--silent', '--disable-interactivity', '--force')
     if ($Scope -eq 'machine') { $args += @('--scope', 'machine') }
     elseif ($Scope -eq 'user') { $args += @('--scope', 'user') }
     return Invoke-WingetNonInteractive -ArgumentList $args -TimeoutSeconds 900
@@ -445,6 +452,42 @@ function Get-DefaultThirdPartyProbe {
                     (Join-Path ${env:ProgramFiles(x86)} 'KeePass Password Safe 2')
                 )
                 DisplayNameMatch = 'KeePass'
+            }
+        }
+        'Git.Git' {
+            return @{
+                InstallPathHints = @(
+                    (Join-Path ${env:ProgramFiles} 'Git'),
+                    (Join-Path ${env:ProgramFiles(x86)} 'Git')
+                )
+                DisplayNameMatch = '^Git$'
+            }
+        }
+        'WinSCP.WinSCP' {
+            return @{
+                InstallPathHints = @(
+                    (Join-Path ${env:ProgramFiles} 'WinSCP'),
+                    (Join-Path ${env:ProgramFiles(x86)} 'WinSCP')
+                )
+                DisplayNameMatch = 'WinSCP'
+            }
+        }
+        'Mozilla.Firefox' {
+            return @{
+                InstallPathHints = @(
+                    (Join-Path ${env:ProgramFiles} 'Mozilla Firefox'),
+                    (Join-Path ${env:ProgramFiles(x86)} 'Mozilla Firefox')
+                )
+                DisplayNameMatch = 'Mozilla Firefox'
+            }
+        }
+        'Adobe.Acrobat.Reader.64-bit' {
+            return @{
+                InstallPathHints = @(
+                    (Join-Path ${env:ProgramFiles} 'Adobe\Acrobat DC'),
+                    (Join-Path ${env:ProgramFiles(x86)} 'Adobe\Acrobat Reader DC')
+                )
+                DisplayNameMatch = 'Adobe Acrobat'
             }
         }
         default {

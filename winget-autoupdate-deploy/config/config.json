@@ -1,13 +1,15 @@
 {
   "schemaVersion": 1,
-  "configVersion": 5,
+  "configVersion": 6,
   "ring": "pilot",
   "paused": false,
   "mode": "blocklist",
   "updateMode": "all",
   "includedApps": [],
   "configUrl": "",
-  "excludedApps": [],
+  "excludedApps": [
+    "Git.Git"
+  ],
   "pinnedApps": [],
   "lockMajorVersion": false,
   "majorLockedApps": [
@@ -35,5 +37,12 @@
     "randomDelayMax": "02:00:00",
     "atLogon": true
   },
-  "notificationLevel": "Full"
+  "notificationLevel": "Full",
+  "removalNotify": {
+    "enabled": true,
+    "title": "{AppName}",
+    "messageBefore": "Being removed from your computer",
+    "messageAfter": "Removed from your computer",
+    "notifyAfter": true
+  }
 }

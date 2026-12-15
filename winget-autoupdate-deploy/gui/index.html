@@ -231,7 +231,7 @@
           <div class="add-row">
             <input type="text" id="removalId" placeholder="Winget ID" />
             <input type="text" id="removalName" placeholder="Display name (optional)" />
-            <input type="text" id="removalNotify" placeholder="Notification message (English)" style="flex:1 1 280px" />
+            <input type="text" id="removalNotify" placeholder="Toast body (English; title is app name)" style="flex:1 1 280px" />
             <button type="button" id="btnAddRemoval">Add</button>
           </div>
         </section>
@@ -328,12 +328,14 @@
   (function () {
     'use strict';
 
+    // Body text only — toast title is {AppName} via config.removalNotify
+    var DEFAULT_NOTIFY_BODY = 'Being removed from your computer';
     var DEFAULT_REMOVAL = [
-      { id: 'Mozilla.Firefox', displayNameMatch: 'Mozilla Firefox', scope: 'machine', killProcesses: ['firefox'], notificationMessage: 'Mozilla Firefox is being removed from your computer by IT' },
-      { id: 'Mozilla.Firefox.ESR', displayNameMatch: 'Firefox ESR', scope: 'machine', killProcesses: ['firefox'], notificationMessage: 'Firefox ESR is being removed from your computer by IT' },
-      { id: 'Adobe.Acrobat.Reader.64-bit', displayNameMatch: 'Adobe Acrobat', scope: 'machine', killProcesses: ['AcroRd32', 'Acrobat'], notificationMessage: 'Adobe Acrobat is being removed from your computer by IT' },
-      { id: 'Notepad++.Notepad++', displayNameMatch: 'Notepad\\\\+\\\\+', scope: 'machine', killProcesses: ['notepad++'], notificationMessage: 'Notepad++ is being removed from your computer by IT' },
-      { id: '7zip.7zip', displayNameMatch: '7-Zip', scope: 'machine', killProcesses: ['7zFM', '7zG', '7z'], notificationMessage: '7-Zip is being removed from your computer by IT' }
+      { id: 'Mozilla.Firefox', displayNameMatch: 'Mozilla Firefox', scope: 'machine', killProcesses: ['firefox'], notify: true, notificationMessage: DEFAULT_NOTIFY_BODY },
+      { id: 'Mozilla.Firefox.ESR', displayNameMatch: 'Firefox ESR', scope: 'machine', killProcesses: ['firefox'], notify: true, notificationMessage: DEFAULT_NOTIFY_BODY },
+      { id: 'Adobe.Acrobat.Reader.64-bit', displayNameMatch: 'Adobe Acrobat', scope: 'machine', killProcesses: ['AcroRd32', 'Acrobat'], notify: true, notificationMessage: DEFAULT_NOTIFY_BODY },
+      { id: 'Notepad++.Notepad++', displayNameMatch: 'Notepad\\\\+\\\\+', scope: 'machine', killProcesses: ['notepad++'], notify: true, notificationMessage: DEFAULT_NOTIFY_BODY },
+      { id: '7zip.7zip', displayNameMatch: '7-Zip', scope: 'machine', killProcesses: ['7zFM', '7zG', '7z'], notify: true, notificationMessage: DEFAULT_NOTIFY_BODY }
     ];
 
     function defaultConfig(ring) {
@@ -345,7 +347,7 @@
         mode: 'blocklist',
         updateMode: 'all',
         includedApps: [],
-        excludedApps: [],
+        excludedApps: ['Git.Git'],
         pinnedApps: [],
         lockMajorVersion: false,
         majorLockedApps: [
@@ -368,7 +370,14 @@
           atLogon: true
         },
         notificationLevel: 'Full',
-        configUrl: ''
+        configUrl: '',
+        removalNotify: {
+          enabled: true,
+          title: '{AppName}',
+          messageBefore: 'Being removed from your computer',
+          messageAfter: 'Removed from your computer',
+          notifyAfter: true
+        }
       };
     }
 
@@ -382,7 +391,8 @@
             displayNameMatch: a.displayNameMatch.replace(/\\\\\\\\/g, '\\\\'),
             scope: a.scope,
             killProcesses: a.killProcesses.slice(),
-            notificationMessage: a.notificationMessage || (a.id + ' is being removed from your computer by IT')
+            notify: a.notify !== false,
+            notificationMessage: a.notificationMessage || DEFAULT_NOTIFY_BODY
           };
         })
       };
@@ -419,6 +429,18 @@
       c.paused = !!c.paused;
       c.lockMajorVersion = !!c.lockMajorVersion;
       c.mode = c.updateMode === 'selected' ? 'allowlist' : 'blocklist';
+      if (!c.removalNotify || typeof c.removalNotify !== 'object') {
+        c.removalNotify = defaultConfig(c.ring).removalNotify;
+      } else {
+        var dn = defaultConfig(c.ring).removalNotify;
+        c.removalNotify = {
+          enabled: c.removalNotify.enabled !== false,
+          title: c.removalNotify.title || dn.title,
+          messageBefore: c.removalNotify.messageBefore || dn.messageBefore,
+          messageAfter: c.removalNotify.messageAfter || dn.messageAfter,
+          notifyAfter: c.removalNotify.notifyAfter !== false
+        };
+      }
       return c;
     }
 
@@ -433,7 +455,8 @@
               displayNameMatch: '',
               scope: 'machine',
               killProcesses: [],
-              notificationMessage: id + ' is being removed from your computer by IT'
+              notify: true,
+              notificationMessage: DEFAULT_NOTIFY_BODY
             };
           }
           return {
@@ -441,7 +464,8 @@
             displayNameMatch: id.displayNameMatch || '',
             scope: id.scope || 'machine',
             killProcesses: id.killProcesses || [],
-            notificationMessage: id.notificationMessage || ((id.displayNameMatch || id.id) + ' is being removed from your computer by IT')
+            notify: id.notify !== false,
+            notificationMessage: id.notificationMessage || DEFAULT_NOTIFY_BODY
           };
         });
       }
@@ -690,6 +714,9 @@
       c.configUrl = buildRingConfigUrl(ring.id);
       // Keep empty includedApps array for all-mode for schema clarity
       if (!Array.isArray(c.includedApps)) c.includedApps = [];
+      if (!c.removalNotify || typeof c.removalNotify !== 'object') {
+        c.removalNotify = defaultConfig(ring.id).removalNotify;
+      }
       if (c.updateMode !== 'selected') {
         // still export field for forward compat
       }
@@ -706,7 +733,8 @@
             displayNameMatch: a.displayNameMatch || '',
             scope: a.scope || 'machine',
             killProcesses: Array.isArray(a.killProcesses) ? a.killProcesses : [],
-            notificationMessage: a.notificationMessage || ((a.displayNameMatch || a.id) + ' is being removed from your computer by IT')
+            notify: a.notify !== false,
+            notificationMessage: a.notificationMessage || DEFAULT_NOTIFY_BODY
           };
         })
       };
@@ -959,13 +987,14 @@
       var display = $('removalName').value.trim();
       var notify = $('removalNotify').value.trim();
       if (!notify) {
-        notify = (display || id) + ' is being removed from your computer by IT';
+        notify = DEFAULT_NOTIFY_BODY;
       }
       ring.removal.apps.push({
         id: id,
         displayNameMatch: display,
         scope: 'machine',
         killProcesses: [],
+        notify: true,
         notificationMessage: notify
       });
       ring.config.removeApps = ring.removal.apps.map(function (a) { return a.id; });
