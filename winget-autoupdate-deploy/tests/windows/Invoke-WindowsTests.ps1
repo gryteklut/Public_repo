@@ -255,6 +255,8 @@ if (Should-RunScenario 'f-real-update') {
             param($Evidence)
             Ensure-WingetSourceReady
             [void]$Evidence.Add("Installing old machine package $UpdatePackageId $UpdatePackageOldVersion")
+            $null = Uninstall-WingetPackageId -Id $UpdatePackageId -Scope machine
+            Start-Sleep -Seconds 2
             $i1 = Install-WingetPackageVersion -Id $UpdatePackageId -Version $UpdatePackageOldVersion -Scope machine
             [void]$Evidence.Add("install $UpdatePackageId exit=$($i1.ExitCode)")
             [void]$Evidence.Add($i1.StdOut)
@@ -465,18 +467,409 @@ if (Should-RunScenario 'h-reinstall') {
 }
 
 # ---------------------------------------------------------------------------
-# Bootstrap / RMM-style zip deploy
+# (i) third-party app: install old → delete entirely → reinstall old → WAU update
+#     WAU / Winget-Patching stay installed; this is NOT package uninstall.
 # ---------------------------------------------------------------------------
-if (Should-RunScenario 'i-bootstrap') {
+if (Should-RunScenario 'i-app-delete-reinstall-update') {
+    $null = Invoke-Scenario -Collector $collector -Id 'i-app-delete-reinstall-update' -Name 'App delete, reinstall old, WAU update' -ContinueOnFail:$cont -Script {
+        param($Evidence)
+        $appId = $UpdatePackageId
+        $oldVer = $UpdatePackageOldVersion
+        $probe = Get-DefaultThirdPartyProbe -Id $appId
+
+        $wauBefore = Assert-WauStillInstalled
+        [void]$Evidence.Add("WAU before: Ok=$($wauBefore.Ok) WauDir=$($wauBefore.WauDir)")
+        if (-not $wauBefore.Ok) {
+            return @{ Status = 'FAIL'; Notes = 'WAU/policy not installed before third-party app scenario (run after h-reinstall)'; Evidence = ($Evidence -join "`r`n") }
+        }
+
+        # Ensure this app is not excluded / not paused so WAU will upgrade it
+        $art = Test-InstallArtifacts
+        $cfgLive = Get-Content -LiteralPath $art.Paths.ConfigPath -Raw | ConvertFrom-Json
+        $ex = @($cfgLive.excludedApps | Where-Object { $_ -and $_ -ne $appId })
+        $majLocks = @()
+        if ($cfgLive.PSObject.Properties['majorLockedApps']) {
+            foreach ($m in @($cfgLive.majorLockedApps)) {
+                if ($m -is [string] -and $m -ne $appId) { $majLocks += $m }
+                elseif ($m.id -and $m.id -ne $appId) { $majLocks += $m }
+            }
+        }
+        $tmpCfg = Join-Path $env:TEMP 'wp-test-lifecycle-config.json'
+        $seriesMaps = @()
+        if ($cfgLive.PSObject.Properties['seriesMaps'] -and $cfgLive.seriesMaps) {
+            foreach ($sm in @($cfgLive.seriesMaps)) {
+                $row = @{
+                    fromId    = [string]$sm.fromId
+                    toId      = [string]$sm.toId
+                    whenMajor = [int]$sm.whenMajor
+                }
+                if ($sm.displayNameMatch) { $row.displayNameMatch = [string]$sm.displayNameMatch }
+                $seriesMaps += $row
+            }
+        }
+        $removeApps = @()
+        if ($cfgLive.PSObject.Properties['removeApps'] -and $cfgLive.removeApps) {
+            $removeApps = @($cfgLive.removeApps | ForEach-Object {
+                    if ($_ -is [string]) { $_ }
+                    elseif ($_.id) { [string]$_.id }
+                })
+        }
+        # Keep removeApps from blocking the lifecycle probe package
+        $removeApps = @($removeApps | Where-Object { $_ -and $_ -ne $appId })
+        $hash = @{
+            schemaVersion     = [int]$cfgLive.schemaVersion
+            configVersion     = ([int]$cfgLive.configVersion) + 1
+            ring              = [string]$cfgLive.ring
+            paused            = $false
+            mode              = [string]$cfgLive.mode
+            excludedApps      = @($ex)
+            pinnedApps        = @()
+            lockMajorVersion  = $false
+            majorLockedApps   = @($majLocks)
+            seriesMaps        = @($seriesMaps)
+            removeApps        = @($removeApps)
+            notificationLevel = [string]$cfgLive.notificationLevel
+        }
+        Add-Type -AssemblyName System.Web.Extensions -ErrorAction SilentlyContinue
+        $ser = New-Object System.Web.Script.Serialization.JavaScriptSerializer
+        [System.IO.File]::WriteAllText($tmpCfg, $ser.Serialize($hash))
+        $dep = Invoke-PackageScript -PackageRoot $PackageRoot -RelativeScript 'scripts\Deploy-WingetPatchingConfig.ps1' `
+            -ArgumentList @('-PackageRoot', $PackageRoot, '-ConfigSource', $tmpCfg)
+        [void]$Evidence.Add("Deploy lifecycle config (paused=false, $appId not excluded) exit=$($dep.ExitCode) $($dep.StdOut)")
+        if ($dep.ExitCode -ne 0) {
+            return @{ Status = 'FAIL'; Notes = "Config deploy failed exit $($dep.ExitCode)"; Evidence = ($Evidence -join "`r`n") }
+        }
+
+        # Start from a clean third-party install
+        $null = Uninstall-WingetPackageId -Id $appId -Scope machine
+        Start-Sleep -Seconds 2
+
+        # (1) Install old version so WAU can see it
+        [void]$Evidence.Add("Step1: install old $appId $oldVer")
+        $i1 = Install-WingetPackageVersion -Id $appId -Version $oldVer -Scope machine
+        [void]$Evidence.Add("install exit=$($i1.ExitCode)")
+        [void]$Evidence.Add($i1.StdOut)
+        $v1 = Get-WingetPackageVersion -Id $appId -Scope machine
+        $fp1 = Get-ThirdPartyAppFootprint -Id $appId -InstallPathHints $probe.InstallPathHints -DisplayNameMatch $probe.DisplayNameMatch
+        [void]$Evidence.Add("After install: version=$v1 WingetPresent=$($fp1.WingetPresent) Paths=$($fp1.PathsPresent -join ';') RegHits=$($fp1.RegistryHits.Count)")
+        if (-not $v1) {
+            return @{ Status = 'FAIL'; Notes = "Failed to install old $appId $oldVer"; Evidence = ($Evidence -join "`r`n") }
+        }
+
+        # (2) Uninstall the third-party app entirely (winget uninstall — NOT Uninstall-WingetPatching)
+        [void]$Evidence.Add('Step2: uninstall third-party app via winget (WAU must remain)')
+        $u = Uninstall-WingetPackageId -Id $appId -Scope machine
+        [void]$Evidence.Add("winget uninstall exit=$($u.ExitCode)")
+        [void]$Evidence.Add($u.StdOut)
+        Start-Sleep -Seconds 3
+
+        # Extra cleanup if winget left crumbs (still not touching WAU)
+        $fpMid = Get-ThirdPartyAppFootprint -Id $appId -InstallPathHints $probe.InstallPathHints -DisplayNameMatch $probe.DisplayNameMatch
+        if (-not $fpMid.FullyAbsent) {
+            foreach ($hit in @($fpMid.RegistryHits)) {
+                if ($hit.Key -match '^\{[0-9A-Fa-f\-]+\}$') {
+                    $p = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/x', $hit.Key, '/qn', '/norestart') -Wait -PassThru
+                    [void]$Evidence.Add("Extra msiexec /x $($hit.Key) ($($hit.DisplayName)) exit=$($p.ExitCode)")
+                }
+            }
+            foreach ($path in @($fpMid.PathsPresent)) {
+                Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction SilentlyContinue
+                [void]$Evidence.Add("Removed leftover path $path")
+            }
+            Start-Sleep -Seconds 2
+        }
+
+        $fpGone = Get-ThirdPartyAppFootprint -Id $appId -InstallPathHints $probe.InstallPathHints -DisplayNameMatch $probe.DisplayNameMatch
+        [void]$Evidence.Add("After delete: WingetPresent=$($fpGone.WingetPresent) version=$($fpGone.WingetVersion) Paths=$($fpGone.PathsPresent -join ';') RegHits=$($fpGone.RegistryHits.Count) FullyAbsent=$($fpGone.FullyAbsent)")
+        $wauMid = Assert-WauStillInstalled
+        [void]$Evidence.Add("WAU after app delete: Ok=$($wauMid.Ok)")
+        if (-not $wauMid.Ok) {
+            return @{ Status = 'FAIL'; Notes = 'WAU/policy was removed while deleting third-party app — wrong uninstall path'; Evidence = ($Evidence -join "`r`n") }
+        }
+        if (-not $fpGone.FullyAbsent) {
+            $detail = "winget=$($fpGone.WingetPresent) paths=$($fpGone.PathsPresent -join ',') reg=$($fpGone.RegistryHits.Count)"
+            return @{ Status = 'FAIL'; Notes = "App $appId not fully gone after uninstall ($detail)"; Evidence = ($Evidence -join "`r`n") }
+        }
+
+        # (3) Reinstall old version (update available)
+        [void]$Evidence.Add("Step3: reinstall old $appId $oldVer")
+        $i2 = Install-WingetPackageVersion -Id $appId -Version $oldVer -Scope machine
+        [void]$Evidence.Add("reinstall exit=$($i2.ExitCode)")
+        [void]$Evidence.Add($i2.StdOut)
+        $vOld = Get-WingetPackageVersion -Id $appId -Scope machine
+        [void]$Evidence.Add("Reinstalled version=$vOld")
+        if (-not $vOld) {
+            return @{ Status = 'FAIL'; Notes = "Reinstall of old $appId failed"; Evidence = ($Evidence -join "`r`n") }
+        }
+
+        # (4) Run WAU and verify upgrade
+        [void]$Evidence.Add('Step4: Start-ScheduledTask \WAU\Winget-AutoUpdate')
+        $wait = Start-WauSystemTaskAndWait -TimeoutSeconds 2400
+        [void]$Evidence.Add("Task finished State=$($wait.State) LastTaskResult=$($wait.LastTaskResult) LastRunTime=$($wait.LastRunTime)")
+
+        Start-Sleep -Seconds 3
+        $vAfter = Get-WingetPackageVersion -Id $appId -Scope machine
+        [void]$Evidence.Add("After WAU: $appId=$vAfter (was $vOld)")
+
+        $statusPath = $art.Paths.StatusPath
+        if (Test-Path -LiteralPath $statusPath) {
+            [void]$Evidence.Add('status.json:')
+            [void]$Evidence.Add((Get-Content -LiteralPath $statusPath -Raw))
+        }
+        $logCandidates = @(
+            (Join-Path $art.WauDir 'logs\updates.log'),
+            'C:\ProgramData\Winget-AutoUpdate\logs\updates.log',
+            'C:\ProgramData\Winget-AutoUpdate\Logs\updates.log'
+        )
+        foreach ($lp in $logCandidates) {
+            if (Test-Path -LiteralPath $lp) {
+                [void]$Evidence.Add("--- log tail $lp ---")
+                [void]$Evidence.Add(((Get-Content -LiteralPath $lp -ErrorAction SilentlyContinue | Select-Object -Last 40) -join "`r`n"))
+                break
+            }
+        }
+
+        $wauAfter = Assert-WauStillInstalled
+        [void]$Evidence.Add("WAU after update: Ok=$($wauAfter.Ok)")
+
+        $failReasons = New-Object System.Collections.Generic.List[string]
+        if (-not $vAfter) { [void]$failReasons.Add("$appId missing after WAU") }
+        elseif ($vAfter -eq $vOld) { [void]$failReasons.Add("$appId did not update (still $vAfter)") }
+        if (-not $wauAfter.Ok) { [void]$failReasons.Add('WAU/policy missing after scenario') }
+
+        # status.json should reflect a successful non-paused run if mods wrote it
+        if (Test-Path -LiteralPath $statusPath) {
+            try {
+                $st = Get-Content -LiteralPath $statusPath -Raw | ConvertFrom-Json
+                [void]$Evidence.Add("status RunResult=$($st.RunResult) Paused=$($st.Paused) Message=$($st.Message)")
+            }
+            catch {
+                [void]$Evidence.Add("status.json parse note: $($_.Exception.Message)")
+            }
+        }
+
+        if ($failReasons.Count -gt 0) {
+            return @{ Status = 'FAIL'; Notes = ($failReasons -join '; '); Evidence = ($Evidence -join "`r`n") }
+        }
+        return @{
+            Status   = 'PASS'
+            Notes    = "$appId deleted fully, reinstalled $vOld, WAU updated to $vAfter; WAU stayed installed"
+            Evidence = ($Evidence -join "`r`n")
+        }
+    }
+}
+
+# ---------------------------------------------------------------------------
+# (k) KeePass Classic 1.x series map: install Classic 1.x, WAU → latest 1.x, never 2.x
+# ---------------------------------------------------------------------------
+if (Should-RunScenario 'k-keepass-classic-major-lock') {
+    $null = Invoke-Scenario -Collector $collector -Id 'k-keepass-classic-major-lock' -Name 'KeePass Classic 1.x series map (no 2.x)' -ContinueOnFail:$cont -Script {
+        param($Evidence)
+        $classicId = 'DominikReichl.KeePass.Classic'
+        $v2Id = 'DominikReichl.KeePass'
+        $oldClassicVer = '1.40'
+
+        function Format-KeePassArpSummary {
+            param($Rows)
+            $parts = @()
+            foreach ($r in @($Rows)) {
+                $parts += ('{0}={1}' -f $r.DisplayName, $r.DisplayVersion)
+            }
+            return ($parts -join '; ')
+        }
+
+        $wauBefore = Assert-WauStillInstalled
+        [void]$Evidence.Add("WAU before: Ok=$($wauBefore.Ok)")
+        if (-not $wauBefore.Ok) {
+            return @{ Status = 'FAIL'; Notes = 'WAU/policy not installed (run after h-reinstall or a-clean-install)'; Evidence = ($Evidence -join "`r`n") }
+        }
+
+        [void]$Evidence.Add('Pre-clean: uninstall all KeePass variants')
+        Uninstall-AllKeePass
+        $arp0 = @(Get-KeePassArpRows)
+        [void]$Evidence.Add('ARP after clean: ' + (Format-KeePassArpSummary $arp0))
+        if ($arp0.Count -gt 0) {
+            [void]$Evidence.Add('WARN: some KeePass ARP rows remain after clean')
+        }
+
+        # Install old Classic MSI 1.40 (winget catalog currently lists only 1.43).
+        # Prefer a SourceForge mirror + curl: the /download interstitial returns HTML to Invoke-WebRequest.
+        $msiPath = Join-Path $env:TEMP 'KeePass-1.40.msi'
+        $msiUrls = @(
+            'https://cfhcable.dl.sourceforge.net/project/keepass/KeePass%201.x/1.40/KeePass-1.40.msi',
+            'https://netix.dl.sourceforge.net/project/keepass/KeePass%201.x/1.40/KeePass-1.40.msi',
+            'https://master.dl.sourceforge.net/project/keepass/KeePass%201.x/1.40/KeePass-1.40.msi?viasf=1'
+        )
+        $downloaded = $false
+        foreach ($msiUrl in $msiUrls) {
+            [void]$Evidence.Add("Downloading Classic MSI $oldClassicVer from $msiUrl")
+            if (Test-Path -LiteralPath $msiPath) { Remove-Item -LiteralPath $msiPath -Force -ErrorAction SilentlyContinue }
+            $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
+            if ($curl) {
+                $null = & curl.exe -L -A 'Wget/1.21' -o $msiPath --fail --silent --show-error $msiUrl 2>&1
+            }
+            else {
+                try { Invoke-WebRequest -Uri $msiUrl -OutFile $msiPath -UseBasicParsing } catch { }
+            }
+            if ((Test-Path -LiteralPath $msiPath) -and ((Get-Item -LiteralPath $msiPath).Length -gt 500000)) {
+                $hdr = [System.IO.File]::ReadAllBytes($msiPath)[0]
+                if ($hdr -eq 0xD0) { $downloaded = $true; break }
+            }
+            [void]$Evidence.Add("Download not a valid MSI yet; trying next mirror")
+        }
+        if (-not $downloaded) {
+            return @{ Status = 'FAIL'; Notes = 'Classic MSI download failed from all mirrors'; Evidence = ($Evidence -join "`r`n") }
+        }
+        [void]$Evidence.Add("Downloaded MSI size=$((Get-Item -LiteralPath $msiPath).Length)")
+        $msiexit = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i', $msiPath, '/qn', '/norestart') -Wait -PassThru
+        [void]$Evidence.Add("msiexec Classic $oldClassicVer exit=$($msiexit.ExitCode)")
+        if ($msiexit.ExitCode -ne 0) {
+            return @{ Status = 'FAIL'; Notes = "msiexec Classic install exit $($msiexit.ExitCode)"; Evidence = ($Evidence -join "`r`n") }
+        }
+        Start-Sleep -Seconds 3
+
+        $arp1 = @(Get-KeePassArpRows)
+        [void]$Evidence.Add('ARP after Classic install: ' + (Format-KeePassArpSummary $arp1))
+        $has1 = $false
+        foreach ($r in $arp1) {
+            if ($r.DisplayVersion -match '^1\.' -or $r.DisplayName -match '\b1\.\d') { $has1 = $true }
+        }
+        $classicVer = Get-WingetPackageVersion -Id $classicId -Scope machine
+        $v2Ver = Get-WingetPackageVersion -Id $v2Id -Scope machine
+        [void]$Evidence.Add("winget Classic=$classicVer KeePass2id=$v2Ver")
+        if (-not $has1 -and -not $classicVer) {
+            return @{ Status = 'FAIL'; Notes = 'Classic 1.x did not install'; Evidence = ($Evidence -join "`r`n") }
+        }
+
+        # Deploy package config (seriesMaps + majorLockedApps) so prep remaps 1.x → Classic
+        $cfgSrc = Join-Path $PackageRoot 'config\config.json'
+        $dep = Invoke-PackageScript -PackageRoot $PackageRoot -RelativeScript 'scripts\Deploy-WingetPatchingConfig.ps1' `
+            -ArgumentList @('-PackageRoot', $PackageRoot, '-ConfigSource', $cfgSrc)
+        [void]$Evidence.Add("Deploy config exit=$($dep.ExitCode) $($dep.StdOut)")
+        if ($dep.ExitCode -ne 0) {
+            return @{ Status = 'FAIL'; Notes = "Config deploy failed exit $($dep.ExitCode)"; Evidence = ($Evidence -join "`r`n") }
+        }
+
+        $art = Test-InstallArtifacts
+        $exPath = $art.Paths.ExcludedAppsPath
+        if (-not (Test-Path -LiteralPath $exPath)) {
+            $exPath = 'C:\ProgramData\Winget-Patching\WAU\excluded_apps.txt'
+        }
+        if (Test-Path -LiteralPath $exPath) {
+            $exRaw = Get-Content -LiteralPath $exPath -Raw
+            [void]$Evidence.Add("excluded_apps.txt:`r`n$exRaw")
+        }
+        $preMod = Join-Path $art.WauDir "mods\$v2Id-preinstall.ps1"
+        if (-not (Test-Path -LiteralPath $preMod)) {
+            $preMod = Join-Path 'C:\Program Files\Winget-AutoUpdate\mods' "$v2Id-preinstall.ps1"
+        }
+        [void]$Evidence.Add("preinstall skip mod present=$(Test-Path -LiteralPath $preMod) path=$preMod")
+
+        [void]$Evidence.Add('Start-ScheduledTask \WAU\Winget-AutoUpdate')
+        $wait = Start-WauSystemTaskAndWait -TimeoutSeconds 2400
+        [void]$Evidence.Add("System task finished State=$($wait.State) LastTaskResult=$($wait.LastTaskResult)")
+
+        # WAU may upgrade Classic in UserContext after the system task returns (SYSTEM list
+        # often correlates KeePass 1.x to DominikReichl.KeePass / Available 2.x and skips via exclude;
+        # UserContext then upgrades DominikReichl.KeePass.Classic within 1.x).
+        $deadline = (Get-Date).AddMinutes(8)
+        $classicAfter = $null
+        do {
+            Start-Sleep -Seconds 5
+            $usr = Get-WauTask -TaskName 'Winget-AutoUpdate-UserContext'
+            if ($usr -and $usr.State -eq 'Running') {
+                [void]$Evidence.Add("UserContext still Running at $(Get-Date -Format o)")
+                continue
+            }
+            $classicAfter = Get-WingetPackageVersion -Id $classicId -Scope machine
+            if ($classicAfter -and $classicAfter -ne '1.40.0' -and $classicAfter -match '^\s*1\.') {
+                break
+            }
+            # Catalog latest probe
+            $showTmp = & winget.exe show --id $classicId --exact --source winget --accept-source-agreements --disable-interactivity 2>&1 | Out-String
+            $latestTmp = $null
+            if ($showTmp -match '(?m)^\s*Version:\s*([^\r\n]+)') { $latestTmp = $Matches[1].Trim() }
+            if ($classicAfter -and $latestTmp -and $classicAfter -eq $latestTmp) { break }
+        } while ((Get-Date) -lt $deadline)
+
+        $v2After = Get-WingetPackageVersion -Id $v2Id -Scope machine
+        $arpAfter = @(Get-KeePassArpRows)
+        [void]$Evidence.Add("After WAU (+user wait): Classic=$classicAfter v2id=$v2After")
+        [void]$Evidence.Add('ARP after WAU: ' + (Format-KeePassArpSummary $arpAfter))
+
+        $has2 = $false
+        $best1 = $null
+        foreach ($r in $arpAfter) {
+            $maj = $null
+            if ($r.DisplayVersion -match '^\s*(\d+)') { $maj = [int]$Matches[1] }
+            elseif ($r.DisplayName -match '\b(\d+)\.\d+') { $maj = [int]$Matches[1] }
+            if ($maj -eq 2) { $has2 = $true }
+            if ($maj -eq 1 -and $r.DisplayVersion) {
+                $best1 = [string]$r.DisplayVersion
+            }
+        }
+        # winget list may still show 1.40 under DominikReichl.KeePass — OK only if version stays 1.x
+        if ($v2After -and ($v2After -match '^\s*2\.')) { $has2 = $true }
+
+        $classicMajorOk = $false
+        if ($classicAfter -and ($classicAfter -match '^\s*1\.')) { $classicMajorOk = $true }
+        if ($best1) { $classicMajorOk = $true }
+
+        $failReasons = New-Object System.Collections.Generic.List[string]
+        if ($has2) { [void]$failReasons.Add("KeePass 2.x present after WAU (Classic=$classicAfter v2id=$v2After)") }
+        if (-not $classicMajorOk) { [void]$failReasons.Add('No KeePass 1.x remaining after WAU') }
+        # Prefer ending on latest Classic catalog version when winget tracks Classic
+        if ($classicAfter) {
+            $show = & winget.exe show --id $classicId --exact --source winget --accept-source-agreements --disable-interactivity 2>&1 | Out-String
+            $latest = $null
+            if ($show -match '(?m)^\s*Version:\s*([^\r\n]+)') { $latest = $Matches[1].Trim() }
+            [void]$Evidence.Add("Catalog Classic latest=$latest installed=$classicAfter")
+            function Normalize-WingetVer([string]$v) {
+                if ([string]::IsNullOrWhiteSpace($v)) { return '' }
+                $parts = @($v.Trim() -split '\.' | Where-Object { $_ -ne '' })
+                while ($parts.Count -gt 1 -and $parts[-1] -eq '0') {
+                    $parts = $parts[0..($parts.Count - 2)]
+                }
+                return ($parts -join '.')
+            }
+            if ($latest -and ((Normalize-WingetVer $classicAfter) -ne (Normalize-WingetVer $latest))) {
+                [void]$failReasons.Add("Classic not at latest 1.x (have $classicAfter, catalog $latest)")
+            }
+        }
+        elseif ($best1 -and $best1 -match '^1\.40') {
+            [void]$Evidence.Add('Classic winget id not listed; remaining on ARP 1.40 without 2.x — checking exclude/preinstall held')
+            if (Test-Path -LiteralPath $exPath) {
+                $exRaw2 = Get-Content -LiteralPath $exPath -Raw
+                if ($exRaw2 -notmatch [regex]::Escape($v2Id)) {
+                    [void]$failReasons.Add("$v2Id missing from excluded_apps after series map")
+                }
+            }
+        }
+
+        if ($failReasons.Count -gt 0) {
+            return @{ Status = 'FAIL'; Notes = ($failReasons -join '; '); Evidence = ($Evidence -join "`r`n") }
+        }
+        return @{
+            Status   = 'PASS'
+            Notes    = "KeePass stayed on 1.x (Classic=$classicAfter ARP1=$best1); no 2.x"
+            Evidence = ($Evidence -join "`r`n")
+        }
+    }
+}
+
+# ---------------------------------------------------------------------------
+# (j) Bootstrap / RMM-style zip deploy
+# ---------------------------------------------------------------------------
+if (Should-RunScenario 'j-bootstrap') {
     if ($SkipBootstrap) {
-        $null = Invoke-Scenario -Collector $collector -Id 'i-bootstrap' -Name 'Bootstrap zip deploy wrapper' -ContinueOnFail:$cont -Script {
+        $null = Invoke-Scenario -Collector $collector -Id 'j-bootstrap' -Name 'Bootstrap zip deploy wrapper' -ContinueOnFail:$cont -Script {
             param($Evidence)
             [void]$Evidence.Add('Skipped by -SkipBootstrap')
             return @{ Status = 'SKIP'; Notes = 'SkipBootstrap'; Evidence = ($Evidence -join "`r`n") }
         }
     }
     else {
-        $null = Invoke-Scenario -Collector $collector -Id 'i-bootstrap' -Name 'Bootstrap zip deploy wrapper' -ContinueOnFail:$cont -Script {
+        $null = Invoke-Scenario -Collector $collector -Id 'j-bootstrap' -Name 'Bootstrap zip deploy wrapper' -ContinueOnFail:$cont -Script {
             param($Evidence)
             # Uninstall first so bootstrap does a fresh install
             $null = Invoke-PackageScript -PackageRoot $PackageRoot -RelativeScript 'scripts\Uninstall-WingetPatching.ps1' -ArgumentList @('-RemoveWau')

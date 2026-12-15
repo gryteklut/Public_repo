@@ -323,6 +323,11 @@ try {
         $configSrc = Join-Path $root 'config\config.json'
         Write-WPLog "Policy deploy: copying config from $configSrc"
         Copy-Item -LiteralPath $configSrc -Destination $paths.ConfigPath -Force
+        $removalSrc = Join-Path $root 'config\removal_list.json'
+        if (Test-Path -LiteralPath $removalSrc) {
+            Copy-Item -LiteralPath $removalSrc -Destination (Join-Path $paths.PolicyRoot 'removal_list.json') -Force
+            Write-WPLog 'Policy deploy: copied removal_list.json'
+        }
 
         $config = Read-WingetPatchingConfig -Path $paths.ConfigPath
         $validation = Test-WingetPatchingConfig -Config $config

@@ -11,8 +11,24 @@ Operators edit **only** this file. `excluded_apps.txt` is generated automaticall
 | `mode` | string | no | `blocklist` (default) or `allowlist` (emergency only; agent uses blocklist file) |
 | `excludedApps` | string[] | yes | Winget package IDs to skip (may be `[]`) |
 | `pinnedApps` | object[] | no | `{ "id": "Vendor.App", "version": "1.2.3" }` — written as WAU `mods/<id>-arguments.txt` with `--version` |
+| `lockMajorVersion` | bool | no | When `true`, lock **every** installed winget package to its currently installed major (`N.*`) |
+| `majorLockedApps` | (string\|object)[] | no | Per-app major locks. String = package id (lock to installed major). Object = `{ "id": "Vendor.App", "maxMajor": 1 }`. |
+| `seriesMaps` | object[] | no | Remap miscorrelated series. Example: KeePass 1.x must use `DominikReichl.KeePass.Classic`; `{ "fromId": "DominikReichl.KeePass", "toId": "DominikReichl.KeePass.Classic", "whenMajor": 1, "displayNameMatch": "KeePass" }` excludes the 2.x id and writes a WAU `-preinstall.ps1` skip mod. |
+| `removeApps` | (string\|object)[] | no | Winget ids to uninstall via `Remove-WingetPatchingApps.ps1` and to keep excluded from WAU. Detailed entries live in `config/removal_list.json` (Firefox, Firefox ESR, Acrobat Reader, Notepad++, 7-Zip). |
 | `schedule` | object | no | Documented intent; MSI install uses Sunday 11:00 + logon + ≤2h delay |
 | `notificationLevel` | string | no | WAU installed with `Full` |
+
+## Major-version lock
+
+Goal: a `1.x` install must only move within `1.x`, never to `2.x` (and similarly for other majors).
+
+On each config prep / WAU pre-mod run the package:
+
+1. Applies a gating winget pin: `winget pin add --id <id> --version <major>.*` (winget rejects combining `--version` with `--blocking`; WAU upgrades by explicit `--id`, so pins alone are not enough).
+2. When the winget catalog’s latest major is **greater** than the locked major, also adds the id to `excluded_apps.txt` for that run so WAU cannot `upgrade`/`install` across series.
+3. **`seriesMaps`**: when an installed major lives under another winget id (KeePass 1.x ARP often correlates to `DominikReichl.KeePass`), map that series to the canonical id (`DominikReichl.KeePass.Classic`), exclude the wrong id, write a WAU `-preinstall.ps1` skip mod, and register upgrades under the canonical id.
+
+Use `DominikReichl.KeePass.Classic` for intentional KeePass **1.x** updates; `DominikReichl.KeePass` is the **2.x** package id.
 
 ## Pause
 

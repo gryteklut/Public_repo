@@ -71,7 +71,7 @@ function Write-ScenarioEvidence {
     $safe = ($ScenarioId -replace '[^\w\-]+', '_')
     $path = Join-Path $Collector.EvidenceDir "$safe.txt"
     $header = @"
-Scenario: $ScenarioId — $Name
+Scenario: $ScenarioId - $Name
 CapturedUtc: $([DateTime]::UtcNow.ToString('o'))
 ---
 "@
@@ -105,7 +105,7 @@ function Add-ScenarioResult {
         'FAIL' { 'Red' }
         default { 'Yellow' }
     }
-    Write-Host ("[{0}] {1} — {2}" -f $Status, $Id, $Name) -ForegroundColor $color
+    Write-Host ("[{0}] {1} - {2}" -f $Status, $Id, $Name) -ForegroundColor $color
     if ($Notes) { Write-Host ("         {0}" -f $Notes) }
 }
 
@@ -365,6 +365,170 @@ function Uninstall-WingetPackageId {
     return Invoke-WingetNonInteractive -ArgumentList $args -TimeoutSeconds 900
 }
 
+function Get-ThirdPartyAppFootprint {
+    <#
+    .SYNOPSIS
+      Probe winget list + common install dirs + Uninstall registry for a known test package.
+      Used to prove a third-party app is fully gone (not Winget-Patching / WAU uninstall).
+    #>
+    param(
+        [Parameter(Mandatory)][string]$Id,
+        [string[]]$InstallPathHints = @(),
+        [string]$DisplayNameMatch = ''
+    )
+
+    $version = Get-WingetPackageVersion -Id $Id -Scope any
+    $pathsPresent = @()
+    foreach ($p in $InstallPathHints) {
+        if ($p -and (Test-Path -LiteralPath $p)) { $pathsPresent += $p }
+    }
+
+    $regHits = @()
+    if ($DisplayNameMatch) {
+        $uninstKeys = @(
+            'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+            'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+        )
+        $regHits = @(
+            Get-ItemProperty -Path $uninstKeys -ErrorAction SilentlyContinue |
+                Where-Object { $_.DisplayName -and ($_.DisplayName -match $DisplayNameMatch) } |
+                ForEach-Object { [pscustomobject]@{ Key = $_.PSChildName; DisplayName = $_.DisplayName; DisplayVersion = $_.DisplayVersion } }
+        )
+    }
+
+    [pscustomobject]@{
+        Id              = $Id
+        WingetVersion   = $version
+        WingetPresent   = [bool]$version
+        PathsPresent    = $pathsPresent
+        RegistryHits    = $regHits
+        FullyAbsent     = (-not $version) -and ($pathsPresent.Count -eq 0) -and ($regHits.Count -eq 0)
+    }
+}
+
+function Get-DefaultThirdPartyProbe {
+    param([Parameter(Mandatory)][string]$Id)
+    switch ($Id) {
+        '7zip.7zip' {
+            return @{
+                InstallPathHints = @(
+                    (Join-Path ${env:ProgramFiles} '7-Zip'),
+                    (Join-Path ${env:ProgramFiles(x86)} '7-Zip')
+                )
+                DisplayNameMatch = '7-Zip'
+            }
+        }
+        'Notepad++.Notepad++' {
+            return @{
+                InstallPathHints = @(
+                    (Join-Path ${env:ProgramFiles} 'Notepad++'),
+                    (Join-Path ${env:ProgramFiles(x86)} 'Notepad++')
+                )
+                DisplayNameMatch = 'Notepad\+\+'
+            }
+        }
+        'DominikReichl.KeePass.Classic' {
+            return @{
+                InstallPathHints = @(
+                    (Join-Path ${env:ProgramFiles} 'KeePass Password Safe'),
+                    (Join-Path ${env:ProgramFiles(x86)} 'KeePass Password Safe')
+                )
+                DisplayNameMatch = 'KeePass'
+            }
+        }
+        'DominikReichl.KeePass' {
+            return @{
+                InstallPathHints = @(
+                    (Join-Path ${env:ProgramFiles} 'KeePass Password Safe'),
+                    (Join-Path ${env:ProgramFiles(x86)} 'KeePass Password Safe'),
+                    (Join-Path ${env:ProgramFiles} 'KeePass Password Safe 2'),
+                    (Join-Path ${env:ProgramFiles(x86)} 'KeePass Password Safe 2')
+                )
+                DisplayNameMatch = 'KeePass'
+            }
+        }
+        default {
+            return @{
+                InstallPathHints = @()
+                DisplayNameMatch = ''
+            }
+        }
+    }
+}
+
+function Get-KeePassArpRows {
+    $paths = @(
+        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    )
+    return @(
+        Get-ItemProperty -Path $paths -ErrorAction SilentlyContinue |
+            Where-Object { $_.DisplayName -and ($_.DisplayName -match 'KeePass') } |
+            ForEach-Object {
+                [pscustomobject]@{
+                    DisplayName    = [string]$_.DisplayName
+                    DisplayVersion = [string]$_.DisplayVersion
+                    Key            = [string]$_.PSChildName
+                    UninstallString = [string]$_.UninstallString
+                }
+            }
+    )
+}
+
+function Uninstall-AllKeePass {
+    <#
+    .SYNOPSIS
+      Remove Classic MSI + Inno KeePass 1.x/2.x leftovers so major-lock tests start clean.
+    #>
+    $null = Uninstall-WingetPackageId -Id 'DominikReichl.KeePass.Classic' -Scope machine
+    $null = Uninstall-WingetPackageId -Id 'DominikReichl.KeePass' -Scope machine
+    Start-Sleep -Seconds 2
+    foreach ($hit in @(Get-KeePassArpRows)) {
+        if ($hit.Key -match '^\{[0-9A-Fa-f\-]+\}$') {
+            $null = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/x', $hit.Key, '/qn', '/norestart') -Wait -PassThru
+        }
+        elseif ($hit.UninstallString) {
+            $us = [string]$hit.UninstallString
+            if ($us -match '(?i)unins\d*\.exe') {
+                $exe = ($us -replace '"', '').Trim()
+                if ($exe -match '^(.+?unins\d*\.exe)') {
+                    $exePath = $Matches[1]
+                    if (Test-Path -LiteralPath $exePath) {
+                        $null = Start-Process -FilePath $exePath -ArgumentList @('/VERYSILENT', '/NORESTART') -Wait -PassThru
+                    }
+                }
+            }
+        }
+    }
+    Start-Sleep -Seconds 2
+    foreach ($p in @(
+            (Join-Path ${env:ProgramFiles} 'KeePass Password Safe'),
+            (Join-Path ${env:ProgramFiles(x86)} 'KeePass Password Safe'),
+            (Join-Path ${env:ProgramFiles} 'KeePass Password Safe 2'),
+            (Join-Path ${env:ProgramFiles(x86)} 'KeePass Password Safe 2')
+        )) {
+        if (Test-Path -LiteralPath $p) {
+            Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+function Assert-WauStillInstalled {
+    <#
+    .SYNOPSIS
+      Confirm Winget-Patching policy + WAU remain (third-party app tests must not remove them).
+    #>
+    $art = Test-InstallArtifacts
+    $ok = $art.Checks['WauUpgradeScript'] -and $art.Checks['PolicyRootExists'] -and $art.Checks['SystemTaskPresent']
+    return [pscustomobject]@{
+        Ok      = [bool]$ok
+        Checks  = $art.Checks
+        SysTask = $art.SysTask
+        WauDir  = $art.WauDir
+        Paths   = $art.Paths
+    }
+}
+
 function Wait-ScheduledTaskFinish {
     param(
         [Parameter(Mandatory)][string]$TaskName,
@@ -421,7 +585,7 @@ function Write-TestReports {
     $jsonPath = Join-Path $Collector.ResultsDir "windows-tests-$($Collector.RunId).json"
     $mdPath = Join-Path $Collector.ResultsDir "windows-tests-$($Collector.RunId).md"
 
-    # Build JSON with .NET serializer — avoids PS 5.1 ConvertTo-Json quirks.
+    # Build JSON with .NET serializer - avoids PS 5.1 ConvertTo-Json quirks.
     $scenarioRows = New-Object System.Collections.ArrayList
     foreach ($s in $Collector.Scenarios) {
         $notesShort = [string]$s.notes

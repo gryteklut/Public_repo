@@ -37,7 +37,7 @@ if ($prep.Paused) {
     exit 0
 }
 
-# Apply pins as WAU argument mods (best-effort)
+# Apply exact version pins as WAU argument mods (best-effort)
 $config = $prep.Config
 if ($config.ContainsKey('pinnedApps') -and $config.pinnedApps) {
     $modsDir = $paths.ModsDirectory
@@ -53,9 +53,18 @@ if ($config.ContainsKey('pinnedApps') -and $config.pinnedApps) {
     }
 }
 
+# Major-lock refresh already ran inside Invoke-WingetPatchingConfigPrep (blocking winget pins + dynamic excludes).
+$lockNote = ''
+if ($prep.MajorLock -and $prep.MajorLock.DynamicExcludes -and @($prep.MajorLock.DynamicExcludes).Count -gt 0) {
+    $lockNote = " majorLockExcludes=$($prep.MajorLock.DynamicExcludes -join ',')"
+}
+elseif ($prep.MajorLock -and $prep.MajorLock.AppliedPins -and @($prep.MajorLock.AppliedPins).Count -gt 0) {
+    $lockNote = " majorLockPins=$($prep.MajorLock.AppliedPins -join ',')"
+}
+
 $result = @{
     Action   = 'Continue'
-    Message  = "Winget Patching config v$($config.configVersion) applied (excludedApps regenerated)."
+    Message  = "Winget Patching config v$($config.configVersion) applied (excludedApps regenerated).$lockNote"
     LogLevel = 'Green'
 } | ConvertTo-Json -Compress
 Write-Output $result

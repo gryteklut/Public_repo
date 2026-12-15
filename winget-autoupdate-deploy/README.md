@@ -11,6 +11,8 @@ Edit **only** `config/config.json` (see `config/CONFIG.md`).
 - `excludedApps`: winget package IDs to skip (empty = update everything, including browsers).
 - `paused`: `true` skips upgrades on the next WAU run.
 - `pinnedApps`: optional `{ "id", "version" }` pins.
+- `majorLockedApps` / `lockMajorVersion` / `seriesMaps`: keep upgrades within the installed major. KeePass 1.x maps to `DominikReichl.KeePass.Classic` (never the 2.x id `DominikReichl.KeePass`).
+- `removeApps` + `config/removal_list.json`: uninstall and block reinstall (Firefox, Firefox ESR, Acrobat Reader, Notepad++, 7-Zip). Run `scripts/Remove-WingetPatchingApps.ps1`.
 
 `excluded_apps.txt` is **generated** on install/config deploy and at the start of each WAU run — do not hand-edit it.
 
@@ -24,6 +26,7 @@ Edit **only** `config/config.json` (see `config/CONFIG.md`).
 | `scripts/Enable-WingetPatchingTasks.ps1` | Re-enable WAU tasks after emergency pause |
 | `scripts/Uninstall-WingetPatching.ps1` | Remove policy folder; optional `-RemoveWau` |
 | `scripts/Bootstrap-WingetPatchingDeploy.ps1` | RMM-style: download/copy package zip, extract, run Install elevated |
+| `scripts/Remove-WingetPatchingApps.ps1` | Uninstall apps from `removal_list.json` / `removeApps`; verify gone; exclude from WAU |
 
 ### WAU MSI properties used (upstream README)
 

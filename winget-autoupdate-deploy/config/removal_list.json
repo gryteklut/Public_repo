@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "description": "Apps to uninstall and keep off the device. Also merged into WAU excluded_apps so they are not updated or reinstalled.",
+  "apps": [
+    {
+      "id": "Mozilla.Firefox",
+      "displayNameMatch": "Mozilla Firefox",
+      "scope": "machine",
+      "killProcesses": ["firefox"]
+    },
+    {
+      "id": "Mozilla.Firefox.ESR",
+      "displayNameMatch": "Firefox ESR",
+      "scope": "machine",
+      "killProcesses": ["firefox"]
+    },
+    {
+      "id": "Adobe.Acrobat.Reader.64-bit",
+      "displayNameMatch": "Adobe Acrobat",
+      "scope": "machine",
+      "killProcesses": ["AcroRd32", "Acrobat"]
+    },
+    {
+      "id": "Notepad++.Notepad++",
+      "displayNameMatch": "Notepad\\+\\+",
+      "scope": "machine",
+      "killProcesses": ["notepad++"]
+    },
+    {
+      "id": "7zip.7zip",
+      "displayNameMatch": "7-Zip",
+      "scope": "machine",
+      "killProcesses": ["7zFM", "7zG", "7z"]
+    }
+  ]
+}

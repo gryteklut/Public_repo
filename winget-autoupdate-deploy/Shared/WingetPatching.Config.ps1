@@ -64,7 +64,7 @@ function Read-WingetPatchingConfig {
     if ($null -eq $config) {
         throw "Config JSON did not deserialize to an object: $Path"
     }
-    foreach ($listKey in @('excludedApps', 'pinnedApps')) {
+    foreach ($listKey in @('excludedApps', 'pinnedApps', 'majorLockedApps', 'removeApps', 'seriesMaps')) {
         if (-not $config.ContainsKey($listKey)) { continue }
         if ($null -eq $config[$listKey]) {
             $config[$listKey] = @()
@@ -82,6 +82,12 @@ function Read-WingetPatchingConfig {
             continue
         }
         $config[$listKey] = @($config[$listKey])
+    }
+    if (-not $config.ContainsKey('lockMajorVersion') -or $null -eq $config['lockMajorVersion']) {
+        $config['lockMajorVersion'] = $false
+    }
+    elseif ($config['lockMajorVersion'] -isnot [bool]) {
+        $config['lockMajorVersion'] = ($config['lockMajorVersion'] -in @($true, 1, 'true', 'True'))
     }
     return $config
 }
@@ -148,9 +154,573 @@ function Test-WingetPatchingConfig {
         }
     }
 
+    if ($Config.ContainsKey('lockMajorVersion') -and $null -ne $Config.lockMajorVersion) {
+        if ($Config.lockMajorVersion -isnot [bool] -and $Config.lockMajorVersion -notin @($true, $false, 0, 1, 'true', 'false')) {
+            $errors.Add('lockMajorVersion must be a boolean')
+        }
+    }
+
+    if ($Config.ContainsKey('majorLockedApps') -and $null -ne $Config.majorLockedApps) {
+        if ($Config.majorLockedApps -is [string]) {
+            $Config.majorLockedApps = @([string]$Config.majorLockedApps)
+        }
+        foreach ($entry in @($Config.majorLockedApps)) {
+            if ($entry -is [string]) {
+                if ([string]::IsNullOrWhiteSpace($entry)) {
+                    $errors.Add('majorLockedApps string entries must be non-empty')
+                    break
+                }
+                continue
+            }
+            $h = ConvertTo-WingetPatchingHashtable $entry
+            if (-not $h -or -not $h.ContainsKey('id') -or [string]::IsNullOrWhiteSpace([string]$h.id)) {
+                $errors.Add('majorLockedApps object entries require id')
+                break
+            }
+            if ($h.ContainsKey('maxMajor') -and $null -ne $h.maxMajor) {
+                $mm = $h.maxMajor -as [int]
+                if ($null -eq $mm -or $mm -lt 0) {
+                    $errors.Add('majorLockedApps.maxMajor must be a non-negative integer when set')
+                    break
+                }
+            }
+        }
+    }
+
+    if ($Config.ContainsKey('seriesMaps') -and $null -ne $Config.seriesMaps) {
+        if ($Config.seriesMaps -is [string]) {
+            $errors.Add('seriesMaps must be an array of objects')
+        }
+        else {
+            foreach ($entry in @($Config.seriesMaps)) {
+                $h = ConvertTo-WingetPatchingHashtable $entry
+                if (-not $h -or [string]::IsNullOrWhiteSpace([string]$h.fromId) -or [string]::IsNullOrWhiteSpace([string]$h.toId)) {
+                    $errors.Add('seriesMaps entries require fromId and toId')
+                    break
+                }
+                if ($h.ContainsKey('whenMajor') -and $null -ne $h.whenMajor) {
+                    $wm = $h.whenMajor -as [int]
+                    if ($null -eq $wm -or $wm -lt 0) {
+                        $errors.Add('seriesMaps.whenMajor must be a non-negative integer when set')
+                        break
+                    }
+                }
+            }
+        }
+    }
+
     return [pscustomobject]@{
         IsValid = ($errors.Count -eq 0)
         Errors  = @($errors)
+    }
+}
+
+function Get-WingetPatchingVersionMajor {
+    <#
+    .SYNOPSIS
+      Parse the leading major integer from a winget/semver-like version string.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [AllowEmptyString()]
+        [string]$Version
+    )
+    if ([string]::IsNullOrWhiteSpace($Version)) { return $null }
+    if ($Version -match '^\s*(\d+)') {
+        return [int]$Matches[1]
+    }
+    return $null
+}
+
+function Get-WingetPatchingMajorLockEntries {
+    <#
+    .SYNOPSIS
+      Normalize majorLockedApps + lockMajorVersion into a list of @{ Id; MaxMajor }.
+      MaxMajor may be $null meaning "use installed major at refresh time".
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [hashtable]$Config
+    )
+
+    $entries = New-Object System.Collections.Generic.List[object]
+    foreach ($raw in @($Config.majorLockedApps)) {
+        if ($null -eq $raw) { continue }
+        if ($raw -is [string]) {
+            if ([string]::IsNullOrWhiteSpace([string]$raw)) { continue }
+            [void]$entries.Add([pscustomobject]@{ Id = [string]$raw.Trim(); MaxMajor = $null })
+            continue
+        }
+        $h = ConvertTo-WingetPatchingHashtable $raw
+        if (-not $h -or -not $h.id) { continue }
+        $mm = $null
+        if ($h.ContainsKey('maxMajor') -and $null -ne $h.maxMajor -and "$($h.maxMajor)" -ne '') {
+            $mm = [int]$h.maxMajor
+        }
+        [void]$entries.Add([pscustomobject]@{ Id = [string]$h.id.Trim(); MaxMajor = $mm })
+    }
+    return ,$entries.ToArray()
+}
+
+function Get-WingetPatchingSeriesMaps {
+    <#
+    .SYNOPSIS
+      Normalize config.seriesMaps: when an install looks like major N under fromId, treat canonicalId as the series.
+    .DESCRIPTION
+      KeePass: 1.x belongs to DominikReichl.KeePass.Classic; 2.x is DominikReichl.KeePass.
+      Winget often correlates old KeePass 1.x ARP rows to DominikReichl.KeePass — exclude fromId and
+      never allow WAU to install 2.x for a 1.x install.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [hashtable]$Config
+    )
+    $maps = New-Object System.Collections.ArrayList
+    if (-not $Config.ContainsKey('seriesMaps') -or $null -eq $Config.seriesMaps) {
+        return @()
+    }
+    $rawMaps = $Config.seriesMaps
+    if ($rawMaps -isnot [System.Collections.IEnumerable] -or $rawMaps -is [string]) {
+        $rawMaps = @($rawMaps)
+    }
+    foreach ($raw in @($rawMaps)) {
+        $h = ConvertTo-WingetPatchingHashtable $raw
+        if (-not $h) { continue }
+        $fromId = [string]$h.fromId
+        $toId = [string]$h.toId
+        if ([string]::IsNullOrWhiteSpace($fromId) -or [string]::IsNullOrWhiteSpace($toId)) { continue }
+        $whenMajor = 1
+        if ($h.ContainsKey('whenMajor') -and $null -ne $h.whenMajor) {
+            $whenMajor = [int]$h.whenMajor
+        }
+        $displayMatch = ''
+        if ($h.ContainsKey('displayNameMatch') -and $h.displayNameMatch) {
+            $displayMatch = [string]$h.displayNameMatch
+        }
+        [void]$maps.Add([pscustomobject]@{
+                FromId           = $fromId.Trim()
+                ToId             = $toId.Trim()
+                WhenMajor        = $whenMajor
+                DisplayNameMatch = $displayMatch
+            })
+    }
+    return @($maps.ToArray())
+}
+
+function Get-WingetPatchingArpVersions {
+    <#
+    .SYNOPSIS
+      Read DisplayVersion values from Uninstall registry (works under SYSTEM; winget list may not).
+    #>
+    [CmdletBinding()]
+    param(
+        [string]$DisplayNameMatch = '',
+        [string]$IdHint = ''
+    )
+    $versions = New-Object System.Collections.ArrayList
+    $paths = @(
+        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    )
+    $apps = Get-ItemProperty -Path $paths -ErrorAction SilentlyContinue
+    foreach ($app in @($apps)) {
+        if (-not $app.DisplayName) { continue }
+        $match = $false
+        if ($DisplayNameMatch -and ($app.DisplayName -match $DisplayNameMatch)) { $match = $true }
+        if ($IdHint -and $app.DisplayName -and ($app.DisplayName -replace '\s', '') -match [regex]::Escape(($IdHint -replace '\.', ''))) {
+            # weak fallback; prefer DisplayNameMatch
+        }
+        if (-not $match) { continue }
+        if ($app.DisplayVersion) {
+            [void]$versions.Add([string]$app.DisplayVersion)
+        }
+    }
+    return @($versions.ToArray())
+}
+
+function Get-WingetPatchingInstalledVersionsForId {
+    <#
+    .SYNOPSIS
+      Return installed version strings for a winget package id (Windows only).
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$Id
+    )
+
+    $versions = New-Object System.Collections.ArrayList
+    $winget = Get-Command winget.exe -ErrorAction SilentlyContinue
+    if (-not $winget) { return @() }
+
+    try {
+        $out = & winget.exe list --id $Id --exact --accept-source-agreements --disable-interactivity 2>$null | Out-String
+    }
+    catch {
+        return @()
+    }
+    if ([string]::IsNullOrWhiteSpace($out)) { return @() }
+    if ($out -match 'No installed package found') { return @() }
+
+    foreach ($line in ($out -split "`r?`n")) {
+        if ($line -notmatch [regex]::Escape($Id)) { continue }
+        if ($line -match '^\s*Name\s+Id\s+Version') { continue }
+        if ($line -match '^-+') { continue }
+        # winget columns are often single-spaced between Name and Id; prefer regex after Id.
+        if ($line -match ("{0}\s+(\S+)" -f [regex]::Escape($Id))) {
+            $ver = $Matches[1]
+            if ($ver -and $ver -ne 'Unknown' -and $ver -ne '-' -and $ver -ne 'winget' -and $ver -ne 'msstore') {
+                [void]$versions.Add($ver)
+                continue
+            }
+        }
+        $parts = @($line -split '\s{2,}' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+        for ($i = 0; $i -lt $parts.Count; $i++) {
+            if ($parts[$i] -eq $Id -and ($i + 1) -lt $parts.Count) {
+                $ver = $parts[$i + 1]
+                if ($ver -and $ver -ne 'Unknown' -and $ver -ne '-') {
+                    [void]$versions.Add($ver)
+                }
+                break
+            }
+        }
+    }
+    return @($versions.ToArray())
+}
+
+function Get-WingetPatchingRemoveAppIds {
+    <#
+    .SYNOPSIS
+      Collect winget ids from config.removeApps (string or object entries).
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [hashtable]$Config
+    )
+    $ids = New-Object System.Collections.ArrayList
+    if (-not $Config.ContainsKey('removeApps') -or $null -eq $Config.removeApps) {
+        return @()
+    }
+    $raw = $Config.removeApps
+    if ($raw -is [string]) { $raw = @([string]$raw) }
+    foreach ($entry in @($raw)) {
+        if ($null -eq $entry) { continue }
+        if ($entry -is [string]) {
+            if (-not [string]::IsNullOrWhiteSpace($entry)) { [void]$ids.Add($entry.Trim()) }
+            continue
+        }
+        $h = ConvertTo-WingetPatchingHashtable $entry
+        if ($h -and $h.id -and -not [string]::IsNullOrWhiteSpace([string]$h.id)) {
+            [void]$ids.Add([string]$h.id.Trim())
+        }
+    }
+    return @($ids.ToArray())
+}
+
+function Merge-WingetPatchingExcludeIds {
+    <#
+    .SYNOPSIS
+      Union config.excludedApps with extra ids (major-lock + removeApps).
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [hashtable]$Config,
+
+        [string[]]$ExtraIds = @()
+    )
+    $merged = New-Object System.Collections.ArrayList
+    if ($Config.ContainsKey('excludedApps') -and $null -ne $Config.excludedApps) {
+        $raw = $Config.excludedApps
+        if ($raw -is [string]) { $raw = @([string]$raw) }
+        foreach ($x in @($raw)) {
+            if ($x -and -not [string]::IsNullOrWhiteSpace([string]$x) -and -not $merged.Contains([string]$x)) {
+                [void]$merged.Add([string]$x)
+            }
+        }
+    }
+    foreach ($x in @($ExtraIds)) {
+        if ($x -and -not [string]::IsNullOrWhiteSpace([string]$x) -and -not $merged.Contains([string]$x)) {
+            [void]$merged.Add([string]$x)
+        }
+    }
+    $Config.excludedApps = @($merged.ToArray())
+    return @($merged.ToArray())
+}
+
+function Invoke-WingetPatchingMajorLockRefresh {
+    <#
+    .SYNOPSIS
+      Apply major-version locks via winget gating pins and dynamic exclude merges.
+    .DESCRIPTION
+      WAU 2.12 upgrades with `winget upgrade --id ...`, which bypasses non-blocking pins
+      when the id is named explicitly. winget also rejects combining --version with --blocking.
+      Strategy: gating pin `--version N.*` for defense-in-depth, and ALWAYS add the id to
+      excluded_apps.txt when catalog major > locked major (this is what stops WAU).
+      KeePass footgun: ARP "KeePass Password Safe 1.x" correlates to DominikReichl.KeePass
+      (2.x catalog only); WAU then falls back to install and side-installs KeePass 2.
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param(
+        [Parameter(Mandatory)]
+        [hashtable]$Config,
+
+        [Parameter(Mandatory)]
+        [string]$ExcludedAppsPath,
+
+        [switch]$SkipWingetPin
+    )
+
+    $lockAll = $false
+    if ($Config.ContainsKey('lockMajorVersion')) {
+        $v = $Config.lockMajorVersion
+        $lockAll = ($v -is [bool] -and $v) -or ($v -eq 1) -or ("$v" -eq 'true')
+    }
+
+    $lockEntries = @(Get-WingetPatchingMajorLockEntries -Config $Config)
+    $actions = New-Object System.Collections.ArrayList
+    $dynamicExcludes = New-Object System.Collections.ArrayList
+    $appliedPins = New-Object System.Collections.ArrayList
+
+    $idsToProcess = New-Object System.Collections.ArrayList
+    $entryById = @{}
+    foreach ($e in $lockEntries) {
+        if ($e.Id) {
+            if (-not $idsToProcess.Contains($e.Id)) { [void]$idsToProcess.Add($e.Id) }
+            $entryById[$e.Id] = $e
+        }
+    }
+
+    if ($lockAll) {
+        [void]$actions.Add('lockMajorVersion=true: scanning winget list for installed ids')
+        try {
+            $out = & winget.exe list --accept-source-agreements --disable-interactivity 2>$null | Out-String
+            foreach ($line in ($out -split "`r?`n")) {
+                if ($line -match '([A-Za-z0-9][A-Za-z0-9_.+\-]*\.[A-Za-z0-9_.+\-]+)') {
+                    $cand = $Matches[1]
+                    # Skip obvious non-package tokens
+                    if ($cand -match '^(MSIX\\|Microsoft\.Ink)') { continue }
+                    if (-not $idsToProcess.Contains($cand)) { [void]$idsToProcess.Add($cand) }
+                }
+            }
+        }
+        catch {
+            [void]$actions.Add("lockMajorVersion scan failed: $($_.Exception.Message)")
+        }
+    }
+
+    foreach ($idRaw in @($idsToProcess.ToArray())) {
+        # Guard: never pass hashtables/objects into [string]$Id (PS can enumerate odd items).
+        if ($null -eq $idRaw -or $idRaw -is [hashtable] -or $idRaw -is [System.Collections.IDictionary]) {
+            [void]$actions.Add('major lock: skipped non-string id entry')
+            continue
+        }
+        $id = [string]$idRaw
+        if ([string]::IsNullOrWhiteSpace($id) -or $id -match '^(System\.Collections|@{)') {
+            [void]$actions.Add("major lock: skipped invalid id '$id'")
+            continue
+        }
+        $installedVersions = @(Get-WingetPatchingInstalledVersionsForId -Id $id)
+        if ($installedVersions.Count -eq 0) { continue }
+
+        $majors = New-Object System.Collections.ArrayList
+        foreach ($ver in $installedVersions) {
+            $m = Get-WingetPatchingVersionMajor -Version ([string]$ver)
+            if ($null -ne $m) { [void]$majors.Add($m) }
+        }
+        if ($majors.Count -eq 0) { continue }
+
+        # Protect the lowest installed series (KeePass 1.x must not jump to 2.x).
+        $installedMajor = ($majors.ToArray() | Measure-Object -Minimum).Minimum
+        $targetMajor = [int]$installedMajor
+        if ($entryById.ContainsKey($id) -and $null -ne $entryById[$id].MaxMajor) {
+            $targetMajor = [int]$entryById[$id].MaxMajor
+        }
+
+        $pinSpec = "$targetMajor.*"
+        # Note: --version and --blocking are mutually exclusive in winget; use gating pin only.
+        if (-not $SkipWingetPin -and $PSCmdlet.ShouldProcess($id, "winget pin add --version $pinSpec")) {
+            try {
+                $null = & winget.exe pin remove --id $id --exact --disable-interactivity --accept-source-agreements 2>$null
+                $pinOut = & winget.exe pin add --id $id --exact --version $pinSpec --force --accept-source-agreements --disable-interactivity 2>&1 | Out-String
+                [void]$actions.Add("pin ${id} -> $pinSpec : $($pinOut.Trim() -replace '\r?\n',' | ')")
+                if ($pinOut -match 'Pin added successfully|Pin already exists') {
+                    [void]$appliedPins.Add("$id@$pinSpec")
+                }
+            }
+            catch {
+                [void]$actions.Add("pin ${id} failed: $($_.Exception.Message)")
+            }
+        }
+
+        $availMajor = $null
+        try {
+            $show = & winget.exe show --id $id --exact --source winget --accept-source-agreements --disable-interactivity 2>&1 | Out-String
+            if ($show -match '(?m)^\s*Version:\s*([^\r\n]+)') {
+                $availMajor = Get-WingetPatchingVersionMajor -Version $Matches[1].Trim()
+            }
+        }
+        catch {
+            [void]$actions.Add("available-version probe failed for ${id}: $($_.Exception.Message)")
+        }
+
+        $needsExclude = $false
+        if ($null -ne $availMajor -and $availMajor -gt $targetMajor) {
+            $needsExclude = $true
+            [void]$actions.Add("exclude ${id}: catalog major $availMajor > locked major $targetMajor (installed=$($installedVersions -join ','))")
+        }
+        else {
+            $distinct = @($majors.ToArray() | Select-Object -Unique)
+            $maxInstalled = ($distinct | Measure-Object -Maximum).Maximum
+            if ($distinct.Count -gt 1 -and $maxInstalled -gt $targetMajor) {
+                $needsExclude = $true
+                [void]$actions.Add("exclude ${id}: mixed majors [$($distinct -join ',')] locking to $targetMajor")
+            }
+        }
+
+        if ($needsExclude -and -not $dynamicExcludes.Contains($id)) {
+            [void]$dynamicExcludes.Add($id)
+        }
+    }
+
+    # Series maps (KeePass Classic): if 1.x is installed, exclude the 2.x winget id always.
+    # Prefer ARP/registry detection — winget list under SYSTEM often misses machine ARP rows.
+    $seriesMaps = @(Get-WingetPatchingSeriesMaps -Config $Config)
+    $modsDir = $null
+    try {
+        $pathsBag = Get-WingetPatchingPathBag
+        $modsDir = $pathsBag.ModsDirectory
+    }
+    catch { $modsDir = $null }
+
+    foreach ($map in $seriesMaps) {
+        $wingetVers = @(Get-WingetPatchingInstalledVersionsForId -Id $map.FromId)
+        $arpVers = @()
+        if ($map.DisplayNameMatch) {
+            $arpVers = @(Get-WingetPatchingArpVersions -DisplayNameMatch $map.DisplayNameMatch)
+        }
+        $allVers = @($wingetVers + $arpVers | Select-Object -Unique)
+        $hasWhenMajor = $false
+        foreach ($ver in $allVers) {
+            $m = Get-WingetPatchingVersionMajor -Version ([string]$ver)
+            if ($null -ne $m -and $m -eq [int]$map.WhenMajor) {
+                $hasWhenMajor = $true
+                break
+            }
+        }
+        # Also treat "KeePass Password Safe 1.xx" style names as whenMajor even if DisplayVersion parse fails
+        if (-not $hasWhenMajor -and $map.DisplayNameMatch) {
+            $paths = @(
+                'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+                'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+            )
+            $hit = Get-ItemProperty -Path $paths -ErrorAction SilentlyContinue |
+                Where-Object { $_.DisplayName -and ($_.DisplayName -match $map.DisplayNameMatch) -and ($_.DisplayName -match ('\b' + [int]$map.WhenMajor + '\.')) } |
+                Select-Object -First 1
+            if ($hit) { $hasWhenMajor = $true }
+        }
+
+        if ($hasWhenMajor) {
+            if (-not $dynamicExcludes.Contains($map.FromId)) {
+                [void]$dynamicExcludes.Add($map.FromId)
+                [void]$actions.Add("exclude $($map.FromId): series map -> $($map.ToId) when major=$($map.WhenMajor) (installed=$($allVers -join ','))")
+            }
+            # Never exclude the canonical series id (Classic stays upgradable within whenMajor).
+            while ($dynamicExcludes.Contains($map.ToId)) {
+                [void]$dynamicExcludes.Remove($map.ToId)
+                [void]$actions.Add("series map: keep $($map.ToId) out of excludes")
+            }
+            if ($Config.ContainsKey('excludedApps') -and $Config.excludedApps) {
+                $cleaned = @($Config.excludedApps | Where-Object { $_ -and ([string]$_).Trim() -ne $map.ToId })
+                if (@($cleaned).Count -ne @($Config.excludedApps).Count) {
+                    $Config.excludedApps = $cleaned
+                    [void]$actions.Add("series map: removed $($map.ToId) from config excludedApps")
+                }
+            }
+
+            # Gating pin on fromId to whenMajor.* (defense in depth)
+            if (-not $SkipWingetPin) {
+                $pinSpec = "$($map.WhenMajor).*"
+                try {
+                    $null = & winget.exe pin remove --id $map.FromId --exact --disable-interactivity --accept-source-agreements 2>$null
+                    $pinOut = & winget.exe pin add --id $map.FromId --exact --version $pinSpec --force --accept-source-agreements --disable-interactivity 2>&1 | Out-String
+                    [void]$actions.Add("series pin $($map.FromId) -> $pinSpec : $($pinOut.Trim() -replace '\r?\n',' | ')")
+                    if ($pinOut -match 'Pin added successfully|Pin already exists') {
+                        [void]$appliedPins.Add("$($map.FromId)@$pinSpec")
+                    }
+                }
+                catch {
+                    [void]$actions.Add("series pin $($map.FromId) failed: $($_.Exception.Message)")
+                }
+            }
+
+            # Register upgrades under the canonical id when winget has not listed it yet
+            # (e.g. Inno KeePass 1.x correlated only to DominikReichl.KeePass).
+            $toVers = @(Get-WingetPatchingInstalledVersionsForId -Id $map.ToId)
+            if ($toVers.Count -eq 0 -and $PSCmdlet.ShouldProcess($map.ToId, 'winget install canonical series id')) {
+                try {
+                    $instOut = & winget.exe install --id $map.ToId --exact --source winget `
+                        --accept-package-agreements --accept-source-agreements --disable-interactivity 2>&1 | Out-String
+                    [void]$actions.Add("series map install $($map.ToId): $($instOut.Trim() -replace '\r?\n',' | ')")
+                }
+                catch {
+                    [void]$actions.Add("series map install $($map.ToId) failed: $($_.Exception.Message)")
+                }
+            }
+            elseif ($toVers.Count -gt 0 -and -not $SkipWingetPin) {
+                $pinSpecTo = "$($map.WhenMajor).*"
+                try {
+                    $null = & winget.exe pin remove --id $map.ToId --exact --disable-interactivity --accept-source-agreements 2>$null
+                    $pinTo = & winget.exe pin add --id $map.ToId --exact --version $pinSpecTo --force --accept-source-agreements --disable-interactivity 2>&1 | Out-String
+                    [void]$actions.Add("series pin $($map.ToId) -> $pinSpecTo : $($pinTo.Trim() -replace '\r?\n',' | ')")
+                    if ($pinTo -match 'Pin added successfully|Pin already exists') {
+                        [void]$appliedPins.Add("$($map.ToId)@$pinSpecTo")
+                    }
+                }
+                catch {
+                    [void]$actions.Add("series pin $($map.ToId) failed: $($_.Exception.Message)")
+                }
+            }
+
+            # WAU per-app preinstall mod: hard-skip upgrade/install of fromId (SYSTEM-safe)
+            if ($modsDir) {
+                if (-not (Test-Path -LiteralPath $modsDir)) {
+                    New-Item -ItemType Directory -Path $modsDir -Force | Out-Null
+                }
+                $pre = Join-Path $modsDir ($map.FromId + '-preinstall.ps1')
+                $preBody = @"
+# Auto-generated by Winget Patching series map: $($map.FromId) major $($map.WhenMajor) -> $($map.ToId)
+# Return `$false so WAU Update-App skips this package (blocks side-install of next major).
+`$false
+"@
+                [System.IO.File]::WriteAllText($pre, $preBody)
+                [void]$actions.Add("wrote series skip mod $pre")
+            }
+        }
+    }
+
+    $removeIds = @(Get-WingetPatchingRemoveAppIds -Config $Config)
+    foreach ($rid in $removeIds) {
+        if (-not $dynamicExcludes.Contains($rid)) {
+            [void]$dynamicExcludes.Add($rid)
+            [void]$actions.Add("exclude ${rid}: on removeApps list (block WAU reinstall)")
+        }
+    }
+
+    $null = Merge-WingetPatchingExcludeIds -Config $Config -ExtraIds @($dynamicExcludes.ToArray())
+    if ($PSCmdlet.ShouldProcess($ExcludedAppsPath, 'Rewrite excluded_apps.txt with major-lock/removeApps merges')) {
+        $null = Write-WingetPatchingExcludedAppsFile -Config $Config -Path $ExcludedAppsPath
+        [void]$actions.Add("excluded_apps rewritten ($(@($Config.excludedApps).Count) entries)")
+    }
+
+    return [pscustomobject]@{
+        AppliedPins     = @($appliedPins.ToArray())
+        DynamicExcludes = @($dynamicExcludes.ToArray())
+        Actions         = @($actions.ToArray())
     }
 }
 
@@ -208,6 +778,113 @@ function Get-WingetPatchingExcludedAppsContent {
     }
 
     return ($lines -join [Environment]::NewLine) + [Environment]::NewLine
+}
+
+function ConvertTo-WingetPatchingConfigPlainHashtable {
+    <#
+    .SYNOPSIS
+      Flatten live config to a PS 5.1–safe hashtable for JSON rewrite (preserves seriesMaps/removeApps/schedule).
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [hashtable]$Config,
+
+        [string[]]$RemoveAppsOverride = $null
+    )
+
+    $plain = @{
+        schemaVersion     = $Config.schemaVersion
+        configVersion     = $Config.configVersion
+        ring              = $Config.ring
+        paused            = [bool](Get-WingetPatchingPaused -Config $Config)
+        mode              = $Config.mode
+        excludedApps      = @($Config.excludedApps)
+        pinnedApps        = @()
+        lockMajorVersion  = [bool]$Config.lockMajorVersion
+        majorLockedApps   = @()
+        seriesMaps        = @()
+        removeApps        = @()
+        notificationLevel = $Config.notificationLevel
+    }
+    if ($Config.ContainsKey('pinnedApps') -and $Config.pinnedApps) {
+        $pins = New-Object System.Collections.ArrayList
+        foreach ($p in @($Config.pinnedApps)) {
+            $h = ConvertTo-WingetPatchingHashtable $p
+            if ($h -and $h.id) {
+                [void]$pins.Add(@{ id = [string]$h.id; version = [string]$h.version })
+            }
+        }
+        $plain.pinnedApps = @($pins.ToArray())
+    }
+    if ($Config.ContainsKey('majorLockedApps') -and $null -ne $Config.majorLockedApps) {
+        $maj = New-Object System.Collections.ArrayList
+        foreach ($m in @($Config.majorLockedApps)) {
+            if ($m -is [string]) {
+                [void]$maj.Add([string]$m)
+                continue
+            }
+            $h = ConvertTo-WingetPatchingHashtable $m
+            if ($h -and $h.id) {
+                $row = @{ id = [string]$h.id }
+                if ($h.ContainsKey('maxMajor') -and $null -ne $h.maxMajor) {
+                    $row.maxMajor = [int]$h.maxMajor
+                }
+                [void]$maj.Add($row)
+            }
+        }
+        $plain.majorLockedApps = @($maj.ToArray())
+    }
+    $mapRows = New-Object System.Collections.ArrayList
+    foreach ($map in @(Get-WingetPatchingSeriesMaps -Config $Config)) {
+        $row = @{
+            fromId    = $map.FromId
+            toId      = $map.ToId
+            whenMajor = [int]$map.WhenMajor
+        }
+        if ($map.DisplayNameMatch) { $row.displayNameMatch = [string]$map.DisplayNameMatch }
+        [void]$mapRows.Add($row)
+    }
+    $plain.seriesMaps = @($mapRows.ToArray())
+    if ($null -ne $RemoveAppsOverride) {
+        $plain.removeApps = @($RemoveAppsOverride)
+    }
+    else {
+        $plain.removeApps = @(Get-WingetPatchingRemoveAppIds -Config $Config)
+    }
+    if ($Config.ContainsKey('schedule') -and $Config.schedule) {
+        $s = ConvertTo-WingetPatchingHashtable $Config.schedule
+        if ($s) {
+            $plain.schedule = @{}
+            foreach ($k in @('weekday', 'localTime', 'randomDelayMax', 'atLogon')) {
+                if ($s.ContainsKey($k)) { $plain.schedule[$k] = $s[$k] }
+            }
+        }
+    }
+    return $plain
+}
+
+function Write-WingetPatchingConfigFile {
+    [CmdletBinding(SupportsShouldProcess)]
+    param(
+        [Parameter(Mandatory)]
+        [hashtable]$Config,
+
+        [Parameter(Mandatory)]
+        [string]$Path,
+
+        [string[]]$RemoveAppsOverride = $null
+    )
+
+    if (-not $PSCmdlet.ShouldProcess($Path, 'Write config.json')) {
+        return $Path
+    }
+    $plain = ConvertTo-WingetPatchingConfigPlainHashtable -Config $Config -RemoveAppsOverride $RemoveAppsOverride
+    Add-Type -AssemblyName System.Web.Extensions -ErrorAction SilentlyContinue
+    $ser = New-Object System.Web.Script.Serialization.JavaScriptSerializer
+    $ser.MaxJsonLength = 32MB
+    [System.IO.File]::WriteAllText($Path, $ser.Serialize($plain))
+    return $Path
 }
 
 function Write-WingetPatchingExcludedAppsFile {
@@ -345,6 +1022,21 @@ function Invoke-WingetPatchingConfigPrep {
     $null = Write-WingetPatchingExcludedAppsFile -Config $config -Path $ExcludedAppsPath
     $paused = Get-WingetPatchingPaused -Config $config
 
+    $majorLock = $null
+    $isWindows = ($env:OS -eq 'Windows_NT') -or ($PSVersionTable.PSEdition -eq 'Desktop') -or ($IsWindows -eq $true)
+    if ($isWindows -and -not $paused) {
+        try {
+            $majorLock = Invoke-WingetPatchingMajorLockRefresh -Config $config -ExcludedAppsPath $ExcludedAppsPath
+        }
+        catch {
+            $majorLock = [pscustomobject]@{
+                AppliedPins     = @()
+                DynamicExcludes = @()
+                Actions         = @("major lock refresh error: $($_.Exception.Message)")
+            }
+        }
+    }
+
     if ($paused) {
         return [pscustomobject]@{
             Ok               = $true
@@ -353,9 +1045,15 @@ function Invoke-WingetPatchingConfigPrep {
             Config           = $config
             Validation       = $validation
             ExcludedAppsPath = $ExcludedAppsPath
+            MajorLock        = $majorLock
             Reason           = 'Paused'
             Message          = 'Config paused=true; upgrades skipped'
         }
+    }
+
+    $msg = 'Config applied; upgrades allowed'
+    if ($majorLock -and $majorLock.DynamicExcludes -and @($majorLock.DynamicExcludes).Count -gt 0) {
+        $msg = "Config applied; major-lock excludes: $($majorLock.DynamicExcludes -join ', ')"
     }
 
     return [pscustomobject]@{
@@ -365,8 +1063,9 @@ function Invoke-WingetPatchingConfigPrep {
         Config           = $config
         Validation       = $validation
         ExcludedAppsPath = $ExcludedAppsPath
+        MajorLock        = $majorLock
         Reason           = 'Ready'
-        Message          = 'Config applied; upgrades allowed'
+        Message          = $msg
     }
 }
 

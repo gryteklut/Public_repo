@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
   Redeploy config.json only (generate excluded_apps.txt). Use for policy updates and paused:true without reinstalling WAU.
@@ -90,6 +90,31 @@ try {
         $sharedDest = Join-Path $paths.PolicyRoot 'Shared'
         New-Item -ItemType Directory -Path $sharedDest -Force | Out-Null
         Copy-Item -Path (Join-Path $sharedSrc '*') -Destination $sharedDest -Force
+    }
+
+    $removalSrc = Join-Path $root 'config\removal_list.json'
+    if (Test-Path -LiteralPath $removalSrc) {
+        Copy-Item -LiteralPath $removalSrc -Destination (Join-Path $paths.PolicyRoot 'removal_list.json') -Force
+    }
+    # If ConfigSource omitted package removeApps, merge ids from removal_list.json into live config excludes via prep.
+    if (Test-Path -LiteralPath (Join-Path $paths.PolicyRoot 'removal_list.json')) {
+        try {
+            $rl = Get-Content -LiteralPath (Join-Path $paths.PolicyRoot 'removal_list.json') -Raw | ConvertFrom-Json
+            $rid = @()
+            foreach ($a in @($rl.apps)) { if ($a.id) { $rid += [string]$a.id } }
+            if ($rid.Count -gt 0) {
+                $live = Read-WingetPatchingConfig -Path $paths.ConfigPath
+                if (-not $live.ContainsKey('removeApps') -or -not $live.removeApps -or @($live.removeApps).Count -eq 0) {
+                    $live.removeApps = $rid
+                    # Persist ids into config object used by prep below by rewriting ConfigPath removeApps via merge only in memory for prep
+                    # Re-read after optional write skipped — prep reads ConfigPath; ensure removeApps present:
+                    $null = Write-WingetPatchingConfigFile -Config $live -Path $paths.ConfigPath -RemoveAppsOverride $rid
+                }
+            }
+        }
+        catch {
+            Write-Output "removal_list merge skipped: $($_.Exception.Message)"
+        }
     }
 
     $prep = Invoke-WingetPatchingConfigPrep -ConfigPath $paths.ConfigPath -ExcludedAppsPath $paths.ExcludedAppsPath

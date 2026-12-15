@@ -148,6 +148,45 @@ Describe 'WingetPatching config' {
         $obj.Action | Should -Be 'Abort'
         $obj.Message | Should -Match 'paused'
     }
+
+    It 'parses KeePass seriesMaps from sample config' {
+        $sample = Join-Path (Split-Path -Parent $PSScriptRoot) 'config/config.json'
+        $cfg = Read-WingetPatchingConfig -Path $sample
+        $maps = @(Get-WingetPatchingSeriesMaps -Config $cfg)
+        $maps.Count | Should -BeGreaterThan 0
+        $maps[0].FromId | Should -Be 'DominikReichl.KeePass'
+        $maps[0].ToId | Should -Be 'DominikReichl.KeePass.Classic'
+        $maps[0].WhenMajor | Should -Be 1
+        $maps[0].DisplayNameMatch | Should -Be 'KeePass'
+    }
+
+    It 'rejects seriesMaps without fromId/toId' {
+        $cfg = @{
+            schemaVersion = 1
+            configVersion = 1
+            paused        = $false
+            excludedApps  = @()
+            seriesMaps    = @(@{ fromId = 'A.B' })
+        }
+        $v = Test-WingetPatchingConfig -Config $cfg
+        $v.IsValid | Should -BeFalse
+        ($v.Errors -join ' ') | Should -Match 'seriesMaps'
+    }
+
+    It 'config plain hashtable round-trip keeps seriesMaps' {
+        $sample = Join-Path (Split-Path -Parent $PSScriptRoot) 'config/config.json'
+        $cfg = Read-WingetPatchingConfig -Path $sample
+        $plain = ConvertTo-WingetPatchingConfigPlainHashtable -Config $cfg
+        @($plain.seriesMaps).Count | Should -BeGreaterThan 0
+        @($plain.seriesMaps)[0].fromId | Should -Be 'DominikReichl.KeePass'
+        @($plain.seriesMaps)[0].toId | Should -Be 'DominikReichl.KeePass.Classic'
+    }
+
+    It 'Get-WingetPatchingVersionMajor parses leading integer' {
+        (Get-WingetPatchingVersionMajor -Version '1.40') | Should -Be 1
+        (Get-WingetPatchingVersionMajor -Version '2.62.0') | Should -Be 2
+        (Get-WingetPatchingVersionMajor -Version '') | Should -Be $null
+    }
 }
 
 Describe 'Resolve-WingetPatchingPackageRoot' {
