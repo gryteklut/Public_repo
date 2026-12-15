@@ -17,7 +17,7 @@ Operators edit **only** this file. `excluded_apps.txt` is generated automaticall
 | `removeApps` | (string\|object)[] | no | Winget ids to uninstall via `Remove-WingetPatchingApps.ps1` and to keep excluded from WAU. Detailed entries live in `config/removal_list.json` (Firefox, Firefox ESR, Acrobat Reader, Notepad++, 7-Zip). |
 | `schedule` | object | no | Documented intent; MSI install uses Sunday 11:00 + logon + ≤2h delay |
 | `notificationLevel` | string | no | WAU installed with `Full` |
-| `removalNotify` | object | no | Toast to interactive user when `Remove-WingetPatchingApps.ps1` runs. Defaults (English): title `{AppName}`, body `Being removed by IT` / `Has been removed by IT` (kept short so Action Center does not truncate). Fields: `enabled`, `title`, `messageBefore`, `messageAfter`, `notifyAfter`. Aliases `notifyTitle` / `notifyMessage` accepted. Per-app overrides in `removal_list.json`: `notify`, `notifyTitle`, `notifyMessage`, `notifyMessageAfter`, `notifyAfter`. No session → no toast; never fails uninstall. Uses WAU `Winget-AutoUpdate-Notify` first. |
+| `removalNotify` | object | no | Toast to interactive user when `Remove-WingetPatchingApps.ps1` runs. Defaults (English): title `{AppName}`, body `Being removed from your computer` / `Removed from your computer`. Fields: `enabled`, `title`, `messageBefore`, `messageAfter`, `notifyAfter`. Aliases `notifyTitle` / `notifyMessage` accepted. Per-app overrides in `removal_list.json`: `notify`, `notifyTitle`, `notifyMessage`, `notifyMessageAfter`, `notifyAfter`. No session → no toast; never fails uninstall. Uses WAU `Winget-AutoUpdate-Notify` first. |
 
 ## Major-version lock
 

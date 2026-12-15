@@ -84,8 +84,8 @@ function Get-WingetPatchingRemovalNotifySettings {
     $defaults = @{
         enabled       = $true
         title         = '{AppName}'
-        messageBefore = 'Being removed by IT'
-        messageAfter  = 'Has been removed by IT'
+        messageBefore = 'Being removed from your computer'
+        messageAfter  = 'Removed from your computer'
         notifyAfter   = $true
     }
     $cfg = @{}

@@ -1084,7 +1084,7 @@ if (Should-RunScenario 'm-removal-notify') {
         if ($settings.Title -notmatch 'Notepad') {
             return @{ Status = 'FAIL'; Notes = ("title AppName expand failed: {0}" -f $settings.Title); Evidence = ($Evidence -join "`r`n") }
         }
-        if ($settings.MessageBefore -notmatch '(?i)Being removed by IT') {
+        if ($settings.MessageBefore -notmatch '(?i)Being removed from your computer') {
             return @{ Status = 'FAIL'; Notes = ("body default unexpected: {0}" -f $settings.MessageBefore); Evidence = ($Evidence -join "`r`n") }
         }
 
