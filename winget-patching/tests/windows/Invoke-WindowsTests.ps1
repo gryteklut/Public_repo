@@ -1,13 +1,16 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-  End-to-end Windows test runner for winget-autoupdate-deploy.
+  End-to-end Windows test runner for winget-patching.
 .DESCRIPTION
   Runs install/verify/idempotent/config/pause/update/uninstall/reinstall/bootstrap scenarios.
   Writes JSON + Markdown reports under -ResultsDir (default C:\wp-test\results).
 .NOTES
   Must run elevated. Uses TaskPath \WAU\ for WAU 2.12 scheduled tasks.
 #>
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '', Justification = 'E2E runner progress output')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseApprovedVerbs', '', Justification = 'Should-RunScenario test helper')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', '', Justification = 'Scenario switches bound at call sites')]
 [CmdletBinding()]
 param(
     [string]$PackageRoot = '',
@@ -1168,16 +1171,16 @@ if (Should-RunScenario 'j-bootstrap') {
             }
 
             # Use a local zip of the package tree to mirror RMM artifact push without depending on remote HEAD
-            $zipPath = Join-Path $env:TEMP 'winget-autoupdate-deploy-test.zip'
+            $zipPath = Join-Path $env:TEMP 'winget-patching-test.zip'
             if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
             $stage = Join-Path $env:TEMP 'wp-bootstrap-stage'
             if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
-            New-Item -ItemType Directory -Path (Join-Path $stage 'winget-autoupdate-deploy') -Force | Out-Null
+            New-Item -ItemType Directory -Path (Join-Path $stage 'winget-patching') -Force | Out-Null
             # Copy package without huge junk
-            robocopy $PackageRoot (Join-Path $stage 'winget-autoupdate-deploy') /E /XD .git /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
+            robocopy $PackageRoot (Join-Path $stage 'winget-patching') /E /XD .git /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
             if (Test-Path -LiteralPath "$env:SystemRoot\System32\tar.exe") {
                 Push-Location $stage
-                & "$env:SystemRoot\System32\tar.exe" -a -cf $zipPath 'winget-autoupdate-deploy'
+                & "$env:SystemRoot\System32\tar.exe" -a -cf $zipPath 'winget-patching'
                 Pop-Location
             }
             else {

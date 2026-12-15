@@ -1,13 +1,13 @@
 ---
-name: winget-autoupdate-test
-description: Test Winget AutoUpdate deploy — Linux Pester/static checks and a Windows VM manual runbook (scheduled tasks, config, pause, exclude list, status.json, logs). Use when verifying winget-autoupdate-deploy/ changes or a pilot deploy.
+name: winget-patching-test
+description: Test Winget Patching — Linux Pester/static checks and a Windows VM manual runbook (scheduled tasks, config, pause, exclude list, status.json, logs). Use when verifying winget-patching/ changes or a pilot deploy.
 ---
 
-# Winget AutoUpdate — test
+# Winget Patching — test
 
 ## A. Static checks (Linux or Windows pwsh)
 
-From the package root (`winget-autoupdate-deploy/`):
+From the package root (`winget-patching/`):
 
 ```powershell
 # Parser
@@ -23,13 +23,14 @@ Get-ChildItem -Recurse -Filter *.ps1 | ForEach-Object {
 }
 ```
 
-## B. Pester (cross-platform)
+## B. Pester + GUI (cross-platform)
 
 ```powershell
 pwsh -NoProfile -File tests/Run-Tests.ps1
+node gui/test-gui.mjs
 ```
 
-Covers: config parse/validate, exclude generation, paused handling, status.json shape, Abort JSON, fail-closed invalid config. Windows task/MSI paths are **not** executed here.
+Covers: config parse/validate, exclude generation, paused handling, status.json shape, Abort JSON, fail-closed invalid config, GUI export/RMM/schedule helpers. Windows task/MSI paths are **not** executed here.
 
 ## C. Windows VM verification (required for full verification)
 
@@ -40,19 +41,19 @@ Covers: config parse/validate, exclude generation, paused handling, status.json 
 Elevated on the VM (reports under `C:\wp-test\results` by default):
 
 ```powershell
-cd C:\path\to\winget-autoupdate-deploy
+cd C:\path\to\winget-patching
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\windows\Invoke-WindowsTests.ps1
 ```
 
-Scenarios: clean install, verify (`\WAU\` task path, Sunday 11:00, StartWhenAvailable, logon, config/mods/status), idempotent repair, config exclude deploy, disable/enable, real winget update + exclude (`Git.Git` / `WinSCP.WinSCP` — not on the removal list), uninstall, reinstall, third-party app delete → reinstall old → WAU update (`i-app-delete-reinstall-update`), KeePass Classic series map (`k-keepass-classic-major-lock`), removal list uninstall + no WAU reinstall (`l-app-removal-list`: Firefox, Acrobat, NPP, 7-Zip; unlisted control untouched), bootstrap zip install.
+Scenarios: clean install, verify (`\WAU\` task path, schedule from config, StartWhenAvailable, logon, config/mods/status), idempotent repair, config exclude deploy, disable/enable, real winget update + exclude (`Git.Git` / `WinSCP.WinSCP` — not on the removal list), uninstall, reinstall, third-party app delete → reinstall old → WAU update (`i-app-delete-reinstall-update`), KeePass Classic series map (`k-keepass-classic-major-lock`), removal list uninstall + no WAU reinstall (`l-app-removal-list`: Firefox, Acrobat, NPP, 7-Zip; unlisted control untouched), removal notify (`m-removal-notify`), bootstrap zip install.
 
 ### C1. Install (manual)
 
-1. Copy `winget-autoupdate-deploy/` to the VM (e.g. `C:\Temp\winget-autoupdate-deploy`).
+1. Copy `winget-patching/` to the VM (e.g. `C:\Temp\winget-patching`).
 2. Elevated PowerShell:
 
 ```powershell
-cd C:\Temp\winget-autoupdate-deploy
+cd C:\Temp\winget-patching
 .\scripts\Install-WingetPatching.ps1
 echo $LASTEXITCODE
 ```
@@ -70,7 +71,7 @@ Get-ScheduledTask -TaskPath '\WAU\' -TaskName 'Winget-AutoUpdate','Winget-AutoUp
 (Get-ScheduledTask -TaskPath '\WAU\' -TaskName 'Winget-AutoUpdate').Settings.StartWhenAvailable
 ```
 
-Check: Weekly **Sunday** ~11:00 **local**, random delay up to 2h, StartWhenAvailable True, logon trigger present.
+Check: calendar trigger matches `config.schedule` (default weekly **Sunday** ~11:00 **local**), random delay up to 2h, StartWhenAvailable True, logon trigger present when `atLogon` is true.
 
 ### C3. Config + exclude list
 
@@ -115,5 +116,5 @@ With a logged-on user, after a non-paused SYSTEM run, confirm UserContext task w
 
 When finishing a change or handoff, explicitly list:
 
-- **Verified:** parser, PSScriptAnalyzer, Pester on Linux (or Windows).
+- **Verified:** parser, PSScriptAnalyzer, Pester, GUI `test-gui.mjs` on Linux (or Windows).
 - **Unverified:** anything in section C not executed on Windows.

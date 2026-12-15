@@ -4,7 +4,7 @@
   Install/repair for Winget AutoUpdate deploy (WAU + local config).
 .DESCRIPTION
   Downloads pinned WAU MSI (SHA256 verified), installs with documented MSI properties,
-  hardens the Winget-AutoUpdate scheduled task for Sunday 11:00 local + StartWhenAvailable,
+  hardens the Winget-AutoUpdate scheduled task from config.schedule (multi-day + frequency) + StartWhenAvailable,
   deploys config.json, Shared modules, and WAU mods.
   Run as SYSTEM via any endpoint management / RMM tool, GPO, or elevated script.
 .NOTES
@@ -198,11 +198,73 @@ try {
         Write-WPLog "msiexec exit $($p.ExitCode)"
     }
 
+    function Get-WingetPatchingScheduleIntent {
+        <#
+        .SYNOPSIS
+          Read schedule from live config (string or string[] weekday; weekly/biweekly/monthly).
+        #>
+        $paths = Get-WingetPatchingPathBag
+        $frequency = 'weekly'
+        $monthlyWeek = 'Second'
+        $weekdays = @([DayOfWeek]::Sunday)
+        $localTime = '11:00:00'
+        $randomDelayMax = '02:00:00'
+        $atLogon = $true
+
+        try {
+            if (Test-Path -LiteralPath $paths.ConfigPath) {
+                $cfg = Read-WingetPatchingConfig -Path $paths.ConfigPath
+                if ($cfg.ContainsKey('schedule') -and $cfg.schedule) {
+                    $s = ConvertTo-WingetPatchingHashtable $cfg.schedule
+                    if ($s.ContainsKey('frequency') -and $s.frequency) {
+                        $f = ([string]$s.frequency).ToLowerInvariant()
+                        if ($f -in @('biweekly', 'fortnightly', 'every2weeks')) { $frequency = 'biweekly' }
+                        elseif ($f -in @('monthly', 'month')) { $frequency = 'monthly' }
+                        else { $frequency = 'weekly' }
+                    }
+                    if ($s.ContainsKey('monthlyWeek') -and $s.monthlyWeek) {
+                        $mw = [string]$s.monthlyWeek
+                        foreach ($opt in @('First', 'Second', 'Third', 'Fourth', 'Last')) {
+                            if ($opt.Equals($mw, [StringComparison]::OrdinalIgnoreCase)) { $monthlyWeek = $opt; break }
+                        }
+                    }
+                    if ($s.ContainsKey('weekday') -and $null -ne $s.weekday) {
+                        $rawDays = @()
+                        if ($s.weekday -is [System.Array]) { $rawDays = @($s.weekday) }
+                        else { $rawDays = @(([string]$s.weekday) -split '[,;]') }
+                        $parsed = New-Object System.Collections.Generic.List[DayOfWeek]
+                        foreach ($d in $rawDays) {
+                            $name = ([string]$d).Trim()
+                            if ([string]::IsNullOrWhiteSpace($name)) { continue }
+                            try { [void]$parsed.Add([Enum]::Parse([DayOfWeek], $name, $true)) } catch { }
+                        }
+                        if ($parsed.Count -gt 0) { $weekdays = @($parsed.ToArray()) }
+                    }
+                    if ($s.ContainsKey('localTime') -and $s.localTime) { $localTime = [string]$s.localTime }
+                    if ($s.ContainsKey('randomDelayMax') -and $s.randomDelayMax) { $randomDelayMax = [string]$s.randomDelayMax }
+                    if ($s.ContainsKey('atLogon')) { $atLogon = [bool]$s.atLogon }
+                }
+            }
+        }
+        catch {
+            Write-WPLog "Schedule intent: using defaults ($($_.Exception.Message))" 'WARN'
+        }
+
+        return [pscustomobject]@{
+            Frequency      = $frequency
+            MonthlyWeek    = $monthlyWeek
+            Weekdays       = $weekdays
+            LocalTime      = $localTime
+            RandomDelayMax = $randomDelayMax
+            AtLogon        = $atLogon
+        }
+    }
+
     function Set-WauSundayTaskHardening {
         <#
         .SYNOPSIS
-          Ensure \WAU\Winget-AutoUpdate runs Weekly on Sunday at 11:00 local with StartWhenAvailable and up to 2h random delay.
-          WAU MSI Weekly uses Monday (DaysOfWeek 2); we re-register with a fresh Sunday trigger.
+          Ensure \WAU\Winget-AutoUpdate calendar trigger matches config.schedule (multi-day + frequency).
+          WAU MSI Weekly defaults to Monday; we re-register from live config.json.
           Do not call Set-ScheduledTask without -TaskPath '\WAU\' — that yields "The system cannot find the file specified."
         #>
         [CmdletBinding(SupportsShouldProcess)]
@@ -214,8 +276,11 @@ try {
         if ($taskPath -notmatch '\\$') { $taskPath = $taskPath + '\' }
         if ($taskPath -notmatch '^\\') { $taskPath = '\' + $taskPath }
 
+        $intent = Get-WingetPatchingScheduleIntent
+        $dayNames = @($intent.Weekdays | ForEach-Object { $_.ToString() }) -join ','
         $taskFullName = "${taskPath}${taskName}"
-        if (-not $PSCmdlet.ShouldProcess($taskFullName, 'Harden schedule for Sunday 11:00 local')) {
+        $summary = '{0} {1} at {2}' -f $intent.Frequency, $dayNames, $intent.LocalTime
+        if (-not $PSCmdlet.ShouldProcess($taskFullName, "Harden schedule for $summary")) {
             return
         }
 
@@ -244,35 +309,73 @@ try {
             Write-WPLog "Task hardening: WAU install dir=$wauDir"
 
             # Fresh objects only — do not reuse $task.Settings or existing CIM triggers with Set-ScheduledTask.
-            $keepLogon = $false
+            $keepLogon = [bool]$intent.AtLogon
+            if (-not $keepLogon) {
+                try {
+                    foreach ($t in @($task.Triggers)) {
+                        $cimName = $null
+                        if ($t.PSObject.Properties['CimClass'] -and $t.CimClass) {
+                            $cimName = [string]$t.CimClass.CimClassName
+                        }
+                        elseif ($t.PSObject.Properties['TriggerType']) {
+                            $cimName = [string]$t.TriggerType
+                        }
+                        if ($cimName -match 'Logon') {
+                            # Preserve existing logon trigger only when config atLogon is true; already false here
+                            break
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            $delay = New-TimeSpan -Hours 2
             try {
-                foreach ($t in @($task.Triggers)) {
-                    $cimName = $null
-                    if ($t.PSObject.Properties['CimClass'] -and $t.CimClass) {
-                        $cimName = [string]$t.CimClass.CimClassName
-                    }
-                    elseif ($t.PSObject.Properties['TriggerType']) {
-                        $cimName = [string]$t.TriggerType
-                    }
-                    if ($cimName -match 'Logon') {
-                        $keepLogon = $true
-                        break
-                    }
+                if ($intent.RandomDelayMax -match '^(\d{1,2}):(\d{2}):(\d{2})$') {
+                    $delay = New-TimeSpan -Hours ([int]$Matches[1]) -Minutes ([int]$Matches[2]) -Seconds ([int]$Matches[3])
                 }
             }
             catch {
-                Write-WPLog "Task hardening: could not inspect existing triggers ($($_.Exception.Message)); assuming logon keep=$true" 'WARN'
-                $keepLogon = $true
+                $delay = New-TimeSpan -Hours 2
+            }
+
+            $at = Get-Date '11:00:00'
+            try {
+                if ($intent.LocalTime -match '^(\d{2}):(\d{2})(?::(\d{2}))?$') {
+                    $at = Get-Date -Hour ([int]$Matches[1]) -Minute ([int]$Matches[2]) -Second $(if ($Matches[3]) { [int]$Matches[3] } else { 0 })
+                }
+            }
+            catch {
+                $at = Get-Date '11:00:00'
             }
 
             $triggers = New-Object System.Collections.Generic.List[object]
-            $weekly = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 11:00am -RandomDelay (New-TimeSpan -Hours 2)
-            # Force local StartBoundary (New-ScheduledTaskTrigger may emit Z)
-            $start = (Get-Date).Date
-            while ($start.DayOfWeek -ne [DayOfWeek]::Sunday) { $start = $start.AddDays(1) }
-            $start = $start.AddHours(11)
-            $weekly.StartBoundary = $start.ToString('yyyy-MM-ddTHH:mm:ss')
-            [void]$triggers.Add($weekly)
+            $daysEnum = @($intent.Weekdays)
+
+            if ($intent.Frequency -eq 'monthly') {
+                $week = $intent.MonthlyWeek
+                foreach ($day in $daysEnum) {
+                    $monthly = New-ScheduledTaskTrigger -Monthly -DaysOfWeek $day -Weeks $week -At $at -RandomDelay $delay
+                    $start = (Get-Date).Date.AddHours($at.Hour).AddMinutes($at.Minute).AddSeconds($at.Second)
+                    $monthly.StartBoundary = $start.ToString('yyyy-MM-ddTHH:mm:ss')
+                    [void]$triggers.Add($monthly)
+                }
+            }
+            else {
+                $weeksInterval = if ($intent.Frequency -eq 'biweekly') { 2 } else { 1 }
+                $weekly = New-ScheduledTaskTrigger -Weekly -DaysOfWeek $daysEnum -At $at -RandomDelay $delay -WeeksInterval $weeksInterval
+                # Force local StartBoundary on the next selected weekday
+                $start = (Get-Date).Date
+                $guard = 0
+                while (($daysEnum -notcontains $start.DayOfWeek) -and $guard -lt 8) {
+                    $start = $start.AddDays(1)
+                    $guard++
+                }
+                $start = $start.AddHours($at.Hour).AddMinutes($at.Minute).AddSeconds($at.Second)
+                $weekly.StartBoundary = $start.ToString('yyyy-MM-ddTHH:mm:ss')
+                [void]$triggers.Add($weekly)
+            }
+
             if ($keepLogon) {
                 [void]$triggers.Add((New-ScheduledTaskTrigger -AtLogOn))
             }
@@ -284,10 +387,10 @@ try {
                 -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
                 -ExecutionTimeLimit (New-TimeSpan -Hours 3)
 
-            Write-WPLog "Task hardening: Register-ScheduledTask -TaskPath $taskPath -TaskName $taskName (Sunday+logon=$keepLogon)"
+            Write-WPLog "Task hardening: Register-ScheduledTask -TaskPath $taskPath -TaskName $taskName ($summary; logon=$keepLogon)"
             $inputObject = New-ScheduledTask -Action $action -Trigger $triggers.ToArray() -Principal $principal -Settings $settings
             Register-ScheduledTask -TaskName $taskName -TaskPath $taskPath -InputObject $inputObject -Force | Out-Null
-            Write-WPLog "Hardened ${taskFullName}: Sunday 11:00 local, StartWhenAvailable, RandomDelay<=2h, keepLogon=$keepLogon"
+            Write-WPLog "Hardened ${taskFullName}: $summary, StartWhenAvailable, RandomDelay<=$($intent.RandomDelayMax), keepLogon=$keepLogon"
         }
         catch {
             $detail = $_.Exception.Message
@@ -542,11 +645,12 @@ try {
     Write-WPLog 'Step: Install-PinnedWau'
     Install-PinnedWau -VersionInfo $ver
 
-    Write-WPLog 'Step: Set-WauSundayTaskHardening'
-    Set-WauSundayTaskHardening
-
     Write-WPLog 'Step: Install-PolicyBundle'
     Install-PolicyBundle -VersionInfo $ver
+
+    # After policy deploy so calendar trigger uses schedule.frequency / weekday[] from config.json
+    Write-WPLog 'Step: Set-WauSundayTaskHardening'
+    Set-WauSundayTaskHardening
 
     $ring = ''
     try {

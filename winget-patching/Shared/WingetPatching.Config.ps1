@@ -947,7 +947,7 @@ function ConvertTo-WingetPatchingConfigPlainHashtable {
         $s = ConvertTo-WingetPatchingHashtable $Config.schedule
         if ($s) {
             $plain.schedule = @{}
-            foreach ($k in @('weekday', 'localTime', 'randomDelayMax', 'atLogon')) {
+            foreach ($k in @('frequency', 'monthlyWeek', 'weekday', 'localTime', 'randomDelayMax', 'atLogon')) {
                 if ($s.ContainsKey($k)) { $plain.schedule[$k] = $s[$k] }
             }
         }

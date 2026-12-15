@@ -69,6 +69,12 @@ const documentStub = {
       store.set('__radio_selected', selected);
       return [all, selected];
     }
+    if (sel === 'input[name="weekday"]' || sel === 'input[name="weekday"]:checked') {
+      const sun = makeEl('input'); sun.value = 'Sunday'; sun.checked = true;
+      store.set('__weekday_sun', sun);
+      if (sel.endsWith(':checked')) return [sun];
+      return [sun];
+    }
     if (sel === '.tabs button') return [];
     return [];
   },
@@ -149,7 +155,14 @@ const ring = {
     includedApps: [],
     removeApps: ['Mozilla.Firefox'],
     seriesMaps: [{ fromId: 'DominikReichl.KeePass', toId: 'DominikReichl.KeePass.Classic', whenMajor: 1 }],
-    schedule: { weekday: 'Sunday', localTime: '11:00:00', randomDelayMax: '02:00:00', atLogon: true },
+    schedule: {
+      frequency: 'weekly',
+      monthlyWeek: 'Second',
+      weekday: ['Sunday', 'Wednesday'],
+      localTime: '11:00:00',
+      randomDelayMax: '02:00:00',
+      atLogon: true,
+    },
   }),
   removal: {
     schemaVersion: 1,
@@ -192,10 +205,50 @@ assert(removal.apps[0].id === 'Mozilla.Firefox', 'firefox first');
 assert(removal.apps[0].notify === true, 'export removal notify default true');
 assert(removal.apps[0].notificationMessage === 'Being removed from your computer', 'export removal body default');
 
+// Storage URLs required for a self-contained installer
+const st = api.getState();
+st.storage.packageUrl = 'https://example.com/winget-patching.zip';
+st.storage.baseUrl = 'https://example.com/winget-config';
+api.setState(st);
+
 const script = api.buildRmmScript(ring);
 assert(/Install-WingetPatching/i.test(script), 'RMM script mentions Install');
 assert(/ConfigUrl/i.test(script), 'RMM script has ConfigUrl');
+assert(/Invoke-WebRequest/i.test(script), 'RMM script downloads with Invoke-WebRequest');
+assert(/PackageZipUrl is required/i.test(script), 'RMM script fails closed without package URL');
+assert(/Get-RmmFile/i.test(script), 'RMM script has download helper');
+assert(/removal_list\.json/i.test(script), 'RMM script downloads removal_list.json');
+assert(!/registering sync settings only/i.test(script), 'RMM script must not fall back to sync-only');
 assert(api.slugify('Pilot Ring') === 'pilot-ring', 'slugify');
+
+assert(JSON.stringify(api.normalizeWeekdays('Monday, friday')) === JSON.stringify(['Monday', 'Friday']), 'normalizeWeekdays parses CSV');
+const schedCfg = api.normalizeConfig({
+  schemaVersion: 1,
+  configVersion: 1,
+  paused: false,
+  excludedApps: [],
+  schedule: { frequency: 'biweekly', weekday: 'Tuesday', localTime: '09:30:00' },
+});
+assert(schedCfg.schedule.frequency === 'biweekly', 'normalize frequency biweekly');
+assert(Array.isArray(schedCfg.schedule.weekday) && schedCfg.schedule.weekday[0] === 'Tuesday', 'normalize weekday string→array');
+const exportedSched = api.buildExportConfig({
+  id: 'pilot',
+  name: 'Pilot',
+  config: schedCfg,
+  removal: { schemaVersion: 1, apps: [{ id: 'X.Y' }] },
+});
+assert(exportedSched.schedule.frequency === 'biweekly', 'export keeps frequency');
+assert(Array.isArray(exportedSched.schedule.weekday), 'export weekday is array');
+
+const storageErrs = api.validateStorage();
+assert(Array.isArray(storageErrs) && storageErrs.length === 0, 'validateStorage OK when URLs set');
+const emptyStore = api.getState();
+emptyStore.storage.packageUrl = '';
+emptyStore.storage.baseUrl = '';
+api.setState(emptyStore);
+const missing = api.validateStorage();
+assert(missing.some((e) => /package zip URL/i.test(e)), 'validateStorage requires package URL');
+assert(missing.some((e) => /config base URL/i.test(e)), 'validateStorage requires config base URL');
 
 if (failures.length) {
   console.error('FAIL:\n- ' + failures.join('\n- '));
@@ -205,6 +258,7 @@ console.log('GUI logic OK (' + [
   'defaultConfig',
   'normalizeConfig',
   'validateRing',
+  'validateStorage',
   'buildExportConfig',
   'buildExportRemoval',
   'buildRmmScript',
