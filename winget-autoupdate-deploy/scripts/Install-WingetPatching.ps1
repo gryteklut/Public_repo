@@ -318,6 +318,16 @@ try {
         Write-WPLog 'Policy deploy: copying Shared modules + version.json'
         Copy-Item -LiteralPath (Join-Path $root 'Shared\WingetPatching.Paths.ps1') -Destination $sharedDest -Force
         Copy-Item -LiteralPath (Join-Path $root 'Shared\WingetPatching.Config.ps1') -Destination $sharedDest -Force
+        $silentSrc = Join-Path $root 'Shared\WingetPatching.SilentUninstall.ps1'
+        if (Test-Path -LiteralPath $silentSrc) {
+            Copy-Item -LiteralPath $silentSrc -Destination $sharedDest -Force
+            Write-WPLog 'Policy deploy: copied WingetPatching.SilentUninstall.ps1'
+        }
+        $notifySrc = Join-Path $root 'Shared\WingetPatching.Notify.ps1'
+        if (Test-Path -LiteralPath $notifySrc) {
+            Copy-Item -LiteralPath $notifySrc -Destination $sharedDest -Force
+            Write-WPLog 'Policy deploy: copied WingetPatching.Notify.ps1'
+        }
         Copy-Item -LiteralPath (Join-Path $root 'version.json') -Destination $paths.PolicyRoot -Force
 
         $configSrc = Join-Path $root 'config\config.json'
@@ -361,6 +371,19 @@ try {
             -ExcludedAppsPath $excludedPath
         $null = Write-WingetPatchingStatusFile -Status $status -Path $paths.StatusPath
         Write-WPLog "Policy deployed to $($paths.PolicyRoot); excluded_apps at $excludedPath; mods at $modsDir"
+
+        # Best-effort: apply removal list so install also uninstalls + excludes listed apps.
+        $removeScript = Join-Path $root 'scripts\Remove-WingetPatchingApps.ps1'
+        if ((Test-Path -LiteralPath $removeScript) -and (Test-Path -LiteralPath (Join-Path $paths.PolicyRoot 'removal_list.json'))) {
+            Write-WPLog 'Policy deploy: running Remove-WingetPatchingApps.ps1 (removal list)'
+            try {
+                $rr = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $removeScript -PackageRoot $root 2>&1 | Out-String
+                Write-WPLog ("Remove-WingetPatchingApps exit=$LASTEXITCODE :: " + ($rr.Trim() -replace '\r?\n', ' | '))
+            }
+            catch {
+                Write-WPLog "Remove-WingetPatchingApps failed (non-fatal): $($_.Exception.Message)"
+            }
+        }
     }
 
     Write-WPLog "Install-WingetPatching.ps1 v$script:ScriptVersion starting; packageRoot=$root"

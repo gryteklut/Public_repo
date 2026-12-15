@@ -32,5 +32,12 @@
     "randomDelayMax": "02:00:00",
     "atLogon": true
   },
-  "notificationLevel": "Full"
+  "notificationLevel": "Full",
+  "removalNotify": {
+    "enabled": true,
+    "title": "Software",
+    "messageBefore": "{AppName} is being removed from your computer by IT",
+    "messageAfter": "{AppName} has been removed",
+    "notifyAfter": true
+  }
 }

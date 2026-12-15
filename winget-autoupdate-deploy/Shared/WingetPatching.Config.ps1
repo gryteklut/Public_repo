@@ -806,6 +806,16 @@ function ConvertTo-WingetPatchingConfigPlainHashtable {
         seriesMaps        = @()
         removeApps        = @()
         notificationLevel = $Config.notificationLevel
+        removalNotify     = $null
+    }
+    if ($Config.ContainsKey('removalNotify') -and $Config.removalNotify) {
+        $rn = ConvertTo-WingetPatchingHashtable $Config.removalNotify
+        if ($rn) {
+            $plain.removalNotify = @{}
+            foreach ($k in @('enabled', 'title', 'messageBefore', 'messageAfter', 'notifyAfter', 'notifyTitle', 'notifyMessage')) {
+                if ($rn.ContainsKey($k) -and $null -ne $rn[$k]) { $plain.removalNotify[$k] = $rn[$k] }
+            }
+        }
     }
     if ($Config.ContainsKey('pinnedApps') -and $Config.pinnedApps) {
         $pins = New-Object System.Collections.ArrayList

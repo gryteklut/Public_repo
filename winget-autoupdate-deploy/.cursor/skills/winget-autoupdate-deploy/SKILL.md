@@ -38,9 +38,15 @@ Pin: `winget-autoupdate-deploy/version.json` (WAU MSI URL + SHA256).
 
 ## Update policy (config only)
 
-1. Edit `config/config.json` only (`excludedApps`, `paused`, etc.).
+1. Edit `config/config.json` only (`excludedApps`, `paused`, `majorLockedApps`, `seriesMaps`, `removeApps`, etc.).
 2. Run `scripts/Deploy-WingetPatchingConfig.ps1` (shorter timeout OK).
-3. Confirm `excluded_apps.txt` regenerated under WAU install dir.
+3. Confirm `excluded_apps.txt` regenerated under WAU install dir (includes `removeApps` + major-lock/seriesMaps dynamic excludes).
+
+## App removal list
+
+1. Maintain `config/removal_list.json` (Firefox, Firefox ESR, Acrobat Reader, Notepad++, 7-Zip) and matching `removeApps` ids in `config.json`.
+2. `Install-WingetPatching.ps1` copies the list and best-effort runs `Remove-WingetPatchingApps.ps1`.
+3. Operators can re-run `scripts/Remove-WingetPatchingApps.ps1` alone; removed ids stay in `excluded_apps.txt` so WAU does not reinstall them.
 
 ## Pause / rollback
 

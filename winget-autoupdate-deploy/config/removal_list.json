@@ -1,36 +1,41 @@
 {
   "schemaVersion": 1,
-  "description": "Apps to uninstall and keep off the device. Also merged into WAU excluded_apps so they are not updated or reinstalled.",
+  "description": "Apps to uninstall and keep off the device. Also merged into WAU excluded_apps so they are not updated or reinstalled. Optional per-app notify* fields override config.removalNotify.",
   "apps": [
     {
       "id": "Mozilla.Firefox",
       "displayNameMatch": "Mozilla Firefox",
       "scope": "machine",
-      "killProcesses": ["firefox"]
+      "killProcesses": ["firefox"],
+      "notify": true
     },
     {
       "id": "Mozilla.Firefox.ESR",
       "displayNameMatch": "Firefox ESR",
       "scope": "machine",
-      "killProcesses": ["firefox"]
+      "killProcesses": ["firefox"],
+      "notify": true
     },
     {
       "id": "Adobe.Acrobat.Reader.64-bit",
       "displayNameMatch": "Adobe Acrobat",
       "scope": "machine",
-      "killProcesses": ["AcroRd32", "Acrobat"]
+      "killProcesses": ["AcroRd32", "Acrobat"],
+      "notify": true
     },
     {
       "id": "Notepad++.Notepad++",
       "displayNameMatch": "Notepad\\+\\+",
       "scope": "machine",
-      "killProcesses": ["notepad++"]
+      "killProcesses": ["notepad++"],
+      "notify": true
     },
     {
       "id": "7zip.7zip",
       "displayNameMatch": "7-Zip",
       "scope": "machine",
-      "killProcesses": ["7zFM", "7zG", "7z"]
+      "killProcesses": ["7zFM", "7zG", "7z"],
+      "notify": true
     }
   ]
 }

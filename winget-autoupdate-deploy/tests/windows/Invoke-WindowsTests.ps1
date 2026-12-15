@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
   End-to-end Windows test runner for winget-autoupdate-deploy.
@@ -18,11 +18,12 @@ param(
     [switch]$SkipBootstrap,
     [switch]$ContinueOnFail,
     # Machine-wide package intentionally installed at an old version, then updated by WAU.
-    [string]$UpdatePackageId = '7zip.7zip',
-    [string]$UpdatePackageOldVersion = '24.08',
+    # Must NOT be on config/removal_list.json (those ids are excluded + uninstalled by WD-8).
+    [string]$UpdatePackageId = 'Git.Git',
+    [string]$UpdatePackageOldVersion = '2.54.0',
     # Second package installed old + excluded; must NOT update during the WAU run.
-    [string]$ExcludePackageId = 'Notepad++.Notepad++',
-    [string]$ExcludePackageOldVersion = '8.8.9',
+    [string]$ExcludePackageId = 'WinSCP.WinSCP',
+    [string]$ExcludePackageOldVersion = '6.5.2',
     # Optional per-user package (USERCONTEXT path). Empty = skip user package install.
     [string]$UserUpdatePackageId = 'Microsoft.WindowsTerminal',
     [string]$UserUpdatePackageOldVersion = '1.19.10302.0'
@@ -56,7 +57,7 @@ function Should-RunScenario {
 $cont = [bool]$ContinueOnFail
 
 # ---------------------------------------------------------------------------
-# (a) clean install — remove leftover policy/WAU then Install-WingetPatching
+# (a) clean install - remove leftover policy/WAU then Install-WingetPatching
 # ---------------------------------------------------------------------------
 if (Should-RunScenario 'a-clean-install') {
     $null = Invoke-Scenario -Collector $collector -Id 'a-clean-install' -Name 'Clean install' -ContinueOnFail:$cont -Script {
@@ -166,7 +167,7 @@ if (Should-RunScenario 'c-idempotent') {
 }
 
 # ---------------------------------------------------------------------------
-# (d) config deploy — exclude an app
+# (d) config deploy - exclude an app
 # ---------------------------------------------------------------------------
 if (Should-RunScenario 'd-config-deploy') {
     $null = Invoke-Scenario -Collector $collector -Id 'd-config-deploy' -Name 'Deploy-WingetPatchingConfig excludes app' -ContinueOnFail:$cont -Script {
@@ -257,12 +258,37 @@ if (Should-RunScenario 'f-real-update') {
             [void]$Evidence.Add("Installing old machine package $UpdatePackageId $UpdatePackageOldVersion")
             $null = Uninstall-WingetPackageId -Id $UpdatePackageId -Scope machine
             Start-Sleep -Seconds 2
+            # Extra cleanup: Git often leaves ARP/path that blocks downgrade installs
+            if ($UpdatePackageId -eq 'Git.Git') {
+                foreach ($gp in @(
+                        (Join-Path ${env:ProgramFiles} 'Git'),
+                        (Join-Path ${env:ProgramFiles(x86)} 'Git')
+                    )) {
+                    if (Test-Path -LiteralPath $gp) {
+                        Remove-Item -LiteralPath $gp -Recurse -Force -ErrorAction SilentlyContinue
+                        [void]$Evidence.Add("Removed leftover $gp")
+                    }
+                }
+                Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*,HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction SilentlyContinue |
+                    Where-Object { $_.DisplayName -match '^Git$' } | ForEach-Object {
+                        if ($_.PSChildName -match '^\{') {
+                            $null = Start-Process msiexec.exe -ArgumentList @('/x', $_.PSChildName, '/qn', '/norestart') -Wait -PassThru
+                        }
+                        elseif ($_.UninstallString -match 'unins\d*\.exe') {
+                            $exe = ($_.UninstallString -replace '"', '').Split(' ')[0]
+                            if (Test-Path $exe) { $null = Start-Process $exe -ArgumentList @('/VERYSILENT', '/NORESTART') -Wait -PassThru }
+                        }
+                    }
+            }
             $i1 = Install-WingetPackageVersion -Id $UpdatePackageId -Version $UpdatePackageOldVersion -Scope machine
             [void]$Evidence.Add("install $UpdatePackageId exit=$($i1.ExitCode)")
             [void]$Evidence.Add($i1.StdOut)
             # 0 = ok, -1978335189 often already installed; -1978335135 no applicable upgrade etc.
             $v1 = Get-WingetPackageVersion -Id $UpdatePackageId -Scope machine
             [void]$Evidence.Add("Installed version $UpdatePackageId = $v1")
+            if (-not $v1 -or ($v1 -ne $UpdatePackageOldVersion -and $v1 -notlike "$UpdatePackageOldVersion*")) {
+                [void]$Evidence.Add("WARN: expected old $UpdatePackageOldVersion but have $v1 — update assertion may fail")
+            }
 
             [void]$Evidence.Add("Installing old exclude package $ExcludePackageId $ExcludePackageOldVersion")
             $i2 = Install-WingetPackageVersion -Id $ExcludePackageId -Version $ExcludePackageOldVersion -Scope machine
@@ -375,7 +401,7 @@ if (Should-RunScenario 'f-real-update') {
                 }
                 else {
                     $userNote = "user package unchanged ($vUserBefore); USERCONTEXT may need interactive session"
-                    # Soft: do not fail suite solely on user package — note as risk
+                    # Soft: do not fail suite solely on user package - note as risk
                 }
             }
 
@@ -407,13 +433,13 @@ if (Should-RunScenario 'g-uninstall') {
         $sys = Get-WauTask -TaskName 'Winget-AutoUpdate'
         [void]$Evidence.Add("PolicyRootExists=$policyExists WauScriptExists=$wauScript SysTask=$([bool]$sys)")
 
-        # Win32_Product uninstall can leave tasks; Disable script ran first — expect Disabled or gone
+        # Win32_Product uninstall can leave tasks; Disable script ran first - expect Disabled or gone
         $failReasons = New-Object System.Collections.Generic.List[string]
         if ($u.ExitCode -ne 0) { [void]$failReasons.Add("uninstall exit $($u.ExitCode)") }
         if ($policyExists) { [void]$failReasons.Add('PolicyRoot still present') }
         if ($wauScript) {
             # MSI uninstall via Win32_Product is flaky; try msiexec product code cleanup note
-            [void]$Evidence.Add('WAU files still present after Win32_Product Uninstall — attempting msiexec /x via Uninstall registry')
+            [void]$Evidence.Add('WAU files still present after Win32_Product Uninstall - attempting msiexec /x via Uninstall registry')
             $uninst = Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue |
                 Get-ItemProperty -ErrorAction SilentlyContinue |
                 Where-Object { $_.DisplayName -match 'Winget-AutoUpdate|Winget AutoUpdate' } |
@@ -487,15 +513,24 @@ if (Should-RunScenario 'i-app-delete-reinstall-update') {
         $art = Test-InstallArtifacts
         $cfgLive = Get-Content -LiteralPath $art.Paths.ConfigPath -Raw | ConvertFrom-Json
         $ex = @($cfgLive.excludedApps | Where-Object { $_ -and $_ -ne $appId })
-        $majLocks = @()
+        $majLocks = New-Object System.Collections.ArrayList
         if ($cfgLive.PSObject.Properties['majorLockedApps']) {
             foreach ($m in @($cfgLive.majorLockedApps)) {
-                if ($m -is [string] -and $m -ne $appId) { $majLocks += $m }
-                elseif ($m.id -and $m.id -ne $appId) { $majLocks += $m }
+                if ($m -is [string]) {
+                    if ($m -and $m -ne $appId) { [void]$majLocks.Add([string]$m) }
+                    continue
+                }
+                $mid = [string]$m.id
+                if (-not $mid -or $mid -eq $appId) { continue }
+                $row = @{ id = $mid }
+                if ($m.PSObject.Properties['maxMajor'] -and $null -ne $m.maxMajor) {
+                    $row.maxMajor = [int]$m.maxMajor
+                }
+                [void]$majLocks.Add($row)
             }
         }
         $tmpCfg = Join-Path $env:TEMP 'wp-test-lifecycle-config.json'
-        $seriesMaps = @()
+        $seriesMaps = New-Object System.Collections.ArrayList
         if ($cfgLive.PSObject.Properties['seriesMaps'] -and $cfgLive.seriesMaps) {
             foreach ($sm in @($cfgLive.seriesMaps)) {
                 $row = @{
@@ -504,34 +539,33 @@ if (Should-RunScenario 'i-app-delete-reinstall-update') {
                     whenMajor = [int]$sm.whenMajor
                 }
                 if ($sm.displayNameMatch) { $row.displayNameMatch = [string]$sm.displayNameMatch }
-                $seriesMaps += $row
+                [void]$seriesMaps.Add($row)
             }
         }
-        $removeApps = @()
+        $removeApps = New-Object System.Collections.ArrayList
         if ($cfgLive.PSObject.Properties['removeApps'] -and $cfgLive.removeApps) {
-            $removeApps = @($cfgLive.removeApps | ForEach-Object {
-                    if ($_ -is [string]) { $_ }
-                    elseif ($_.id) { [string]$_.id }
-                })
+            foreach ($r in @($cfgLive.removeApps)) {
+                $rid = if ($r -is [string]) { [string]$r } elseif ($r.id) { [string]$r.id } else { '' }
+                if ($rid -and $rid -ne $appId) { [void]$removeApps.Add($rid) }
+            }
         }
-        # Keep removeApps from blocking the lifecycle probe package
-        $removeApps = @($removeApps | Where-Object { $_ -and $_ -ne $appId })
         $hash = @{
             schemaVersion     = [int]$cfgLive.schemaVersion
             configVersion     = ([int]$cfgLive.configVersion) + 1
             ring              = [string]$cfgLive.ring
             paused            = $false
             mode              = [string]$cfgLive.mode
-            excludedApps      = @($ex)
+            excludedApps      = @($ex | ForEach-Object { [string]$_ })
             pinnedApps        = @()
             lockMajorVersion  = $false
-            majorLockedApps   = @($majLocks)
-            seriesMaps        = @($seriesMaps)
-            removeApps        = @($removeApps)
+            majorLockedApps   = @($majLocks.ToArray())
+            seriesMaps        = @($seriesMaps.ToArray())
+            removeApps        = @($removeApps.ToArray())
             notificationLevel = [string]$cfgLive.notificationLevel
         }
         Add-Type -AssemblyName System.Web.Extensions -ErrorAction SilentlyContinue
         $ser = New-Object System.Web.Script.Serialization.JavaScriptSerializer
+        $ser.MaxJsonLength = 16MB
         [System.IO.File]::WriteAllText($tmpCfg, $ser.Serialize($hash))
         $dep = Invoke-PackageScript -PackageRoot $PackageRoot -RelativeScript 'scripts\Deploy-WingetPatchingConfig.ps1' `
             -ArgumentList @('-PackageRoot', $PackageRoot, '-ConfigSource', $tmpCfg)
@@ -556,7 +590,7 @@ if (Should-RunScenario 'i-app-delete-reinstall-update') {
             return @{ Status = 'FAIL'; Notes = "Failed to install old $appId $oldVer"; Evidence = ($Evidence -join "`r`n") }
         }
 
-        # (2) Uninstall the third-party app entirely (winget uninstall — NOT Uninstall-WingetPatching)
+        # (2) Uninstall the third-party app entirely (winget uninstall - NOT Uninstall-WingetPatching)
         [void]$Evidence.Add('Step2: uninstall third-party app via winget (WAU must remain)')
         $u = Uninstall-WingetPackageId -Id $appId -Scope machine
         [void]$Evidence.Add("winget uninstall exit=$($u.ExitCode)")
@@ -571,12 +605,25 @@ if (Should-RunScenario 'i-app-delete-reinstall-update') {
                     $p = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/x', $hit.Key, '/qn', '/norestart') -Wait -PassThru
                     [void]$Evidence.Add("Extra msiexec /x $($hit.Key) ($($hit.DisplayName)) exit=$($p.ExitCode)")
                 }
+                elseif ($hit.UninstallString -and $hit.UninstallString -match '(?i)unins\d*\.exe') {
+                    $exe = (($hit.UninstallString -replace '"', '') -split '\s+')[0]
+                    if (Test-Path -LiteralPath $exe) {
+                        $p = Start-Process -FilePath $exe -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') -Wait -PassThru
+                        [void]$Evidence.Add("Extra Inno uninstall $exe exit=$($p.ExitCode)")
+                    }
+                }
             }
             foreach ($path in @($fpMid.PathsPresent)) {
                 Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction SilentlyContinue
                 [void]$Evidence.Add("Removed leftover path $path")
             }
-            Start-Sleep -Seconds 2
+            # Git: winget list can linger briefly; clear path + re-query
+            if ($appId -eq 'Git.Git') {
+                foreach ($gp in @((Join-Path ${env:ProgramFiles} 'Git'), (Join-Path ${env:ProgramFiles(x86)} 'Git'))) {
+                    if (Test-Path -LiteralPath $gp) { Remove-Item -LiteralPath $gp -Recurse -Force -ErrorAction SilentlyContinue }
+                }
+            }
+            Start-Sleep -Seconds 3
         }
 
         $fpGone = Get-ThirdPartyAppFootprint -Id $appId -InstallPathHints $probe.InstallPathHints -DisplayNameMatch $probe.DisplayNameMatch
@@ -584,7 +631,7 @@ if (Should-RunScenario 'i-app-delete-reinstall-update') {
         $wauMid = Assert-WauStillInstalled
         [void]$Evidence.Add("WAU after app delete: Ok=$($wauMid.Ok)")
         if (-not $wauMid.Ok) {
-            return @{ Status = 'FAIL'; Notes = 'WAU/policy was removed while deleting third-party app — wrong uninstall path'; Evidence = ($Evidence -join "`r`n") }
+            return @{ Status = 'FAIL'; Notes = 'WAU/policy was removed while deleting third-party app - wrong uninstall path'; Evidence = ($Evidence -join "`r`n") }
         }
         if (-not $fpGone.FullyAbsent) {
             $detail = "winget=$($fpGone.WingetPresent) paths=$($fpGone.PathsPresent -join ',') reg=$($fpGone.RegistryHits.Count)"
@@ -808,7 +855,7 @@ if (Should-RunScenario 'k-keepass-classic-major-lock') {
                 $best1 = [string]$r.DisplayVersion
             }
         }
-        # winget list may still show 1.40 under DominikReichl.KeePass — OK only if version stays 1.x
+        # winget list may still show 1.40 under DominikReichl.KeePass - OK only if version stays 1.x
         if ($v2After -and ($v2After -match '^\s*2\.')) { $has2 = $true }
 
         $classicMajorOk = $false
@@ -837,7 +884,7 @@ if (Should-RunScenario 'k-keepass-classic-major-lock') {
             }
         }
         elseif ($best1 -and $best1 -match '^1\.40') {
-            [void]$Evidence.Add('Classic winget id not listed; remaining on ARP 1.40 without 2.x — checking exclude/preinstall held')
+            [void]$Evidence.Add('Classic winget id not listed; remaining on ARP 1.40 without 2.x - checking exclude/preinstall held')
             if (Test-Path -LiteralPath $exPath) {
                 $exRaw2 = Get-Content -LiteralPath $exPath -Raw
                 if ($exRaw2 -notmatch [regex]::Escape($v2Id)) {
@@ -852,6 +899,242 @@ if (Should-RunScenario 'k-keepass-classic-major-lock') {
         return @{
             Status   = 'PASS'
             Notes    = "KeePass stayed on 1.x (Classic=$classicAfter ARP1=$best1); no 2.x"
+            Evidence = ($Evidence -join "`r`n")
+        }
+    }
+}
+
+# ---------------------------------------------------------------------------
+# (l) App removal list: uninstall Firefox/Acrobat/NPP/7-Zip, WAU must not
+#     reinstall them; unlisted apps (control) stay untouched.
+# ---------------------------------------------------------------------------
+if (Should-RunScenario 'l-app-removal-list') {
+    $null = Invoke-Scenario -Collector $collector -Id 'l-app-removal-list' -Name 'Removal list uninstall + WAU no-reinstall' -ContinueOnFail:$cont -Script {
+        param($Evidence)
+        $removalIds = @(
+            'Mozilla.Firefox',
+            'Mozilla.Firefox.ESR',
+            'Adobe.Acrobat.Reader.64-bit',
+            'Notepad++.Notepad++',
+            '7zip.7zip'
+        )
+        $controlId = 'DominikReichl.KeePass.Classic'
+
+        $wauBefore = Assert-WauStillInstalled
+        [void]$Evidence.Add("WAU before: Ok=$($wauBefore.Ok)")
+        if (-not $wauBefore.Ok) {
+            return @{ Status = 'FAIL'; Notes = 'WAU/policy not installed before removal scenario'; Evidence = ($Evidence -join "`r`n") }
+        }
+
+        # Control: ensure an unlisted app is present
+        $controlBefore = Get-WingetPackageVersion -Id $controlId -Scope machine
+        if (-not $controlBefore) {
+            [void]$Evidence.Add("Installing control (unlisted) $controlId")
+            $ic = Install-WingetPackageVersion -Id $controlId -Version '' -Scope machine
+            [void]$Evidence.Add("control install exit=$($ic.ExitCode)")
+            $controlBefore = Get-WingetPackageVersion -Id $controlId -Scope machine
+        }
+        [void]$Evidence.Add("Control before: $controlId=$controlBefore")
+        if (-not $controlBefore) {
+            return @{ Status = 'FAIL'; Notes = "Could not install control app $controlId"; Evidence = ($Evidence -join "`r`n") }
+        }
+
+        # Install removal-list apps silently so Remove has something to uninstall (no UI).
+        . (Join-Path $PackageRoot 'Shared\WingetPatching.SilentUninstall.ps1')
+        foreach ($rid in $removalIds) {
+            if ($rid -eq 'Mozilla.Firefox.ESR') {
+                [void]$Evidence.Add("Attempting silent install $rid (optional if conflicts with Firefox)")
+            }
+            else {
+                [void]$Evidence.Add("Installing removal target $rid (silent)")
+            }
+            $null = Uninstall-WingetPackageId -Id $rid -Scope machine
+            if ($rid -match '^Adobe\.Acrobat') {
+                $ir = Install-WingetPatchingAdobeReaderSilent -Id $rid -TimeoutSeconds 600
+                [void]$Evidence.Add("Adobe silent install Ok=$($ir.Ok) exit=$($ir.ExitCode) ui=$($ir.UiSeen -join ';')")
+                if (@($ir.UiSeen).Count -gt 0) {
+                    $null = Stop-WingetPatchingStrayInstallerUi
+                    return @{ Status = 'FAIL'; Notes = "Adobe install showed UI: $($ir.UiSeen -join '; ')"; Evidence = ($Evidence -join "`r`n") }
+                }
+            }
+            else {
+                # winget install --silent --disable-interactivity
+                $args = @(
+                    'install', '--id', $rid, '--exact', '--silent', '--disable-interactivity',
+                    '--accept-package-agreements', '--accept-source-agreements', '--scope', 'machine', '--force'
+                )
+                $p = Start-Process -FilePath 'winget.exe' -ArgumentList $args -Wait -PassThru -WindowStyle Hidden
+                [void]$Evidence.Add("silent install $rid exit=$($p.ExitCode)")
+                $ui = @(Get-WingetPatchingVisibleUninstallerWindows)
+                if ($ui.Count -gt 0) {
+                    $null = Stop-WingetPatchingStrayInstallerUi
+                    $uiTitles = @($ui | ForEach-Object { $_.MainWindowTitle }) -join '; '
+                    return @{ Status = 'FAIL'; Notes = ("Install UI for {0}: {1}" -f $rid, $uiTitles); Evidence = ($Evidence -join "`r`n") }
+                }
+            }
+            $vr = Get-WingetPackageVersion -Id $rid -Scope machine
+            [void]$Evidence.Add("version $rid=$vr")
+        }
+
+        # Deploy package config so removeApps + removal_list are live
+        $cfgSrc = Join-Path $PackageRoot 'config\config.json'
+        $dep = Invoke-PackageScript -PackageRoot $PackageRoot -RelativeScript 'scripts\Deploy-WingetPatchingConfig.ps1' `
+            -ArgumentList @('-PackageRoot', $PackageRoot, '-ConfigSource', $cfgSrc)
+        [void]$Evidence.Add("Deploy config exit=$($dep.ExitCode) $($dep.StdOut)")
+
+        $rem = Invoke-PackageScript -PackageRoot $PackageRoot -RelativeScript 'scripts\Remove-WingetPatchingApps.ps1' `
+            -ArgumentList @('-PackageRoot', $PackageRoot)
+        [void]$Evidence.Add("Remove-WingetPatchingApps exit=$($rem.ExitCode)")
+        [void]$Evidence.Add($rem.StdOut)
+        if ($rem.StdErr) { [void]$Evidence.Add("STDERR: $($rem.StdErr)") }
+
+        $failReasons = New-Object System.Collections.Generic.List[string]
+        if ($rem.ExitCode -ne 0) {
+            [void]$failReasons.Add("Remove script exit $($rem.ExitCode)")
+        }
+        # Regression: no uninstaller/installer window may remain
+        $uiLeft = @(Get-WingetPatchingVisibleUninstallerWindows)
+        if ($uiLeft.Count -gt 0) {
+            $null = Stop-WingetPatchingStrayInstallerUi
+            [void]$failReasons.Add("Uninstaller UI remained: $(($uiLeft | ForEach-Object { $_.MainWindowTitle }) -join '; ')")
+        }
+
+        foreach ($rid in $removalIds) {
+            $v = Get-WingetPackageVersion -Id $rid -Scope machine
+            $probe = Get-DefaultThirdPartyProbe -Id $rid
+            $fp = Get-ThirdPartyAppFootprint -Id $rid -InstallPathHints $probe.InstallPathHints -DisplayNameMatch $probe.DisplayNameMatch
+            [void]$Evidence.Add("After Remove: $rid winget=$v FullyAbsent=$($fp.FullyAbsent) paths=$($fp.PathsPresent -join ',')")
+            # Firefox ESR may never have installed; treat "absent" as OK either way
+            if ($v -or -not $fp.FullyAbsent) {
+                if ($rid -eq 'Mozilla.Firefox.ESR' -and -not $v -and $fp.RegistryHits.Count -eq 0) {
+                    [void]$Evidence.Add('Firefox ESR absent (OK)')
+                }
+                elseif ($v -or ($fp.PathsPresent.Count -gt 0) -or ($fp.RegistryHits.Count -gt 0)) {
+                    [void]$failReasons.Add("$rid still present after Remove (winget=$v)")
+                }
+            }
+        }
+
+        $controlMid = Get-WingetPackageVersion -Id $controlId -Scope machine
+        [void]$Evidence.Add("Control after Remove: $controlId=$controlMid")
+        if (-not $controlMid) {
+            [void]$failReasons.Add("Unlisted control $controlId was removed - Remove over-reached")
+        }
+
+        $exPath = (Test-InstallArtifacts).Paths.ExcludedAppsPath
+        if (Test-Path -LiteralPath $exPath) {
+            $exRaw = Get-Content -LiteralPath $exPath -Raw
+            [void]$Evidence.Add("excluded_apps after Remove:`r`n$exRaw")
+            foreach ($rid in @('Mozilla.Firefox', 'Adobe.Acrobat.Reader.64-bit', 'Notepad++.Notepad++', '7zip.7zip')) {
+                if ($exRaw -notmatch [regex]::Escape($rid)) {
+                    [void]$failReasons.Add("$rid missing from excluded_apps after Remove")
+                }
+            }
+        }
+
+        [void]$Evidence.Add('Run WAU - removal-list apps must not come back')
+        $wait = Start-WauSystemTaskAndWait -TimeoutSeconds 2400
+        [void]$Evidence.Add("WAU State=$($wait.State) LastTaskResult=$($wait.LastTaskResult)")
+        # Brief wait for UserContext side effects
+        Start-Sleep -Seconds 15
+
+        foreach ($rid in $removalIds) {
+            $v = Get-WingetPackageVersion -Id $rid -Scope machine
+            [void]$Evidence.Add("After WAU: $rid=$v")
+            if ($v) {
+                [void]$failReasons.Add("$rid reappeared after WAU ($v)")
+            }
+        }
+        $controlAfter = Get-WingetPackageVersion -Id $controlId -Scope machine
+        [void]$Evidence.Add("Control after WAU: $controlId=$controlAfter")
+        if (-not $controlAfter) {
+            [void]$failReasons.Add("Unlisted control $controlId missing after WAU")
+        }
+
+        if ($failReasons.Count -gt 0) {
+            return @{ Status = 'FAIL'; Notes = ($failReasons -join '; '); Evidence = ($Evidence -join "`r`n") }
+        }
+        return @{
+            Status   = 'PASS'
+            Notes    = "Removal list gone; WAU did not reinstall; control $controlId=$controlAfter untouched"
+            Evidence = ($Evidence -join "`r`n")
+        }
+    }
+}
+
+# ---------------------------------------------------------------------------
+# (m) Removal notify: toast to interactive user via WAU Notify (best-effort)
+# ---------------------------------------------------------------------------
+if (Should-RunScenario 'm-removal-notify') {
+    $null = Invoke-Scenario -Collector $collector -Id 'm-removal-notify' -Name 'Removal user toast (WAU Notify / fallback)' -ContinueOnFail:$cont -Script {
+        param($Evidence)
+        . (Join-Path $PackageRoot 'Shared\WingetPatching.Notify.ps1')
+        . (Join-Path $PackageRoot 'Shared\WingetPatching.Config.ps1')
+
+        $cfgPath = Join-Path $PackageRoot 'config\config.json'
+        $cfg = Read-WingetPatchingConfig -Path $cfgPath
+        $settings = Get-WingetPatchingRemovalNotifySettings -Config $cfg -AppEntry @{
+            id = 'Notepad++.Notepad++'; notify = $true
+        } -AppDisplayName 'Notepad++' -AppId 'Notepad++.Notepad++'
+        [void]$Evidence.Add("settings enabled=$($settings.Enabled) title=$($settings.Title) before=$($settings.MessageBefore)")
+        if (-not $settings.Enabled) {
+            return @{ Status = 'FAIL'; Notes = 'removalNotify should default enabled'; Evidence = ($Evidence -join "`r`n") }
+        }
+        if ($settings.MessageBefore -notmatch 'Notepad') {
+            return @{ Status = 'FAIL'; Notes = "placeholder expand failed: $($settings.MessageBefore)"; Evidence = ($Evidence -join "`r`n") }
+        }
+
+        $session = Test-WingetPatchingInteractiveSession
+        [void]$Evidence.Add("interactiveSession=$session user=$(Get-WingetPatchingActiveSessionUser)")
+
+        # Capture desktop before/after toast
+        $shotDir = Join-Path $ResultsDir 'notify-screenshots'
+        New-Item -ItemType Directory -Path $shotDir -Force | Out-Null
+        $before = Join-Path $shotDir 'm-notify-before.png'
+        $after = Join-Path $shotDir 'm-notify-after.png'
+        try {
+            Add-Type -AssemblyName System.Windows.Forms
+            Add-Type -AssemblyName System.Drawing
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save($before, [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $bmp.Dispose()
+            [void]$Evidence.Add("shot before=$before")
+        }
+        catch { [void]$Evidence.Add("screenshot before failed: $($_.Exception.Message)") }
+
+        $n = Send-WingetPatchingRemovalNotify -Title $settings.Title -Message $settings.MessageBefore -MessageType 'warning' -TimeoutSeconds 8
+        [void]$Evidence.Add("notify method=$($n.Method) ok=$($n.Ok) skipped=$($n.Skipped) detail=$($n.Detail)")
+
+        Start-Sleep -Seconds 2
+        try {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save($after, [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $bmp.Dispose()
+            [void]$Evidence.Add("shot after=$after")
+        }
+        catch { [void]$Evidence.Add("screenshot after failed: $($_.Exception.Message)") }
+
+        # Disable path must no-op without error
+        $off = Get-WingetPatchingRemovalNotifySettings -Config @{ removalNotify = @{ enabled = $false } } -AppEntry @{ id = 'x' } -AppDisplayName 'X' -AppId 'x'
+        if ($off.Enabled) {
+            return @{ Status = 'FAIL'; Notes = 'enabled=false not honored'; Evidence = ($Evidence -join "`r`n") }
+        }
+
+        if ($session -and -not $n.Ok -and -not $n.Skipped) {
+            return @{ Status = 'FAIL'; Notes = "toast failed with session present: $($n.Detail)"; Evidence = ($Evidence -join "`r`n") }
+        }
+        if (-not $session -and -not $n.Skipped) {
+            return @{ Status = 'FAIL'; Notes = 'expected skip when no interactive session'; Evidence = ($Evidence -join "`r`n") }
+        }
+        return @{
+            Status   = 'PASS'
+            Notes    = "notify $($n.Method) ok=$($n.Ok) skipped=$($n.Skipped); screenshots under $shotDir"
             Evidence = ($Evidence -join "`r`n")
         }
     }
