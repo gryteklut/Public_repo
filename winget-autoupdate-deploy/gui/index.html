@@ -429,6 +429,18 @@
       c.paused = !!c.paused;
       c.lockMajorVersion = !!c.lockMajorVersion;
       c.mode = c.updateMode === 'selected' ? 'allowlist' : 'blocklist';
+      if (!c.removalNotify || typeof c.removalNotify !== 'object') {
+        c.removalNotify = defaultConfig(c.ring).removalNotify;
+      } else {
+        var dn = defaultConfig(c.ring).removalNotify;
+        c.removalNotify = {
+          enabled: c.removalNotify.enabled !== false,
+          title: c.removalNotify.title || dn.title,
+          messageBefore: c.removalNotify.messageBefore || dn.messageBefore,
+          messageAfter: c.removalNotify.messageAfter || dn.messageAfter,
+          notifyAfter: c.removalNotify.notifyAfter !== false
+        };
+      }
       return c;
     }
 
@@ -702,6 +714,9 @@
       c.configUrl = buildRingConfigUrl(ring.id);
       // Keep empty includedApps array for all-mode for schema clarity
       if (!Array.isArray(c.includedApps)) c.includedApps = [];
+      if (!c.removalNotify || typeof c.removalNotify !== 'object') {
+        c.removalNotify = defaultConfig(ring.id).removalNotify;
+      }
       if (c.updateMode !== 'selected') {
         // still export field for forward compat
       }

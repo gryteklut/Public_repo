@@ -123,6 +123,9 @@ function assert(cond, msg) {
 const cfg = api.defaultConfig('pilot');
 assert(cfg.updateMode === 'all', 'default updateMode should be all');
 assert(Array.isArray(cfg.removeApps) && cfg.removeApps.includes('Mozilla.Firefox'), 'default removeApps includes Firefox');
+assert(cfg.removalNotify && cfg.removalNotify.title === '{AppName}', 'default removalNotify title is {AppName}');
+assert(cfg.removalNotify.messageBefore === 'Being removed from your computer', 'default removalNotify body');
+assert(!/by IT/i.test(cfg.removalNotify.messageBefore || ''), 'default body must not contain by IT');
 
 const normalized = api.normalizeConfig({
   schemaVersion: 1,
@@ -181,10 +184,13 @@ const exported = api.buildExportConfig(ring);
 assert(exported.ring === 'pilot', 'export ring');
 assert(exported.updateMode === 'all', 'export updateMode');
 assert(Array.isArray(exported.removeApps), 'export removeApps');
+assert(exported.removalNotify && exported.removalNotify.title === '{AppName}', 'export includes removalNotify');
 
 const removal = api.buildExportRemoval(ring);
 assert(removal.apps.length === 2, 'export removal apps');
 assert(removal.apps[0].id === 'Mozilla.Firefox', 'firefox first');
+assert(removal.apps[0].notify === true, 'export removal notify default true');
+assert(removal.apps[0].notificationMessage === 'Being removed from your computer', 'export removal body default');
 
 const script = api.buildRmmScript(ring);
 assert(/Install-WingetPatching/i.test(script), 'RMM script mentions Install');
