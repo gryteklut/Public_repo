@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "configVersion": 1,
+  "ring": "pilot",
+  "paused": false,
+  "mode": "blocklist",
+  "excludedApps": [],
+  "pinnedApps": [],
+  "schedule": {
+    "weekday": "Sunday",
+    "localTime": "11:00:00",
+    "randomDelayMax": "02:00:00",
+    "atLogon": true
+  },
+  "notificationLevel": "Full"
+}

@@ -1,0 +1,136 @@
+#Requires -Version 7.0
+# Pester 5 tests — cross-platform (Linux pwsh OK)
+
+BeforeAll {
+    $root = Split-Path -Parent $PSScriptRoot
+    . (Join-Path $root 'Shared/WingetPatching.Paths.ps1')
+    . (Join-Path $root 'Shared/WingetPatching.Config.ps1')
+
+    $script:TestRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("wp-test-" + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $script:TestRoot -Force | Out-Null
+    $paths = [pscustomobject]@{
+        PolicyRoot       = $script:TestRoot
+        ConfigPath       = Join-Path $script:TestRoot 'config.json'
+        StatusPath       = Join-Path $script:TestRoot 'status.json'
+        LogDirectory     = Join-Path $script:TestRoot 'logs'
+        WauInstallDir    = Join-Path $script:TestRoot 'WAU'
+        ExcludedAppsPath = Join-Path $script:TestRoot 'WAU/excluded_apps.txt'
+        ModsDirectory    = Join-Path $script:TestRoot 'WAU/mods'
+        WauTaskName      = 'Winget-AutoUpdate'
+        WauUserTaskName  = 'Winget-AutoUpdate-UserContext'
+    }
+    Set-WingetPatchingPathBag -PathBag $paths
+}
+
+AfterAll {
+    Reset-WingetPatchingPathBag
+    if (Test-Path -LiteralPath $script:TestRoot) {
+        Remove-Item -LiteralPath $script:TestRoot -Recurse -Force
+    }
+}
+
+Describe 'WingetPatching config' {
+    It 'parses sample config.json from package' {
+        $sample = Join-Path (Split-Path -Parent $PSScriptRoot) 'config/config.json'
+        $cfg = Read-WingetPatchingConfig -Path $sample
+        $v = Test-WingetPatchingConfig -Config $cfg
+        $v.IsValid | Should -BeTrue
+        $cfg.ring | Should -Be 'pilot'
+        @( $cfg.excludedApps ).Count | Should -Be 0
+        (Get-WingetPatchingPaused -Config $cfg) | Should -BeFalse
+    }
+
+    It 'rejects missing required fields' {
+        $cfg = @{ schemaVersion = 1 }
+        $v = Test-WingetPatchingConfig -Config $cfg
+        $v.IsValid | Should -BeFalse
+        ($v.Errors -join ' ') | Should -Match 'paused'
+    }
+
+    It 'generates empty exclude list with header comments' {
+        $cfg = Read-WingetPatchingConfig -Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'config/config.json')
+        $content = Get-WingetPatchingExcludedAppsContent -Config $cfg
+        $content | Should -Match 'GENERATED'
+        $content | Should -Match 'empty = update everything'
+        ($content -split "`n" | Where-Object { $_ -match '^\s*[^#\s]' }).Count | Should -Be 0
+    }
+
+    It 'writes excluded app IDs from config' {
+        $cfg = @{
+            schemaVersion = 1
+            configVersion = 3
+            paused        = $false
+            excludedApps  = @('Vendor.App', 'Other.Thing*')
+        }
+        $path = (Get-WingetPatchingPathBag).ExcludedAppsPath
+        Write-WingetPatchingExcludedAppsFile -Config $cfg -Path $path
+        $raw = Get-Content -LiteralPath $path -Raw
+        $raw | Should -Match 'Vendor\.App'
+        $raw | Should -Match 'Other\.Thing\*'
+        $raw | Should -Match 'configVersion=3'
+    }
+
+    It 'detects paused=true and prep skips upgrades' {
+        $paths = Get-WingetPatchingPathBag
+        $cfgObj = @{
+            schemaVersion = 1
+            configVersion = 2
+            paused        = $true
+            excludedApps  = @()
+            ring          = 'pilot'
+        }
+        $cfgObj | ConvertTo-Json | Set-Content -LiteralPath $paths.ConfigPath -Encoding utf8
+        $prep = Invoke-WingetPatchingConfigPrep -ConfigPath $paths.ConfigPath -ExcludedAppsPath $paths.ExcludedAppsPath
+        $prep.Ok | Should -BeTrue
+        $prep.Paused | Should -BeTrue
+        $prep.ShouldUpgrade | Should -BeFalse
+        $prep.Reason | Should -Be 'Paused'
+    }
+
+    It 'prep fails closed on invalid JSON file' {
+        $paths = Get-WingetPatchingPathBag
+        Set-Content -LiteralPath $paths.ConfigPath -Value '{ not json' -Encoding utf8
+        { Read-WingetPatchingConfig -Path $paths.ConfigPath } | Should -Throw
+    }
+
+    It 'prep returns ConfigInvalid when validation fails' {
+        $paths = Get-WingetPatchingPathBag
+        @{ schemaVersion = 1; configVersion = 1; paused = $false } | ConvertTo-Json |
+            Set-Content -LiteralPath $paths.ConfigPath -Encoding utf8
+        # missing excludedApps
+        $prep = Invoke-WingetPatchingConfigPrep -ConfigPath $paths.ConfigPath -ExcludedAppsPath $paths.ExcludedAppsPath
+        $prep.Ok | Should -BeFalse
+        $prep.ShouldUpgrade | Should -BeFalse
+        $prep.Reason | Should -Be 'ConfigInvalid'
+    }
+
+    It 'status object has required shape' {
+        $cfg = @{
+            schemaVersion = 1
+            configVersion = 9
+            paused        = $false
+            excludedApps  = @('A.B')
+            ring          = 'pilot'
+        }
+        $status = Get-WingetPatchingStatusObject -Config $cfg -RunResult Success -Message 't' -PackageVersion '1.0.0'
+        $status.SchemaVersion | Should -Be 1
+        $status.RunResult | Should -Be 'Success'
+        $status.ConfigVersion | Should -Be 9
+        $status.ExcludedAppsCount | Should -Be 1
+        $status.Contains('LastRunUtc') | Should -BeTrue
+        $status.Contains('OutdatedNonExcludedCount') | Should -BeTrue
+
+        $path = (Get-WingetPatchingPathBag).StatusPath
+        Write-WingetPatchingStatusFile -Status $status -Path $path
+        $round = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+        $round.RunResult | Should -Be 'Success'
+        $round.Ring | Should -Be 'pilot'
+    }
+
+    It 'Abort JSON is valid for WAU mods contract' {
+        $json = Get-WingetPatchingWauAbortJson -Message 'paused'
+        $obj = $json | ConvertFrom-Json
+        $obj.Action | Should -Be 'Abort'
+        $obj.Message | Should -Match 'paused'
+    }
+}

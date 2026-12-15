@@ -1,0 +1,88 @@
+# Winget AutoUpdate Deploy
+
+Automated third-party app updates using [Winget-AutoUpdate (WAU)](https://github.com/Romanitho/Winget-AutoUpdate) on Windows endpoints. Deploy with any endpoint management / RMM tool, GPO, or scheduled script that can run PowerShell as SYSTEM.
+
+**Package version:** see `version.json` (pins **WAU 2.12.0**).
+
+## What operators edit
+
+Edit **only** `config/config.json` (see `config/CONFIG.md`).
+
+- `excludedApps`: winget package IDs to skip (empty = update everything, including browsers).
+- `paused`: `true` skips upgrades on the next WAU run.
+- `pinnedApps`: optional `{ "id", "version" }` pins.
+
+`excluded_apps.txt` is **generated** on install/config deploy and at the start of each WAU run — do not hand-edit it.
+
+## Scripts
+
+| Script | Purpose |
+|--------|---------|
+| `scripts/Install-WingetPatching.ps1` | Install/repair: download pinned WAU MSI (SHA256), install with MSI props, harden Sunday 11:00 task, deploy config + mods |
+| `scripts/Deploy-WingetPatchingConfig.ps1` | Overwrite `config.json` only + regenerate exclude list |
+| `scripts/Disable-WingetPatchingTasks.ps1` | Emergency pause: disable WAU scheduled tasks |
+| `scripts/Enable-WingetPatchingTasks.ps1` | Re-enable WAU tasks after emergency pause |
+| `scripts/Uninstall-WingetPatching.ps1` | Remove policy folder; optional `-RemoveWau` |
+
+### WAU MSI properties used (upstream README)
+
+`USERCONTEXT=1`, `NOTIFICATIONLEVEL=Full`, `DISABLEWAUAUTOUPDATE=1`, `UPDATESATLOGON=1`, `UPDATESINTERVAL=Weekly`, `UPDATESATTIME=11:00:00`, `UPDATESATTIMEDELAY=02:00:00`.
+
+After install, the script sets the calendar trigger to **Sunday 11:00 device-local** and **StartWhenAvailable** (WAU Weekly does not document a weekday selector).
+
+### On-disk layout (Windows)
+
+| Path | Content |
+|------|---------|
+| `C:\ProgramData\Winget-Patching\config.json` | Policy |
+| `C:\ProgramData\Winget-Patching\status.json` | Last run status |
+| `C:\ProgramData\Winget-Patching\Shared\` | Config helpers for WAU mods |
+| `C:\Program Files\Winget-AutoUpdate\excluded_apps.txt` | Generated blocklist |
+| `C:\Program Files\Winget-AutoUpdate\mods\_WAU-mods.ps1` | Config prep + pause Abort |
+| `C:\Program Files\Winget-AutoUpdate\mods\_WAU-mods-postsys.ps1` | Status write |
+
+## Deployment (tool-agnostic)
+
+Run these scripts as **SYSTEM** (or another elevated local admin context) on Windows 10/11 devices. Typical delivery options: your endpoint management / RMM tool’s script runner, a GPO startup script, an MDM Win32/app package, or a one-time scheduled task.
+
+1. **Stage the package** on the device so the entry script can resolve siblings (`Shared/`, `config/`, `mods/`, `version.json`).
+   - Practical approach: zip this folder → extract next to the entry script, **or** copy the tree via your usual artifact/content distribution pattern.
+   - Recommended: run `Install-WingetPatching.ps1` as the entry script with the parent package folder intact so `$PSScriptRoot\..` resolves Shared/config/mods/version.json.
+
+2. **Execution settings** (whatever tool you use):
+   - OS: **Windows**
+   - Context: elevated (**SYSTEM**)
+   - Timeout: **≥ 1800** seconds for first install (MSI download + install)
+   - Target: start with a few pilot devices / sites
+
+3. **Install / repair:** run `Install-WingetPatching.ps1`  
+   Exit **0** = success.
+
+4. **Change policy / config pause:** edit `config/config.json` in the package → run `Deploy-WingetPatchingConfig.ps1`  
+   - `"paused": true` → next WAU run aborts upgrades (mods `Action=Abort`).
+
+5. **Emergency task pause:** run `Disable-WingetPatchingTasks.ps1`  
+   **Resume tasks:** `Enable-WingetPatchingTasks.ps1` (and set `paused` false if you used config pause).
+
+6. Management-tool script runs are typically **one-shot**. Weekly upgrades are the **local** WAU scheduled tasks, not recurring remote jobs. Re-run install/repair periodically for offline or newly enrolled devices.
+
+## Pause cheat sheet
+
+| Goal | Action |
+|------|--------|
+| Soft pause | `"paused": true` + `Deploy-WingetPatchingConfig.ps1` |
+| Hard stop now | `Disable-WingetPatchingTasks.ps1` |
+| Resume | `paused: false` redeploy + `Enable-WingetPatchingTasks.ps1` |
+
+## Tests (Linux-friendly)
+
+```powershell
+pwsh -NoProfile -File tests/Run-Tests.ps1
+```
+
+See `.cursor/skills/winget-autoupdate-test/SKILL.md` for the Windows VM manual runbook.
+
+## Skills
+
+- `.cursor/skills/winget-autoupdate-deploy/SKILL.md`
+- `.cursor/skills/winget-autoupdate-test/SKILL.md`
