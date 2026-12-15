@@ -250,7 +250,7 @@ try {
             Copy-Item -LiteralPath (Join-Path $root 'version.json') -Destination $stage -Force
         }
         else {
-            '{"packageVersion":"sync-stage"}' | Set-Content -LiteralPath (Join-Path $stage 'version.json') -Encoding utf8
+            (@{ packageVersion = 'sync-stage' } | ConvertTo-Json -Compress) | Set-Content -LiteralPath (Join-Path $stage 'version.json') -Encoding utf8
         }
 
         $deployScript = Join-Path $root 'scripts\Deploy-WingetPatchingConfig.ps1'
