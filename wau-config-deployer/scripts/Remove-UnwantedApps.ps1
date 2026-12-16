@@ -11,6 +11,7 @@
   Finds installed packages by display-name search on winget list and uninstalls every matching ID
   (including MSIX\... Store packages). Appx/MSIX fallback covers packages winget still lists after ARP is gone.
   After removal, WAU excluded_apps.txt is rewritten from excludedApps and seriesMaps only.
+  Re-syncs WAU patch weekday and logon registry from config.json (covers WAU self-update reset).
   Removal-list IDs are not added to the WAU blocklist, so stock WAU can still update those
   apps until this task uninstalls them.
 .NOTES
@@ -24,56 +25,21 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$script:InvocationPath = $null
-if ($MyInvocation -and $MyInvocation.MyCommand -and $MyInvocation.MyCommand.Path) {
-    $script:InvocationPath = [string]$MyInvocation.MyCommand.Path
-}
-$script:CommandPath = ''
-if ($PSCommandPath) { $script:CommandPath = [string]$PSCommandPath }
-$script:CapturedScriptRoot = ''
-if ($PSScriptRoot) { $script:CapturedScriptRoot = [string]$PSScriptRoot }
-
-function Write-RemovalLog {
-    param([string]$Message, [string]$Level = 'INFO', [string]$LogPath)
-    $line = '[{0}] [{1}] {2}' -f ([DateTime]::UtcNow.ToString('o')), $Level, $Message
-    Write-Output $line
-    if ($LogPath) {
-        try { Add-Content -LiteralPath $LogPath -Value $line } catch { }
-    }
-}
-
-function Resolve-RemovalPackageRoot {
-    param([string]$Hint)
-    $candidates = @()
-    if ($Hint) { $candidates += $Hint }
-    if ($script:CapturedScriptRoot) {
-        $candidates += $script:CapturedScriptRoot
-        $candidates += (Split-Path -Parent $script:CapturedScriptRoot)
-    }
-    $programData = if ($env:ProgramData) { $env:ProgramData } else { '/tmp/ProgramData' }
-    $candidates += (Join-Path $programData 'WauConfigDeployer')
-    foreach ($c in $candidates) {
-        if ([string]::IsNullOrWhiteSpace($c)) { continue }
-        if ((Test-Path -LiteralPath (Join-Path $c 'version.json')) -or
-            (Test-Path -LiteralPath (Join-Path $c 'removal_list.json')) -or
-            (Test-Path -LiteralPath (Join-Path $c 'Shared\WauConfigDeployer.Config.ps1'))) {
-            return $c
-        }
-    }
-    throw 'Could not locate WAU Config Deployer package root or ProgramData\WauConfigDeployer.'
-}
-
 try {
-    $root = Resolve-RemovalPackageRoot -Hint $PackageRoot
-    $shared = Join-Path $root 'Shared'
-    if (-not (Test-Path -LiteralPath (Join-Path $shared 'WauConfigDeployer.Config.ps1'))) {
-        $parent = Split-Path -Parent $root
-        $shared = Join-Path $parent 'Shared'
-        if (Test-Path -LiteralPath (Join-Path $shared 'WauConfigDeployer.Config.ps1')) { $root = $parent }
+    $hintRoot = if ($PackageRoot) { $PackageRoot } else { Split-Path -Parent $PSScriptRoot }
+    $shared = Join-Path $hintRoot 'Shared'
+    if (-not (Test-Path -LiteralPath (Join-Path $shared 'WauConfigDeployer.Paths.ps1'))) {
+        $parentShared = Join-Path (Split-Path -Parent $hintRoot) 'Shared'
+        if (Test-Path -LiteralPath (Join-Path $parentShared 'WauConfigDeployer.Paths.ps1')) {
+            $shared = $parentShared
+        }
     }
     . (Join-Path $shared 'WauConfigDeployer.Paths.ps1')
     . (Join-Path $shared 'WauConfigDeployer.Config.ps1')
+    . (Join-Path $shared 'WauConfigDeployer.WauTasks.ps1')
     . (Join-Path $shared 'WauConfigDeployer.SilentUninstall.ps1')
+
+    $root = Resolve-WauConfigDeployerPackageRoot -PackageRoot $PackageRoot -ScriptRoot $PSScriptRoot
     $notifyScript = Join-Path $shared 'WauConfigDeployer.Notify.ps1'
     if (Test-Path -LiteralPath $notifyScript) { . $notifyScript }
 
@@ -91,19 +57,19 @@ try {
         }
     }
     if (-not $RemovalListPath -or -not (Test-Path -LiteralPath $RemovalListPath)) {
-        Write-RemovalLog 'removal_list.json not found' 'ERROR' $logPath
+        Write-WauConfigDeployerLog 'removal_list.json not found' -Level 'ERROR' -LogPath $logPath
         exit 2
     }
 
     $listObj = Read-WauConfigDeployerJsonFile -Path $RemovalListPath
     $lv = Test-WauConfigDeployerRemovalList -RemovalList $listObj
     if (-not $lv.IsValid) {
-        Write-RemovalLog ("removal list invalid: " + ($lv.Errors -join '; ')) 'ERROR' $logPath
+        Write-WauConfigDeployerLog ("removal list invalid: " + ($lv.Errors -join '; ')) -Level 'ERROR' -LogPath $logPath
         exit 2
     }
     $apps = @($listObj.apps)
     if ($apps.Count -eq 0) {
-        Write-RemovalLog 'removal list empty; nothing to do' 'INFO' $logPath
+        Write-WauConfigDeployerLog 'removal list empty; nothing to do' -Level 'INFO' -LogPath $logPath
         exit 0
     }
 
@@ -117,8 +83,12 @@ try {
         $wauDir = Resolve-WauConfigDeployerWauInstallDir
         if (Test-Path -LiteralPath $wauDir) {
             $null = Write-WauConfigDeployerListFile -Path (Join-Path $wauDir 'excluded_apps.txt') -Ids $excluded
-            Write-RemovalLog "Refreshed excluded_apps.txt from excludedApps and seriesMaps" 'INFO' $logPath
+            Write-WauConfigDeployerLog "Refreshed excluded_apps.txt from excludedApps and seriesMaps" -Level 'INFO' -LogPath $logPath
         }
+
+        $intent = Get-WauConfigDeployerScheduleIntent -Config $cfg
+        Set-WauConfigDeployerLogonRegistry -AtLogon:([bool]$intent.AtLogon) -LogPath $logPath
+        Set-WauConfigDeployerPatchWeekdays -Intent $intent -LogPath $logPath
     }
 
     $failures = 0
@@ -133,25 +103,25 @@ try {
             $PSCmdlet.ShouldProcess($targetId, 'Silent uninstall')
         }
         foreach ($line in @($result.Logs)) {
-            Write-RemovalLog $line.Message $line.Level $logPath
+            Write-WauConfigDeployerLog $line.Message -Level $line.Level -LogPath $logPath
         }
         if ($result.Status -eq 'failed') { $failures++ }
       }
       catch {
         $failures++
         $label = if ($id) { $id } else { 'removal entry' }
-        Write-RemovalLog "${label}: $($_.Exception.Message)" 'ERROR' $logPath
+        Write-WauConfigDeployerLog "${label}: $($_.Exception.Message)" -Level 'ERROR' -LogPath $logPath
       }
     }
 
-    Write-RemovalLog "Done failures=$failures" 'INFO' $logPath
+    Write-WauConfigDeployerLog "Done failures=$failures" -Level 'INFO' -LogPath $logPath
     if ($failures -gt 0) { exit 1 }
     exit 0
 }
 catch {
     $msg = $_.Exception.Message
     if ([string]::IsNullOrWhiteSpace($msg)) { $msg = [string]$_ }
-    Write-Output ("[{0}] [ERROR] {1}" -f ([DateTime]::UtcNow.ToString('o')), $msg)
+    Write-WauConfigDeployerLog $msg -Level 'ERROR'
     Write-Error -Message $msg -ErrorAction Continue
     exit 1
 }

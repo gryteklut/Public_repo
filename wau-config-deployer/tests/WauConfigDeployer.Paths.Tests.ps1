@@ -77,6 +77,35 @@ Describe 'WAU installed version helpers' {
     }
 }
 
+Describe 'Resolve-WauConfigDeployerPackageRoot' {
+    BeforeEach {
+        $script:Pkg = Join-Path $TestDrive ('pkg-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path (Join-Path $script:Pkg 'scripts') -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $script:Pkg 'version.json') -Value '{"packageVersion":"0.0.0"}'
+    }
+
+    It 'resolves from -ScriptRoot under scripts\' {
+        $scripts = Join-Path $script:Pkg 'scripts'
+        Resolve-WauConfigDeployerPackageRoot -ScriptRoot $scripts | Should -Be (Resolve-Path $script:Pkg).Path
+    }
+
+    It 'resolves explicit -PackageRoot' {
+        Resolve-WauConfigDeployerPackageRoot -PackageRoot $script:Pkg | Should -Be (Resolve-Path $script:Pkg).Path
+    }
+
+    It 'throws when version.json is missing' {
+        { Resolve-WauConfigDeployerPackageRoot -ScriptRoot $script:Pkg } | Should -Throw
+    }
+}
+
+Describe 'Write-WauConfigDeployerLog' {
+    It 'appends to a log file when LogPath is set' {
+        $log = Join-Path $TestDrive 'deploy.log'
+        Write-WauConfigDeployerLog 'hello' -Level 'INFO' -LogPath $log
+        Get-Content -LiteralPath $log -Raw | Should -Match 'hello'
+    }
+}
+
 Describe 'Bootstrap Find-PackageRoot' {
     BeforeEach {
         $script:Extract = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))

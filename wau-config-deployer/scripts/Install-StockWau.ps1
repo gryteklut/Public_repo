@@ -37,38 +37,18 @@ if ($env:OS -eq 'Windows_NT' -and [Environment]::Is64BitOperatingSystem -and -no
     }
 }
 
-$script:InvocationPath = $null
-if ($MyInvocation -and $MyInvocation.MyCommand -and $MyInvocation.MyCommand.Path) {
-    $script:InvocationPath = [string]$MyInvocation.MyCommand.Path
-}
-$script:CommandPath = ''
-if ($PSCommandPath) { $script:CommandPath = [string]$PSCommandPath }
-$script:CapturedScriptRoot = ''
-if ($PSScriptRoot) { $script:CapturedScriptRoot = [string]$PSScriptRoot }
-
-function Write-InstallLog {
-    param([string]$Message, [string]$Level = 'INFO')
-    $line = '[{0}] [{1}] {2}' -f ([DateTime]::UtcNow.ToString('o')), $Level, $Message
-    Write-Output $line
-}
-
 try {
-    $bootstrapRoot = $PackageRoot
-    if ([string]::IsNullOrWhiteSpace($bootstrapRoot)) {
-        $hint = $script:CapturedScriptRoot
-        if (-not $hint -and $script:InvocationPath) { $hint = Split-Path -Parent $script:InvocationPath }
-        if ($hint) { $bootstrapRoot = Split-Path -Parent $hint }
-    }
+    $hintRoot = if ($PackageRoot) { $PackageRoot } else { Split-Path -Parent $PSScriptRoot }
 
-    . (Join-Path (Join-Path $bootstrapRoot 'Shared') 'WauConfigDeployer.Paths.ps1')
-    . (Join-Path (Join-Path $bootstrapRoot 'Shared') 'WauConfigDeployer.Config.ps1')
+    . (Join-Path $hintRoot 'Shared\WauConfigDeployer.Paths.ps1')
+    . (Join-Path $hintRoot 'Shared\WauConfigDeployer.Config.ps1')
 
-    $root = Resolve-WauConfigDeployerPackageRoot -PackageRoot $PackageRoot -ScriptRoot $script:CapturedScriptRoot -InvocationPath $script:InvocationPath -CommandPath $script:CommandPath
+    $root = Resolve-WauConfigDeployerPackageRoot -PackageRoot $PackageRoot -ScriptRoot $PSScriptRoot
     $configPath = Join-Path $root 'config\config.json'
     $config = Read-WauConfigDeployerConfig -Path $configPath
     $validation = Test-WauConfigDeployerConfig -Config $config
     if (-not $validation.IsValid) {
-        Write-InstallLog ("Config invalid: " + ($validation.Errors -join '; ')) 'ERROR'
+        Write-WauConfigDeployerLog ("Config invalid: " + ($validation.Errors -join '; ')) -Level 'ERROR'
         exit 2
     }
 
@@ -78,7 +58,7 @@ try {
         $removal = Read-WauConfigDeployerJsonFile -Path $removalPath
         $rv = Test-WauConfigDeployerRemovalList -RemovalList $removal
         if (-not $rv.IsValid) {
-            Write-InstallLog ("removal_list invalid: " + ($rv.Errors -join '; ')) 'ERROR'
+            Write-WauConfigDeployerLog ("removal_list invalid: " + ($rv.Errors -join '; ')) -Level 'ERROR'
             exit 2
         }
     }
@@ -89,7 +69,7 @@ try {
         $installedWau = Get-WauConfigDeployerInstalledWauVersion
         $skipMsi = Test-WauConfigDeployerWauVersionAtLeast -Installed $installedWau -Required ([string]$wau.version)
         if ($skipMsi) {
-            Write-InstallLog "WAU $installedWau is already at or above package pin $($wau.version); skipping MSI"
+            Write-WauConfigDeployerLog "WAU $installedWau is already at or above package pin $($wau.version); skipping MSI"
         }
         else {
             $policyRoot = (Get-WauConfigDeployerPathBag).PolicyRoot
@@ -100,14 +80,14 @@ try {
             $msiPath = Join-Path $stageDir 'WAU.msi'
 
             if ($PSCmdlet.ShouldProcess($wau.msiUrl, 'Download official WAU MSI')) {
-                Write-InstallLog "Downloading WAU $($wau.version) from $($wau.msiUrl)"
+                Write-WauConfigDeployerLog "Downloading WAU $($wau.version) from $($wau.msiUrl)"
                 Invoke-WebRequest -Uri $wau.msiUrl -OutFile $msiPath -UseBasicParsing
                 $hash = (Get-FileHash -LiteralPath $msiPath -Algorithm SHA256).Hash.ToLowerInvariant()
                 $expected = ([string]$wau.msiSha256).ToLowerInvariant()
                 if ($hash -ne $expected) {
                     throw "WAU MSI SHA256 mismatch. Expected $expected, got $hash"
                 }
-                Write-InstallLog "SHA256 OK: $hash"
+                Write-WauConfigDeployerLog "SHA256 OK: $hash"
             }
 
             $excluded = @(Get-WauConfigDeployerExcludedIds -Config $config)
@@ -122,27 +102,27 @@ try {
             foreach ($k in $props.Keys) {
                 $msiArgs += ('{0}={1}' -f $k, $props[$k])
             }
-            Write-InstallLog ("msiexec " + ($msiArgs -join ' '))
+            Write-WauConfigDeployerLog ("msiexec " + ($msiArgs -join ' '))
             if ($PSCmdlet.ShouldProcess($msiPath, 'Install official WAU MSI')) {
                 $p = Start-Process -FilePath 'msiexec.exe' -ArgumentList $msiArgs -Wait -PassThru -WorkingDirectory $stageDir
                 if ($p.ExitCode -eq 1638) {
-                    Write-InstallLog 'msiexec exit 1638 (product already installed)'
+                    Write-WauConfigDeployerLog 'msiexec exit 1638 (product already installed)'
                 }
                 elseif ($p.ExitCode -notin @(0, 3010)) {
                     throw "msiexec failed with exit code $($p.ExitCode)"
                 }
                 else {
-                    Write-InstallLog "msiexec exit $($p.ExitCode)"
+                    Write-WauConfigDeployerLog "msiexec exit $($p.ExitCode)"
                 }
             }
         }
     }
     else {
-        Write-InstallLog 'SkipWauInstall set — applying package files onto existing WAU'
+        Write-WauConfigDeployerLog 'SkipWauInstall set — applying package files onto existing WAU'
     }
 
     $apply = Join-Path $root 'scripts\Apply-WauConfigDeployer.ps1'
-    Write-InstallLog "Running $apply"
+    Write-WauConfigDeployerLog "Running $apply"
     $applyArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $apply, '-PackageRoot', $root)
     $ap = Start-Process -FilePath 'powershell.exe' -ArgumentList $applyArgs -Wait -PassThru -NoNewWindow
     if ($ap.ExitCode -ne 0) {
@@ -150,20 +130,20 @@ try {
     }
 
     $reg = Join-Path $root 'scripts\Register-RemovalTask.ps1'
-    Write-InstallLog "Running $reg"
+    Write-WauConfigDeployerLog "Running $reg"
     $regArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $reg, '-PackageRoot', $root)
     $rp = Start-Process -FilePath 'powershell.exe' -ArgumentList $regArgs -Wait -PassThru -NoNewWindow
     if ($rp.ExitCode -ne 0) {
         throw "Register-RemovalTask.ps1 exit $($rp.ExitCode)"
     }
 
-    Write-InstallLog 'Stock WAU install + WAU Config Deployer apply succeeded'
+    Write-WauConfigDeployerLog 'Stock WAU install + WAU Config Deployer apply succeeded'
     exit 0
 }
 catch {
     $msg = $_.Exception.Message
     if ([string]::IsNullOrWhiteSpace($msg)) { $msg = [string]$_ }
-    Write-InstallLog $msg 'ERROR'
+    Write-WauConfigDeployerLog $msg -Level 'ERROR'
     Write-Error -Message $msg -ErrorAction Continue
     exit 1
 }

@@ -17,29 +17,12 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$script:InvocationPath = $null
-if ($MyInvocation -and $MyInvocation.MyCommand -and $MyInvocation.MyCommand.Path) {
-    $script:InvocationPath = [string]$MyInvocation.MyCommand.Path
-}
-$script:CommandPath = ''
-if ($PSCommandPath) { $script:CommandPath = [string]$PSCommandPath }
-$script:CapturedScriptRoot = ''
-if ($PSScriptRoot) { $script:CapturedScriptRoot = [string]$PSScriptRoot }
-
-function Write-RegLog {
-    param([string]$Message, [string]$Level = 'INFO')
-    Write-Output ('[{0}] [{1}] {2}' -f ([DateTime]::UtcNow.ToString('o')), $Level, $Message)
-}
-
 try {
-    $hintRoot = $PackageRoot
-    if ([string]::IsNullOrWhiteSpace($hintRoot) -and $script:CapturedScriptRoot) {
-        $hintRoot = Split-Path -Parent $script:CapturedScriptRoot
-    }
-    . (Join-Path (Join-Path $hintRoot 'Shared') 'WauConfigDeployer.Paths.ps1')
-    . (Join-Path (Join-Path $hintRoot 'Shared') 'WauConfigDeployer.Config.ps1')
+    $hintRoot = if ($PackageRoot) { $PackageRoot } else { Split-Path -Parent $PSScriptRoot }
+    . (Join-Path $hintRoot 'Shared\WauConfigDeployer.Paths.ps1')
+    . (Join-Path $hintRoot 'Shared\WauConfigDeployer.Config.ps1')
 
-    $root = Resolve-WauConfigDeployerPackageRoot -PackageRoot $PackageRoot -ScriptRoot $script:CapturedScriptRoot -InvocationPath $script:InvocationPath -CommandPath $script:CommandPath
+    $root = Resolve-WauConfigDeployerPackageRoot -PackageRoot $PackageRoot -ScriptRoot $PSScriptRoot
     $paths = Get-WauConfigDeployerPathBag
     $taskName = [string]$paths.RemovalTaskName
     $taskPath = [string]$paths.RemovalTaskPath
@@ -49,7 +32,7 @@ try {
     if ($Unregister) {
         if ($PSCmdlet.ShouldProcess($full, 'Unregister removal task')) {
             Unregister-ScheduledTask -TaskName $taskName -TaskPath $taskPath -Confirm:$false -ErrorAction SilentlyContinue
-            Write-RegLog "Unregistered $full"
+            Write-WauConfigDeployerLog "Unregistered $full"
         }
         exit 0
     }
@@ -104,13 +87,13 @@ try {
     Register-ScheduledTask -TaskName $taskName -TaskPath $taskPath -InputObject $inputObject -Force | Out-Null
     $when = if ($frequency -eq 'daily') { "daily $localTime" } else { "$frequency $weekday $localTime" }
     if ($atLogon) { $when = "$when + logon" }
-    Write-RegLog "Registered $full (SYSTEM, $when) -> $removeScript"
+    Write-WauConfigDeployerLog "Registered $full (SYSTEM, $when) -> $removeScript"
     exit 0
 }
 catch {
     $msg = $_.Exception.Message
     if ([string]::IsNullOrWhiteSpace($msg)) { $msg = [string]$_ }
-    Write-RegLog $msg 'ERROR'
+    Write-WauConfigDeployerLog $msg -Level 'ERROR'
     Write-Error -Message $msg -ErrorAction Continue
     exit 1
 }
