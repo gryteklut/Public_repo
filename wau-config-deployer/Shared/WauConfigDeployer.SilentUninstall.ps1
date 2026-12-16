@@ -1,7 +1,7 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-  Fully silent uninstall helpers for removal-list apps (Firefox, Adobe Reader, NPP, 7-Zip, WinRAR, Store/MSIX).
+  Fully silent uninstall helpers for removal-list apps (Adobe Reader, NPP, 7-Zip, WinRAR, Store/MSIX).
 .DESCRIPTION
   Never launches UI. Resolves winget.exe for SYSTEM (App Installer path, not the user alias).
   Finds installed packages by display-name substring on winget list, then uninstalls every matching ID
@@ -103,7 +103,7 @@ function Stop-WauConfigDeployerStrayInstallerUi {
     }
     # Also kill known helpers even if windowless
     Stop-WauConfigDeployerNamedProcesses -Names @(
-        'helper', 'Un_A', 'Au_', 'firefox',
+        'helper', 'Un_A', 'Au_',
         'AcroRd32', 'Acrobat', 'AdobeARM', 'armsvc',
         'notepad++', '7zFM', '7zG',
         'WinRAR', 'Rar', 'UnRAR'
@@ -636,8 +636,8 @@ function Test-WauConfigDeployerFirefoxEsrLabel {
 function Get-WauConfigDeployerRemovalProductKey {
     <#
     .SYNOPSIS
-      Stable product key so classic / Store / MSIX Firefox share one toast after removal.
-      Firefox ESR stays a separate product.
+      Stable product key so classic / Store / MSIX copies of the same product share one toast.
+      Firefox ESR, when present, stays a separate product.
     #>
     param(
         [string]$Id = '',
@@ -930,12 +930,12 @@ function Uninstall-WauConfigDeployerStoreMsixSilent {
       Remove Store/MSIX packages discovered by winget list name search, then Appx fallback.
     #>
     param(
-        [string]$Id = '9NZVDKPMR9RD',
-        [string]$DisplayNameMatch = 'Mozilla Firefox',
+        [string]$Id = '',
+        [string]$DisplayNameMatch = '',
         [string]$AppxName = '',
         [string]$PackageFamilyName = '',
         [string]$NameQuery = '',
-        [string[]]$KillProcesses = @('firefox'),
+        [string[]]$KillProcesses = @(),
         [string]$LogPath = '',
         [int]$TimeoutSeconds = 180
     )
@@ -948,14 +948,16 @@ function Uninstall-WauConfigDeployerStoreMsixSilent {
 
     $query = $NameQuery
     if (-not $query) { $query = ConvertFrom-WauConfigDeployerDisplayNameQuery -DisplayNameMatch $DisplayNameMatch }
-    if (-not $query) { $query = 'firefox' }
     $includeEsr = ($Id -match '(?i)ESR') -or ($query -match '(?i)esr')
 
-    $search = Uninstall-WauConfigDeployerWingetListMatches -Query $query -IncludeEsr:$includeEsr -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
-    foreach ($a in @($search.Actions)) { Add-Act $a }
-    foreach ($u in @($search.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
-    if (-not $search.Ok) {
-        return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = $search.FailReason }
+    $search = [pscustomobject]@{ Ok = $true; Actions = @(); UiSeen = @(); FailReason = $null; Matches = @() }
+    if ($query) {
+        $search = Uninstall-WauConfigDeployerWingetListMatches -Query $query -IncludeEsr:$includeEsr -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+        foreach ($a in @($search.Actions)) { Add-Act $a }
+        foreach ($u in @($search.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
+        if (-not $search.Ok) {
+            return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = $search.FailReason }
+        }
     }
 
     if ($Id -and -not (@($search.Matches) | Where-Object { Test-WauConfigDeployerPackageIdEquals -Left $_.Id -Right $Id })) {
@@ -979,8 +981,6 @@ function Uninstall-WauConfigDeployerStoreMsixSilent {
         if (-not $appx) { $appx = $parsed.Name }
         if (-not $family) { $family = $parsed.PackageFamilyName }
     }
-    if (-not $family -and $appx -eq 'Mozilla.Firefox') { $family = 'Mozilla.Firefox_n80bbvh6b1yt2' }
-
     foreach ($a in @(Uninstall-WauConfigDeployerAppxPackages -Name $appx -PackageFamilyName $family -DisplayNameMatch $DisplayNameMatch)) {
         Add-Act $a
     }

@@ -250,6 +250,8 @@ Describe 'Remove-UnwantedApps skip and toast policy' {
         $processIdx = $text.IndexOf('Processing $id (silent)')
         $uninstallIdx = $text.IndexOf('Uninstall-WauConfigDeployerGenericSilent')
         $text | Should -Not -Match 'Uninstall-WauConfigDeployerFirefoxSilent'
+        $text | Should -Not -Match 'Mozilla\.Firefox'
+        $text | Should -Not -Match '9NZVDKPMR9RD'
         $silent = Get-Content -LiteralPath (Join-Path $script:Root 'Shared/WauConfigDeployer.SilentUninstall.ps1') -Raw
         $silent | Should -Match 'winget uninstall --id \$Id --exact --silent'
         $silent | Should -Not -Match 'helper\.exe /S'
@@ -262,20 +264,19 @@ Describe 'Remove-UnwantedApps skip and toast policy' {
         $failIdx | Should -BeGreaterThan $uninstallIdx
     }
 
-    It 'suppresses Microsoft and Windows package ids and keeps Firefox notify enabled' {
+    It 'suppresses Microsoft and Windows package ids and keeps other removal-list notify enabled' {
         Test-WauConfigDeployerNotifySuppressedId -Id 'Microsoft.Edge' | Should -BeTrue
         Test-WauConfigDeployerNotifySuppressedId -Id 'microsoft.windowsapp' | Should -BeTrue
         Test-WauConfigDeployerNotifySuppressedId -Id 'Microsoft.WindowsAppRuntime.1.4' | Should -BeTrue
         Test-WauConfigDeployerNotifySuppressedId -Id 'Microsoft.VCRedist.2015+.x64' | Should -BeTrue
         Test-WauConfigDeployerNotifySuppressedId -Id 'Windows.Something' | Should -BeTrue
         Test-WauConfigDeployerNotifySuppressedId -Id 'MSIX\Microsoft.WindowsTerminal_1.0.0.0_x64__8wekyb3d8bbwe' | Should -BeTrue
-        Test-WauConfigDeployerNotifySuppressedId -Id 'Mozilla.Firefox' | Should -BeFalse
         Test-WauConfigDeployerNotifySuppressedId -Id 'RARLab.WinRAR' | Should -BeFalse
 
-        $ff = Get-WauConfigDeployerRemovalNotifySettings -Config @{ removalNotify = @{ enabled = $true } } -AppEntry @{ notify = $true } -AppDisplayName 'Mozilla Firefox' -AppId 'Mozilla.Firefox'
-        $ff.Enabled | Should -BeTrue
-        $ff.MessageAfter | Should -Be 'Removed from your computer'
-        $ff.MessageFail | Should -Be 'Could not be removed from your computer'
+        $rar = Get-WauConfigDeployerRemovalNotifySettings -Config @{ removalNotify = @{ enabled = $true } } -AppEntry @{ notify = $true } -AppDisplayName 'WinRAR' -AppId 'RARLab.WinRAR'
+        $rar.Enabled | Should -BeTrue
+        $rar.MessageAfter | Should -Be 'Removed from your computer'
+        $rar.MessageFail | Should -Be 'Could not be removed from your computer'
 
         $ms = Get-WauConfigDeployerRemovalNotifySettings -Config @{ removalNotify = @{ enabled = $true } } -AppEntry @{ notify = $true } -AppDisplayName 'Microsoft Edge' -AppId 'Microsoft.Edge'
         $ms.Enabled | Should -BeFalse
