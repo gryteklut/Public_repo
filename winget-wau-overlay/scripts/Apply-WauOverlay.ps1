@@ -6,8 +6,11 @@
   Writes excluded_apps.txt, included_apps.txt, and mods\<AppID>-arguments.txt pins.
   excluded_apps.txt is excludedApps plus seriesMaps.fromId only; uninstall-list IDs stay updatable.
   Optionally adjusts the existing WAU scheduled-task trigger for patch weekdays.
+  Enables WAU self-update (WAU_DisableAutoUpdate=0) so machines previously
+  installed with self-update off pick up the overlay default.
   Does not modify winget-upgrade.ps1 or other WAU engine files.
   Re-run after editing config.json / removal_list.json.
+  After a WAU self-update, re-run this script if the weekday trigger or settings reset.
 .NOTES
   Exit codes: 0 success, 1 failure, 2 config invalid
 #>
@@ -47,6 +50,24 @@ function Set-WauOverlayWhitelistRegistry {
     }
     catch {
         Write-ApplyLog "Could not set WAU_UseWhiteList: $($_.Exception.Message)" 'WARN'
+    }
+}
+
+function Set-WauOverlaySelfUpdateRegistry {
+    <#
+    .SYNOPSIS
+      Keep WAU self-update on. DISABLEWAUAUTOUPDATE=0 maps to WAU_DisableAutoUpdate=0.
+      Apply writes this so existing installs that used DISABLEWAUAUTOUPDATE=1 are updated without reinstalling the MSI.
+    #>
+    param([string]$LogPath = '')
+    $regPath = 'HKLM:\SOFTWARE\Romanitho\Winget-AutoUpdate'
+    if (-not (Test-Path -LiteralPath $regPath)) { return }
+    try {
+        New-ItemProperty -LiteralPath $regPath -Name 'WAU_DisableAutoUpdate' -Value 0 -PropertyType DWord -Force | Out-Null
+        Write-ApplyLog 'Set WAU_DisableAutoUpdate=0 (WAU self-update on)' 'INFO' $LogPath
+    }
+    catch {
+        Write-ApplyLog "Could not set WAU_DisableAutoUpdate: $($_.Exception.Message)" 'WARN' $LogPath
     }
 }
 
@@ -221,6 +242,8 @@ try {
             Write-ApplyLog "Copied sample mod $($_.Name)" 'INFO' $logPath
         }
     }
+
+    Set-WauOverlaySelfUpdateRegistry -LogPath $logPath
 
     $intent = Get-WauOverlayScheduleIntent -Config $config
     Set-WauOverlayPatchWeekdays -Intent $intent -LogPath $logPath

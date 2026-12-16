@@ -16,6 +16,7 @@ The apply script generates stock WAU files:
 | `schedule.atLogon` | MSI `UPDATESATLOGON` |
 | `schedule.weekday` | After install, overlay retargets the existing WAU task trigger (stock Weekly default is Tuesday) |
 | `paused`: `true` | Disables `\WAU\Winget-AutoUpdate` tasks (does not wrap WAU) |
+| (install default) | MSI `DISABLEWAUAUTOUPDATE=0` — WAU self-update ON. Apply also sets registry `WAU_DisableAutoUpdate=0`. After a WAU self-update, re-run Apply if the weekday trigger or settings reset. Uninstall addon under `ProgramData\WauOverlay` is unaffected. |
 | `removal_list.json` + `removalSchedule` | Separate task `\WauOverlay\Remove-UnwantedApps`. `frequency` / `localTime` set the calendar trigger. `atLogon`: `true` also starts the task at logon. Sample: daily 11:00 plus logon. |
 
 ## Major locks

@@ -349,7 +349,7 @@ function Get-WauOverlayMsiPropertyMap {
     return [ordered]@{
         USERCONTEXT            = '1'
         NOTIFICATIONLEVEL      = $level
-        DISABLEWAUAUTOUPDATE   = '1'
+        DISABLEWAUAUTOUPDATE   = '0'
         UPDATESATLOGON         = $(if ($intent.AtLogon) { '1' } else { '0' })
         UPDATESINTERVAL        = $intent.WauInterval
         UPDATESATTIME          = $intent.LocalTime
