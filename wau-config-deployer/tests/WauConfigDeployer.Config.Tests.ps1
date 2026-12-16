@@ -29,6 +29,8 @@ Describe 'WauConfigDeployer config parse' {
         @($cfg.excludedApps) | Should -Contain 'Microsoft.OneDrive'
         @($cfg.excludedApps) | Should -Contain 'Microsoft.RemoteDesktopClient'
         @($cfg.excludedApps) | Should -Contain 'Microsoft.WindowsApp'
+        @($cfg.excludedApps) | Should -Contain 'Microsoft.WindowsAppRuntime*'
+        @($cfg.excludedApps) | Should -Contain 'Microsoft.VCRedist*'
         @($cfg.excludedApps) | Should -Contain 'Microsoft.Teams*'
         @($cfg.excludedApps) | Should -Not -Contain 'Opera.Opera*'
         @($cfg.excludedApps) | Should -Not -Contain 'Mozilla.Firefox*'
@@ -43,7 +45,7 @@ Describe 'WauConfigDeployer config parse' {
         @($cfg.excludedApps) | Should -Not -Contain 'RARLab.WinRAR'
         $cfg.updateMode | Should -Be 'all'
         $cfg.paused | Should -BeFalse
-        [int]$cfg.configVersion | Should -Be 13
+        [int]$cfg.configVersion | Should -Be 14
         $cfg.ContainsKey('removeApps') | Should -BeFalse
         $raw = Get-Content -LiteralPath (Join-Path $script:Root 'config/config.json') -Raw
         $raw | Should -Not -Match '"removeApps"'
@@ -90,6 +92,10 @@ Describe 'WauConfigDeployer config parse' {
         $ids | Should -Contain 'XPDP273C0XHQH2'
         $ids | Should -Contain 'Adobe.ExpressPhotos'
         $ids | Should -Not -Contain 'Microsoft.AppInstaller'
+        $ids | Should -Not -Contain 'Microsoft.WindowsAppRuntime*'
+        $ids | Should -Not -Contain 'Microsoft.WindowsAppRuntime.1.4'
+        $ids | Should -Not -Contain 'Microsoft.VCRedist*'
+        $ids | Should -Not -Contain 'Microsoft.VCRedist.2015+.x64'
         $cfg = Read-WauConfigDeployerConfig -Path (Join-Path $script:Root 'config/config.json')
         $cfg.removalNotify.title | Should -Be '{AppName}'
         $cfg.removalNotify.messageBefore | Should -Be 'Being removed from your computer'
@@ -125,9 +131,9 @@ Describe 'WauConfigDeployer config parse' {
         $removalIds | Should -Contain 'RARLab.WinRAR'
     }
 
-    It 'sample packageVersion is 0.1.11' {
+    It 'sample packageVersion is 0.1.12' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.11'
+        [string]$ver.packageVersion | Should -Be '0.1.12'
     }
 }
 
@@ -140,6 +146,8 @@ Describe 'WAU native file generation' {
         $ids | Should -Contain 'DominikReichl.KeePass'
         $ids | Should -Contain 'Microsoft.Windows.Terminal'
         $ids | Should -Contain 'Microsoft.WindowsApp'
+        $ids | Should -Contain 'Microsoft.WindowsAppRuntime*'
+        $ids | Should -Contain 'Microsoft.VCRedist*'
         $ids | Should -Contain 'Microsoft.RemoteDesktopClient'
         $ids | Should -Contain 'KnifMelti.WAU-Settings-GUI'
         $ids | Should -Not -Contain 'Mozilla.Firefox*'
@@ -163,6 +171,8 @@ Describe 'WAU native file generation' {
         $text | Should -Match 'Git\.Git'
         $text | Should -Match 'DominikReichl\.KeePass'
         $text | Should -Match 'Microsoft\.WindowsApp'
+        $text | Should -Match 'Microsoft\.WindowsAppRuntime\*'
+        $text | Should -Match 'Microsoft\.VCRedist\*'
         $text | Should -Not -Match 'Mozilla\.Firefox'
         $text | Should -Not -Match 'Brave\.Brave'
         $text | Should -Not -Match 'Opera\.Opera'

@@ -4,6 +4,8 @@ Microsoft.Office
 Microsoft.OneDrive
 Microsoft.RemoteDesktopClient
 Microsoft.WindowsApp
+Microsoft.WindowsAppRuntime*
+Microsoft.VCRedist*
 Microsoft.Teams*
 KnifMelti.WAU-Settings-GUI
 Git.Git
