@@ -2,6 +2,8 @@
 
 Edit `config/config.json` for WAU policy and `config/removal_list.json` for uninstalls. Then run `scripts/Apply-WauConfigDeployer.ps1`. After changing `removalSchedule`, also run `scripts/Register-RemovalTask.ps1`. There is no GUI in this package; edit the JSON by hand.
 
+Exclusions live only in `excludedApps` (plus `seriesMaps.fromId`). Apply generates `C:\Program Files\Winget-AutoUpdate\excluded_apps.txt` from that JSON. Do not keep or edit a package copy of `excluded_apps.txt` or `included_apps.txt`.
+
 `removal_list.json` is the only uninstall list. `config.json` has no `removeApps` field. A leftover `removeApps` key in an older `config.json` is ignored.
 
 The apply script generates stock WAU files:
