@@ -23,7 +23,7 @@ The apply script generates stock WAU files:
 | (install default) | MSI `DISABLEWAUAUTOUPDATE=0` — WAU self-update ON. Apply also sets registry `WAU_DisableAutoUpdate=0`. After a WAU self-update, re-run Apply if the weekday trigger or settings reset. WAU Config Deployer files under `ProgramData\WauConfigDeployer` are unaffected. |
 | `removal_list.json` + `removalSchedule` | Separate task `\WauConfigDeployer\Remove-UnwantedApps`. `frequency` / `localTime` set the calendar trigger. `atLogon`: `true` also starts the task at logon. Sample: weekly Sunday 11:00 plus logon. Weekly does not roll to Monday; logon is the catch-up if Sunday was missed. Apply copies `config.json`; run `Register-RemovalTask.ps1` to rebuild the task. |
 
-## Sample schedules (configVersion 14)
+## Sample schedules (configVersion 15)
 
 ```json
 "schedule": {
@@ -43,7 +43,7 @@ The apply script generates stock WAU files:
 
 Times are device local. Keep both `atLogon` values `true`. Weekly Sunday does not move to Monday; a missed Sunday run catches up at the next boot or logon. After changing `schedule.localTime` or `schedule.atLogon` on a weekly install, run Apply. After changing `removalSchedule`, run Apply then `Register-RemovalTask.ps1`.
 
-## Sample `excludedApps` (configVersion 14)
+## Sample `excludedApps` (configVersion 15)
 
 Stock WAU loads only one exclude source. When `excluded_apps.txt` exists, WAU ignores `config\default_excluded_apps.txt`. The sample therefore copies the WAU 2.12.0 defaults, keeps upstream wildcards, and applies WAU Config Deployer policy:
 
@@ -64,7 +64,7 @@ Stock WAU loads only one exclude source. When `excluded_apps.txt` exists, WAU ig
 ]
 ```
 
-Omit `TeamViewer.TeamViewer*` so TeamViewer stays updatable. Omit `Romanitho.Winget-AutoUpdate` so winget can upgrade WAU; WAU self-update remains ON separately. Omit `Mozilla.Firefox*`, `Brave.Brave*`, and `Opera.Opera*` so those browsers stay updatable. Firefox stays on `removal_list.json` and remains updatable until the removal task uninstalls it. Keep `KnifMelti.WAU-Settings-GUI`. Keep `Git.Git`. Add `Microsoft.Windows.Terminal`. Add Windows App as `Microsoft.WindowsApp` (winget-pkgs PackageName `Windows App`; this is not the same ID as the older `Microsoft.RemoteDesktopClient`). Add `Microsoft.WindowsAppRuntime*` and `Microsoft.VCRedist*` so WAU does not try to update Windows App Runtime or VC++ redistributables; winget upgrades for those packages fail, and Windows Update covers them. They are not removal-list entries. `seriesMaps` still appends `DominikReichl.KeePass`.
+Omit `TeamViewer.TeamViewer*` so TeamViewer stays updatable. Omit `Romanitho.Winget-AutoUpdate` so winget can upgrade WAU; WAU self-update remains ON separately. Omit `Mozilla.Firefox*`, `Brave.Brave*`, and `Opera.Opera*` so those browsers stay updatable. Keep `KnifMelti.WAU-Settings-GUI`. Keep `Git.Git`. Add `Microsoft.Windows.Terminal`. Add Windows App as `Microsoft.WindowsApp` (winget-pkgs PackageName `Windows App`; this is not the same ID as the older `Microsoft.RemoteDesktopClient`). Add `Microsoft.WindowsAppRuntime*` and `Microsoft.VCRedist*` so WAU does not try to update Windows App Runtime or VC++ redistributables; winget upgrades for those packages fail, and Windows Update covers them. They are not removal-list entries. `seriesMaps` still appends `DominikReichl.KeePass`.
 
 Do not add Acrobat, Express Photos, Notepad++, 7-Zip, or WinRAR to `excludedApps` just because they are on `removal_list.json`.
 
@@ -78,9 +78,11 @@ Stock WAU has no dedicated major-lock engine. This package maps the existing fie
 
 ## Uninstall list (`removal_list.json`)
 
-Maintain uninstalls only in `config/removal_list.json`. Add or remove an app there, then Apply. The removal task reads `removal_list.json` and does not read a `removeApps` list from `config.json`. Uninstall-list membership does not write an ID to `excluded_apps.txt`. Firefox stays on the uninstall list and stays updatable until that task removes it.
+Maintain uninstalls only in `config/removal_list.json`. Add or remove an app there, then Apply. The removal task reads `removal_list.json` and does not read a `removeApps` list from `config.json`. Uninstall-list membership does not write an ID to `excluded_apps.txt`.
 
-The removal task searches `winget list` by display name (same idea as `winget list | Select-String 'firefox'`) and uninstalls **every** matching ID, not only the first hit. Store Firefox on a typical PC shows Name `Mozilla Firefox` and an ID like `MSIX\Mozilla.Firefox_162.0.1.0_x64__n80bbvh6b1yt2`. Classic Firefox is `Mozilla.Firefox`. Winget may show that id as `mozilla.firefox`; removal matches the id case-insensitively. The sample list includes both, plus Store product id `9NZVDKPMR9RD`. Classic Firefox is uninstalled with silent `winget uninstall --id Mozilla.Firefox --exact --silent --disable-interactivity`. After winget, remaining Appx packages are removed for all users.
+Firefox (`Mozilla.Firefox`, including Store/MSIX and ESR) is not on the removal list because silent uninstall is unreliable (often opens Firefox / fails).
+
+The removal task searches `winget list` by display name (same idea as `winget list | Select-String`) and uninstalls **every** matching ID, not only the first hit. Store/MSIX Acrobat Reader on a typical PC shows an ID like `MSIX\AdobeAcrobatReaderCoreApp_24.005.20320.0_x64__33qsgwvbcw8mw`. Matching is case-insensitive. After winget, remaining Appx packages are removed for all users.
 
 WinRAR is `RARLab.WinRAR` with `displayNameMatch` / `wingetNameQuery` `WinRAR`.
 
@@ -90,4 +92,4 @@ The SYSTEM scheduled task resolves `winget.exe` from the machine App Installer p
 
 ## `removalNotify`
 
-English toast defaults: title `{AppName}`, body `Removed from your computer` after a successful uninstall, body `Could not be removed from your computer` when the product is still present. Package ids that start with `Microsoft` or `Windows` (case-insensitive) are not notified. All other apps, including Firefox, toast on success and on failure. The removal task does not send a pre-uninstall toast. `messageBefore` remains in config for compatibility and is unused. Per-app overrides: `notify`, `notifyTitle`, `notifyAfter`, `notifyMessageAfter`, `notifyMessageFail`. Optional removal fields: `source`, `appxName`, `packageFamilyName`, `wingetNameQuery`. Classic Firefox, Store id `9NZVDKPMR9RD`, and MSIX Firefox share one toast per outcome; Firefox ESR is a separate product. This package does not wrap WAU or install `_WAU-mods.ps1`, so WAU update toasts stay at the global WAU `notificationLevel`.
+English toast defaults: title `{AppName}`, body `Removed from your computer` after a successful uninstall, body `Could not be removed from your computer` when the product is still present. Package ids that start with `Microsoft` or `Windows` (case-insensitive) are not notified. All other removal-list apps toast on success and on failure. The removal task does not send a pre-uninstall toast. `messageBefore` remains in config for compatibility and is unused. Per-app overrides: `notify`, `notifyTitle`, `notifyAfter`, `notifyMessageAfter`, `notifyMessageFail`. Optional removal fields: `source`, `appxName`, `packageFamilyName`, `wingetNameQuery`. Classic Acrobat Reader (`Adobe.Acrobat.Reader.64-bit`), Store id `XPDP273C0XHQH2`, and MSIX Acrobat Reader share one toast per outcome. This package does not wrap WAU or install `_WAU-mods.ps1`, so WAU update toasts stay at the global WAU `notificationLevel`.

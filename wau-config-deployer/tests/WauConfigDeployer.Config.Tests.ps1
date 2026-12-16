@@ -45,7 +45,7 @@ Describe 'WauConfigDeployer config parse' {
         @($cfg.excludedApps) | Should -Not -Contain 'RARLab.WinRAR'
         $cfg.updateMode | Should -Be 'all'
         $cfg.paused | Should -BeFalse
-        [int]$cfg.configVersion | Should -Be 14
+        [int]$cfg.configVersion | Should -Be 15
         $cfg.ContainsKey('removeApps') | Should -BeFalse
         $raw = Get-Content -LiteralPath (Join-Path $script:Root 'config/config.json') -Raw
         $raw | Should -Not -Match '"removeApps"'
@@ -86,8 +86,9 @@ Describe 'WauConfigDeployer config parse' {
         $v = Test-WauConfigDeployerRemovalList -RemovalList $list
         $v.IsValid | Should -BeTrue
         $ids = @(Get-WauConfigDeployerRemovalIds $list)
-        $ids | Should -Contain 'Mozilla.Firefox'
-        $ids | Should -Contain '9NZVDKPMR9RD'
+        $ids | Should -Not -Contain 'Mozilla.Firefox'
+        $ids | Should -Not -Contain '9NZVDKPMR9RD'
+        $ids | Should -Not -Contain 'Mozilla.Firefox.ESR'
         $ids | Should -Contain 'RARLab.WinRAR'
         $ids | Should -Contain '7zip.7zip'
         $ids | Should -Contain 'Adobe.Acrobat.Reader.64-bit'
@@ -129,13 +130,13 @@ Describe 'WauConfigDeployer config parse' {
         $ids | Should -Not -Contain 'RARLab.WinRAR'
         $list = Read-WauConfigDeployerJsonFile -Path (Join-Path $script:Root 'config/removal_list.json')
         $removalIds = @(Get-WauConfigDeployerRemovalIds $list)
-        $removalIds | Should -Contain 'Mozilla.Firefox'
+        $removalIds | Should -Not -Contain 'Mozilla.Firefox'
         $removalIds | Should -Contain 'RARLab.WinRAR'
     }
 
-    It 'sample packageVersion is 0.1.12' {
+    It 'sample packageVersion is 0.1.13' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.12'
+        [string]$ver.packageVersion | Should -Be '0.1.13'
     }
 }
 
@@ -238,6 +239,8 @@ Describe 'WAU native file generation' {
         $text = Get-Content -LiteralPath $scriptPath -Raw
         $text | Should -Match 'removal_list\.json'
         $text | Should -Not -Match 'removeApps'
+        $text | Should -Not -Match 'Mozilla\.Firefox'
+        $text | Should -Not -Match '9NZVDKPMR9RD'
     }
 
     It 'WauConfigDeployer.Config.ps1 does not normalize a removeApps list' {

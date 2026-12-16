@@ -167,15 +167,6 @@ try {
 
         $outcome = $null
         switch -Regex ($id) {
-            '^(9NZVDKPMR9RD|MSIX\\Mozilla\.Firefox_)' {
-                $outcome = Uninstall-WauConfigDeployerStoreMsixSilent -Id $id `
-                    -DisplayNameMatch $(if ($displayMatch) { $displayMatch } else { 'Mozilla Firefox' }) `
-                    -AppxName $(if ($appxName) { $appxName } else { 'Mozilla.Firefox' }) `
-                    -PackageFamilyName $(if ($pkgFamily) { $pkgFamily } else { 'Mozilla.Firefox_n80bbvh6b1yt2' }) `
-                    -NameQuery $(if ($nameQuery) { $nameQuery } else { 'Mozilla Firefox' }) `
-                    -KillProcesses @('firefox') `
-                    -LogPath $logPath -TimeoutSeconds 240
-            }
             '^(?i)Adobe\.Acrobat\.Reader' {
                 $outcome = Uninstall-WauConfigDeployerAdobeReaderSilent -Id $id -LogPath $logPath -TimeoutSeconds 360
             }

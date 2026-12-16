@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "configVersion": 14,
+  "configVersion": 15,
   "ring": "pilot",
   "paused": false,
   "mode": "blocklist",
