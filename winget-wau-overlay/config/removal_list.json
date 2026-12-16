@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "Apps to uninstall and keep off the device. Removal is a separate scheduled task, not part of WAU. IDs are also written to WAU excluded_apps.txt so WAU does not update or reinstall them. Optional per-app notify / notifyMessage / notificationMessage override config.removalNotify (title defaults to {AppName}).",
+  "description": "Apps to uninstall and keep off the device. Removal is a separate scheduled task, not part of WAU. These IDs are not written to WAU excluded_apps.txt, so stock WAU can still update them until this task uninstalls them. Optional per-app notify / notifyMessage / notificationMessage override config.removalNotify (title defaults to {AppName}).",
   "apps": [
     {
       "id": "Mozilla.Firefox",

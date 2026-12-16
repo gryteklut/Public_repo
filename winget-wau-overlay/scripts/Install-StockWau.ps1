@@ -82,7 +82,7 @@ try {
             Write-InstallLog "SHA256 OK: $hash"
         }
 
-        $excluded = @(Get-WauOverlayExcludedIds -Config $config -RemovalList $removal)
+        $excluded = @(Get-WauOverlayExcludedIds -Config $config)
         $included = @(Get-WauOverlayIncludedIds -Config $config)
         $null = Write-WauOverlayListFile -Path (Join-Path $stageDir 'excluded_apps.txt') -Ids $excluded
         if ($included.Count -gt 0) {

@@ -54,17 +54,23 @@ Describe 'WauOverlay config parse' {
 }
 
 Describe 'WAU native file generation' {
-    It 'builds excluded_apps including Git.Git, removal ids, and KeePass series fromId' {
+    It 'builds excluded_apps from excludedApps and KeePass series fromId, without removal ids' {
         $cfg = Read-WauOverlayConfig -Path (Join-Path $script:Root 'config/config.json')
         $list = Read-WauOverlayJsonFile -Path (Join-Path $script:Root 'config/removal_list.json')
         $ids = @(Get-WauOverlayExcludedIds -Config $cfg -RemovalList $list)
         $ids | Should -Contain 'Git.Git'
-        $ids | Should -Contain 'Mozilla.Firefox'
         $ids | Should -Contain 'DominikReichl.KeePass'
+        $ids | Should -Not -Contain 'Mozilla.Firefox'
+        $ids | Should -Not -Contain 'Mozilla.Firefox.ESR'
+        $ids | Should -Not -Contain 'Adobe.Acrobat.Reader.64-bit'
+        $ids | Should -Not -Contain 'Notepad++.Notepad++'
+        $ids | Should -Not -Contain '7zip.7zip'
         $path = Join-Path $script:TestRoot 'excluded_apps.txt'
         $null = Write-WauOverlayListFile -Path $path -Ids $ids
         $text = Get-Content -LiteralPath $path -Raw
         $text | Should -Match 'Git\.Git'
+        $text | Should -Match 'DominikReichl\.KeePass'
+        $text | Should -Not -Match 'Mozilla\.Firefox'
     }
 
     It 'writes pin argument mods for pinnedApps' {

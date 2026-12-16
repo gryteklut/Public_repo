@@ -4,7 +4,9 @@
   Uninstall apps listed in removal_list.json (independent of WAU).
 .DESCRIPTION
   Silent uninstall with optional English user toast (config.removalNotify).
-  After removal, overlay excluded_apps.txt is refreshed so WAU does not reinstall the apps.
+  After removal, overlay excluded_apps.txt is rewritten from excludedApps and seriesMaps only.
+  Removal-list IDs are not added to the WAU blocklist, so stock WAU can still update those
+  apps until this task uninstalls them.
 .NOTES
   Exit codes: 0 success, 1 failure, 2 invalid list
 #>
@@ -103,13 +105,13 @@ try {
     $cfgPath = if (Test-Path -LiteralPath $paths.ConfigPath) { $paths.ConfigPath } elseif (Test-Path -LiteralPath (Join-Path $root 'config\config.json')) { Join-Path $root 'config\config.json' } else { $null }
     if ($cfgPath) { $cfg = Read-WauOverlayConfig -Path $cfgPath }
 
-    # Keep removed IDs on the WAU blocklist
+    # Keep WAU exclude list in sync with explicit excludes + seriesMaps; do not add removal IDs
     if ($cfg) {
-        $excluded = @(Get-WauOverlayExcludedIds -Config $cfg -RemovalList $listObj)
+        $excluded = @(Get-WauOverlayExcludedIds -Config $cfg)
         $wauDir = Resolve-WauOverlayWauInstallDir
         if (Test-Path -LiteralPath $wauDir) {
             $null = Write-WauOverlayListFile -Path (Join-Path $wauDir 'excluded_apps.txt') -Ids $excluded
-            Write-RemovalLog "Refreshed excluded_apps.txt with removal ids" 'INFO' $logPath
+            Write-RemovalLog "Refreshed excluded_apps.txt from excludedApps and seriesMaps" 'INFO' $logPath
         }
     }
 
