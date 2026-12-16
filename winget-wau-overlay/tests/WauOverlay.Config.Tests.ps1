@@ -58,6 +58,9 @@ Describe 'WauOverlay config parse' {
         $update.LocalTime | Should -Be '11:30:00'
         @($update.Weekday) | Should -Contain 'Sunday'
         $update.AtLogon | Should -BeTrue
+        $props = Get-WauOverlayMsiPropertyMap -Config $cfg
+        $props.UPDATESATLOGON | Should -Be '1'
+        $props.UPDATESATTIME | Should -Be '11:30:00'
     }
 
     It 'rejects updateMode=selected without includedApps' {
@@ -192,6 +195,8 @@ Describe 'WAU native file generation' {
         $props = Get-WauOverlayMsiPropertyMap -Config $cfg
         $props.UPDATESINTERVAL | Should -Be 'Weekly'
         $props.UPDATESATTIME | Should -Be '11:30:00'
+        $props.UPDATESATLOGON | Should -Be '1'
+        $intent.AtLogon | Should -BeTrue
         $props.USEWHITELIST | Should -Be '0'
         $props.USERCONTEXT | Should -Be '1'
         $props.DISABLEWAUAUTOUPDATE | Should -Be '0'
@@ -206,6 +211,10 @@ Describe 'WAU native file generation' {
         $text = Get-Content -LiteralPath $scriptPath -Raw
         $text | Should -Match "Name 'WAU_DisableAutoUpdate' -Value 0"
         $text | Should -Match 'Set-WauOverlaySelfUpdateRegistry'
+        $text | Should -Match 'WAU_UpdatesAtLogon'
+        $text | Should -Match 'Set-WauOverlayLogonRegistry'
+        $text | Should -Match 'New-ScheduledTaskTrigger -AtLogOn'
+        $text | Should -Match 'StartWhenAvailable'
         $text | Should -Match 'removal_list\.json'
         $text | Should -Not -Match 'removeApps'
     }

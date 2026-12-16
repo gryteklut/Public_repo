@@ -27,8 +27,9 @@ Sample policy:
 - `Microsoft.RemoteDesktopClient` is the older Remote Desktop MSI client from the WAU default list. Windows App (the current AVD / Windows 365 / remote PC client) is `Microsoft.WindowsApp`.
 - Omitted so WAU can update them: `TeamViewer.TeamViewer*`, `Romanitho.Winget-AutoUpdate`, `Mozilla.Firefox*`, `Brave.Brave*`, and `Opera.Opera*`. Firefox stays on `removal_list.json` and remains updatable until the removal task uninstalls it. Brave and Opera stay updatable.
 - Keep `Git.Git` excluded (silent Git upgrades can leave a broken install). KeePass 2.x is excluded via `seriesMaps` (`DominikReichl.KeePass`) so 1.x stays on `DominikReichl.KeePass.Classic`.
-- WAU updates: weekly Sunday 11:30 + logon + up to 2 hours random delay.
-- Removal: weekly Sunday 11:00 + logon (`atLogon`: true).
+- WAU updates: weekly Sunday 11:30 + logon (`schedule.atLogon`: true / `UPDATESATLOGON=1`) + up to 2 hours random delay.
+- Removal: weekly Sunday 11:00 + logon (`removalSchedule.atLogon`: true).
+- Weekly does not roll to Monday. If the Sunday start was missed, catch-up is the next boot (`StartWhenAvailable`) or the next logon.
 - Removal list: classic Firefox (`Mozilla.Firefox`), Store/MSIX Firefox (`9NZVDKPMR9RD` / Appx `Mozilla.Firefox` / winget `MSIX\Mozilla.Firefox_…`), Firefox ESR, Acrobat Reader (`Adobe.Acrobat.Reader.64-bit`), Store/MSIX Acrobat Reader (`XPDP273C0XHQH2` / Appx `AdobeAcrobatReaderCoreApp` / winget `MSIX\AdobeAcrobatReaderCoreApp_…`), Adobe Express Photos (`Adobe.ExpressPhotos`), Notepad++, 7-Zip (`7zip.7zip`), WinRAR (`RARLab.WinRAR`), with toast schema (`removalNotify`). Uninstall-list membership does **not** add an ID to `excluded_apps.txt`. Firefox, Acrobat, Express Photos, Notepad++, 7-Zip, and WinRAR stay updatable until the removal task uninstalls them. Microsoft.AppInstaller stays off the uninstall list.
 
 ## Scripts
@@ -114,4 +115,4 @@ Parser and PSScriptAnalyzer are the minimum checks. Pester covers config parse, 
 - After a WAU self-update, the MSI may restore WAU's default Tuesday task. Re-run `Apply-WauOverlay.ps1` if the weekday trigger or other overlay settings reset. Overlay pin files in `mods` and list files are kept by WAU on upgrade. The uninstall addon under `ProgramData\WauOverlay` is unaffected.
 - Re-run `Apply-WauOverlay.ps1` after editing JSON. Change uninstall apps in `removal_list.json` only; `config.json` has no `removeApps` list.
 - Package version **0.1.9** (`version.json`); sample `configVersion` is **12**.
-- First removal run can be started with `Remove-UnwantedApps.ps1`; the scheduled task repeats it on `removalSchedule`. Re-run `Register-RemovalTask.ps1` after changing that schedule. `atLogon`: true registers both the calendar trigger and an at-logon trigger. On machines that already have the overlay, Apply updates the WAU Sunday 11:30 trigger; `Register-RemovalTask.ps1` is still required so the removal task picks up weekly Sunday 11:00 plus logon.
+- First removal run can be started with `Remove-UnwantedApps.ps1`; the scheduled task repeats it on `removalSchedule`. Re-run `Register-RemovalTask.ps1` after changing that schedule. `atLogon`: true registers both the calendar trigger and an at-logon trigger. Weekly Sunday does not roll to Monday; logon is the catch-up if that Sunday run was missed. On machines that already have the overlay, Apply updates the WAU Sunday 11:30 trigger, keeps `schedule.atLogon` true, and sets `WAU_UpdatesAtLogon=1`; `Register-RemovalTask.ps1` is still required so the removal task picks up weekly Sunday 11:00 plus logon.

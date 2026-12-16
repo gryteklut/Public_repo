@@ -15,11 +15,11 @@ The apply script generates stock WAU files:
 | `schedule.frequency` | MSI `UPDATESINTERVAL` Daily / BiDaily / Weekly / BiWeekly / Monthly / Never |
 | `schedule.localTime` | MSI `UPDATESATTIME`. Sample: weekly Sunday `11:30:00`. On weekly / biweekly / monthly, Apply retargets the existing WAU trigger to this time without reinstalling the MSI. |
 | `schedule.randomDelayMax` | MSI `UPDATESATTIMEDELAY` (`HH:MM:SS`). When overlay retargets the WAU task, RandomDelay is written as ISO-8601 (`PT2H`) |
-| `schedule.atLogon` | MSI `UPDATESATLOGON` |
+| `schedule.atLogon` | MSI `UPDATESATLOGON` and registry `WAU_UpdatesAtLogon`. Sample: `true` (`UPDATESATLOGON=1`). Weekly stays on the chosen weekday and does not roll to Monday. If Sunday 11:30 was missed, the next boot (`StartWhenAvailable`) or next logon is the catch-up. On weekly / biweekly / monthly, Apply adds the WAU logon trigger and writes the registry value. |
 | `schedule.weekday` | After install, overlay retargets the existing WAU task trigger (stock Weekly default is Tuesday) |
 | `paused`: `true` | Disables `\WAU\Winget-AutoUpdate` tasks (does not wrap WAU) |
 | (install default) | MSI `DISABLEWAUAUTOUPDATE=0` — WAU self-update ON. Apply also sets registry `WAU_DisableAutoUpdate=0`. After a WAU self-update, re-run Apply if the weekday trigger or settings reset. Uninstall addon under `ProgramData\WauOverlay` is unaffected. |
-| `removal_list.json` + `removalSchedule` | Separate task `\WauOverlay\Remove-UnwantedApps`. `frequency` / `localTime` set the calendar trigger. `atLogon`: `true` also starts the task at logon. Sample: weekly Sunday 11:00 plus logon. Apply copies `config.json`; run `Register-RemovalTask.ps1` to rebuild the task. |
+| `removal_list.json` + `removalSchedule` | Separate task `\WauOverlay\Remove-UnwantedApps`. `frequency` / `localTime` set the calendar trigger. `atLogon`: `true` also starts the task at logon. Sample: weekly Sunday 11:00 plus logon. Weekly does not roll to Monday; logon is the catch-up if Sunday was missed. Apply copies `config.json`; run `Register-RemovalTask.ps1` to rebuild the task. |
 
 ## Sample schedules (configVersion 12)
 
@@ -39,7 +39,7 @@ The apply script generates stock WAU files:
 }
 ```
 
-Times are device local. After changing `schedule.localTime` on a weekly install, run Apply. After changing `removalSchedule`, run Apply then `Register-RemovalTask.ps1`.
+Times are device local. Keep both `atLogon` values `true`. Weekly Sunday does not move to Monday; a missed Sunday run catches up at the next boot or logon. After changing `schedule.localTime` or `schedule.atLogon` on a weekly install, run Apply. After changing `removalSchedule`, run Apply then `Register-RemovalTask.ps1`.
 
 ## Sample `excludedApps` (configVersion 12)
 
