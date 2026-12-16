@@ -26,6 +26,14 @@ Stock WAU has no dedicated major-lock engine. This overlay maps the existing fie
 - `majorLockedApps` is recorded in config. To freeze a series, pin an exact version in `pinnedApps` or add the ID to `excludedApps`.
 - Re-apply overlay after policy changes. WAU itself is left unmodified.
 
+## Uninstall list (`removal_list.json`)
+
+The removal task searches `winget list` by display name (same idea as `winget list | Select-String 'firefox'`) and uninstalls **every** matching ID, not only the first hit. Store Firefox on a typical PC shows Name `Mozilla Firefox` and an ID like `MSIX\Mozilla.Firefox_162.0.1.0_x64__n80bbvh6b1yt2`. Classic Firefox is `Mozilla.Firefox`. The sample list includes both, plus Store product id `9NZVDKPMR9RD`. After winget, remaining Appx packages are removed for all users.
+
+WinRAR is `RARLab.WinRAR` with `displayNameMatch` / `wingetNameQuery` `WinRAR`.
+
+The SYSTEM scheduled task resolves `winget.exe` from the machine App Installer package under `Program Files\WindowsApps\Microsoft.DesktopAppInstaller_*`, because the per-user WindowsApps alias is not on SYSTEM's PATH. Presence after uninstall checks ARP, Appx, and remaining winget list matches.
+
 ## `removalNotify`
 
-English toast defaults: title `{AppName}`, body `Being removed from your computer` / `Removed from your computer`. Per-app overrides: `notify`, `notifyTitle`, `notifyMessage` / `notificationMessage`, `notifyAfter`.
+English toast defaults: title `{AppName}`, body `Being removed from your computer` / `Removed from your computer`. Per-app overrides: `notify`, `notifyTitle`, `notifyMessage` / `notificationMessage`, `notifyAfter`. Optional removal fields: `source`, `appxName`, `packageFamilyName`, `wingetNameQuery`.

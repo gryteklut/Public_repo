@@ -1,17 +1,30 @@
 {
   "schemaVersion": 1,
-  "description": "Apps to uninstall and keep off the device. Removal is a separate scheduled task, not part of WAU. These IDs are not written to WAU excluded_apps.txt, so stock WAU can still update them until this task uninstalls them. Optional per-app notify / notifyMessage / notificationMessage override config.removalNotify (title defaults to {AppName}).",
+  "description": "Apps to uninstall and keep off the device. Removal is a separate scheduled task, not part of WAU. These IDs are not written to WAU excluded_apps.txt, so stock WAU can still update them until this task uninstalls them. Removal searches winget list by display name and uninstalls every matching ID, including Store/MSIX ids such as MSIX\\Mozilla.Firefox_<version>_x64__n80bbvh6b1yt2. Optional per-app notify / notifyMessage / notificationMessage override config.removalNotify (title defaults to {AppName}). Optional appxName, packageFamilyName, source, and wingetNameQuery.",
   "apps": [
     {
       "id": "Mozilla.Firefox",
       "displayNameMatch": "Mozilla Firefox",
+      "wingetNameQuery": "Mozilla Firefox",
       "scope": "machine",
+      "killProcesses": ["firefox"],
+      "notify": true
+    },
+    {
+      "id": "9NZVDKPMR9RD",
+      "source": "msstore",
+      "appxName": "Mozilla.Firefox",
+      "packageFamilyName": "Mozilla.Firefox_n80bbvh6b1yt2",
+      "displayNameMatch": "Mozilla Firefox",
+      "wingetNameQuery": "Mozilla Firefox",
+      "scope": "user",
       "killProcesses": ["firefox"],
       "notify": true
     },
     {
       "id": "Mozilla.Firefox.ESR",
       "displayNameMatch": "Firefox ESR",
+      "wingetNameQuery": "Firefox ESR",
       "scope": "machine",
       "killProcesses": ["firefox"],
       "notify": true
@@ -19,6 +32,7 @@
     {
       "id": "Adobe.Acrobat.Reader.64-bit",
       "displayNameMatch": "Adobe Acrobat",
+      "wingetNameQuery": "Adobe Acrobat",
       "scope": "machine",
       "killProcesses": ["AcroRd32", "Acrobat"],
       "notify": true
@@ -26,6 +40,7 @@
     {
       "id": "Notepad++.Notepad++",
       "displayNameMatch": "Notepad\\+\\+",
+      "wingetNameQuery": "Notepad++",
       "scope": "machine",
       "killProcesses": ["notepad++"],
       "notify": true
@@ -33,8 +48,17 @@
     {
       "id": "7zip.7zip",
       "displayNameMatch": "7-Zip",
+      "wingetNameQuery": "7-Zip",
       "scope": "machine",
       "killProcesses": ["7zFM", "7zG", "7z"],
+      "notify": true
+    },
+    {
+      "id": "RARLab.WinRAR",
+      "displayNameMatch": "WinRAR",
+      "wingetNameQuery": "WinRAR",
+      "scope": "machine",
+      "killProcesses": ["WinRAR", "Rar", "UnRAR"],
       "notify": true
     }
   ]

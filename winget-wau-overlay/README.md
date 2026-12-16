@@ -24,7 +24,7 @@ Samples match the existing thicker package policy:
 
 - Exclude `Git.Git` (silent Git upgrades can leave a broken install).
 - Weekly Sunday 11:00 + logon + up to 2 hours random delay.
-- Removal list: Firefox, Firefox ESR, Acrobat Reader, Notepad++, 7-Zip, with toast schema (`removalNotify`). Those IDs are uninstalled by the separate removal task; they are not added to `excluded_apps.txt`.
+- Removal list: classic Firefox (`Mozilla.Firefox`), Store/MSIX Firefox (`9NZVDKPMR9RD` / Appx `Mozilla.Firefox` / winget `MSIX\Mozilla.Firefox_…`), Firefox ESR, Acrobat Reader, Notepad++, 7-Zip, WinRAR (`RARLab.WinRAR`), with toast schema (`removalNotify`). Those IDs are uninstalled by the separate removal task; they are not added to `excluded_apps.txt`.
 - KeePass 2.x id excluded via `seriesMaps` so 1.x stays on `DominikReichl.KeePass.Classic`.
 
 ## Scripts
@@ -34,7 +34,7 @@ Samples match the existing thicker package policy:
 | `scripts/Install-StockWau.ps1` | Download official WAU MSI, install with documented properties, apply overlay, register removal task |
 | `scripts/Apply-WauOverlay.ps1` | Write WAU list/mod files and optional weekday trigger; copy overlay to `ProgramData\WauOverlay` |
 | `scripts/Register-RemovalTask.ps1` | Register or remove the independent uninstall task |
-| `scripts/Remove-UnwantedApps.ps1` | Silent uninstall from `removal_list.json`; optional English toast |
+| `scripts/Remove-UnwantedApps.ps1` | Silent uninstall from `removal_list.json`; winget list name search (all matching IDs, including MSIX); Appx fallback; SYSTEM-safe winget path; optional English toast |
 | `scripts/Bootstrap-StockWauOverlay.ps1` | RMM-style zip download, extract, run install |
 
 ## Deploy one-liner
