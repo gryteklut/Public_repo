@@ -2,7 +2,7 @@
 
 Thin add-on for [Winget-AutoUpdate (WAU)](https://github.com/Romanitho/Winget-AutoUpdate). Install the **official** WAU MSI, then write WAU-native list and pin files. WAU's update engine (`winget-upgrade.ps1` and related scripts) is left as upstream published it. A separate scheduled task uninstalls apps listed in `removal_list.json`.
 
-The thicker package in this repository (`winget-autoupdate-deploy/`) still exists. That package generates policy on every WAU run via `_WAU-mods.ps1`, major-lock helpers, and a combined install. This folder is the parallel **WAU Config Deployer** package.
+A thicker `winget-autoupdate-deploy/` package (policy generated on every WAU run via `_WAU-mods.ps1`, major-lock helpers, and a combined install) is maintained separately from **Public_repo**. This folder is the lean **WAU Config Deployer** package.
 
 **Package version:** see `version.json` (first install uses official **WAU 2.12.0** MSI + SHA256; WAU self-update is ON).
 
@@ -56,6 +56,8 @@ WAU update toasts follow `notificationLevel` (sample: `Full`). The removal task 
 ## Deploy
 
 Run elevated (SYSTEM or Administrator). Timeout ≥ 1800 s on first install (WAU MSI download).
+
+Intune platform scripts run in 32-bit PowerShell unless **Run script in 64 bit PowerShell host** is enabled. `Bootstrap-WauConfigDeployer.ps1` and `Install-StockWau.ps1` re-launch themselves under 64-bit PowerShell via Sysnative when they detect a 32-bit host on a 64-bit OS.
 
 `PackageZipUrl` is the clear operator setting at the top of `scripts/Bootstrap-WauConfigDeployer.ps1`. It is the package zip path or URL. Leave it at the default, or edit it before a local or uploaded run. No `-PackageZipUrl` argument is required when that default is what you want.
 
@@ -157,5 +159,5 @@ Parser and PSScriptAnalyzer are the minimum checks. Pester covers config parse, 
 - WAU self-update is enabled at install (`DISABLEWAUAUTOUPDATE=0`). `Apply-WauConfigDeployer.ps1` also sets registry `WAU_DisableAutoUpdate=0` on machines that were previously installed with self-update off.
 - After a WAU self-update, the MSI may restore WAU's default Tuesday task. Re-run `Apply-WauConfigDeployer.ps1` if the weekday trigger or other package settings reset. Pin files in `mods` and list files are kept by WAU on upgrade. WAU Config Deployer files under `ProgramData\WauConfigDeployer` are unaffected.
 - Re-run `Apply-WauConfigDeployer.ps1` after editing JSON. Change uninstall apps in `removal_list.json` only; `config.json` has no `removeApps` list.
-- Package version **0.1.18** (`version.json`); sample `configVersion` is **20**.
+- Package version **0.1.20** (`version.json`); sample `configVersion` is **22**.
 - First removal run can be started with `Remove-UnwantedApps.ps1`; the scheduled task repeats it on `removalSchedule`. Re-run `Register-RemovalTask.ps1` after changing that schedule. `atLogon`: true registers both the calendar trigger and an at-logon trigger. Weekly Sunday does not roll to Monday; logon is the catch-up if that Sunday run was missed. On machines that already have this package, Apply updates the WAU Sunday 11:30 trigger, keeps `schedule.atLogon` true, and sets `WAU_UpdatesAtLogon=1`; `Register-RemovalTask.ps1` is still required so the removal task picks up weekly Sunday 11:00 plus logon.

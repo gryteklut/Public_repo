@@ -59,6 +59,24 @@ Describe 'New-WauConfigDeployerSecureDirectory' {
     }
 }
 
+Describe 'WAU installed version helpers' {
+    It 'Test-WauConfigDeployerWauVersionAtLeast compares semantic versions' {
+        Test-WauConfigDeployerWauVersionAtLeast -Installed '2.13.0' -Required '2.12.0' | Should -BeTrue
+        Test-WauConfigDeployerWauVersionAtLeast -Installed '2.12.0' -Required '2.12.0' | Should -BeTrue
+        Test-WauConfigDeployerWauVersionAtLeast -Installed '2.11.9' -Required '2.12.0' | Should -BeFalse
+        Test-WauConfigDeployerWauVersionAtLeast -Installed '' -Required '2.12.0' | Should -BeFalse
+        Test-WauConfigDeployerWauVersionAtLeast -Installed $null -Required '2.12.0' | Should -BeFalse
+    }
+
+    It 'Get-WauConfigDeployerInstalledWauVersion returns null on non-Windows' {
+        if ($env:OS -eq 'Windows_NT') {
+            Set-ItResult -Skipped -Because 'Linux CI has no WAU registry'
+            return
+        }
+        Get-WauConfigDeployerInstalledWauVersion | Should -BeNullOrEmpty
+    }
+}
+
 Describe 'Bootstrap Find-PackageRoot' {
     BeforeEach {
         $script:Extract = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))

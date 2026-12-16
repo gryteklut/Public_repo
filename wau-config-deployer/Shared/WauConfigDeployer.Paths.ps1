@@ -4,6 +4,55 @@
   Path helpers for WAU Config Deployer.
 #>
 
+function Get-WauConfigDeployerInstalledWauVersion {
+    <#
+    .SYNOPSIS
+      Read the installed Winget-AutoUpdate MSI version from registry or ARP (Windows only).
+    #>
+    [CmdletBinding()]
+    param()
+    if ($env:OS -ne 'Windows_NT') { return $null }
+    try {
+        $reg = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Romanitho\Winget-AutoUpdate' -ErrorAction SilentlyContinue
+        if ($reg -and $reg.Version -and -not [string]::IsNullOrWhiteSpace([string]$reg.Version)) {
+            return [string]$reg.Version
+        }
+    }
+    catch { }
+    $uninstallRoots = @(
+        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    )
+    foreach ($pattern in $uninstallRoots) {
+        $keys = Get-ItemProperty -Path $pattern -ErrorAction SilentlyContinue
+        foreach ($k in @($keys)) {
+            $name = [string]$k.DisplayName
+            if ([string]::IsNullOrWhiteSpace($name)) { continue }
+            if ($name -notmatch '(?i)Winget-AutoUpdate') { continue }
+            $ver = [string]$k.DisplayVersion
+            if (-not [string]::IsNullOrWhiteSpace($ver)) { return $ver }
+        }
+    }
+    return $null
+}
+
+function Test-WauConfigDeployerWauVersionAtLeast {
+    [CmdletBinding()]
+    param(
+        [AllowNull()][string]$Installed,
+        [Parameter(Mandatory)][string]$Required
+    )
+    if ([string]::IsNullOrWhiteSpace($Installed)) { return $false }
+    try {
+        $i = [version]$Installed
+        $r = [version]$Required
+        return ($i -ge $r)
+    }
+    catch {
+        return $false
+    }
+}
+
 function Test-WauConfigDeployerWauInstallDir {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path)
@@ -32,8 +81,8 @@ function Resolve-WauConfigDeployerWauInstallDir {
     }
     catch { }
 
-    $programFiles = if (${env:ProgramFiles}) { ${env:ProgramFiles} } else { '/tmp/ProgramFiles' }
-    $programData = if ($env:ProgramData) { $env:ProgramData } else { '/tmp/ProgramData' }
+    $programFiles = if (${env:ProgramFiles}) { ${env:ProgramFiles} } else { 'C:\Program Files' }
+    $programData = if ($env:ProgramData) { $env:ProgramData } else { 'C:\ProgramData' }
     Add-Dir (Join-Path $programFiles 'Winget-AutoUpdate')
     Add-Dir (Join-Path $programData 'Winget-AutoUpdate')
 
@@ -46,7 +95,7 @@ function Resolve-WauConfigDeployerWauInstallDir {
 function Get-WauConfigDeployerDefaultPathBag {
     [CmdletBinding()]
     param()
-    $programData = if ($env:ProgramData) { $env:ProgramData } else { '/tmp/ProgramData' }
+    $programData = if ($env:ProgramData) { $env:ProgramData } else { 'C:\ProgramData' }
     $policyRoot = Join-Path $programData 'WauConfigDeployer'
     $wauRoot = Resolve-WauConfigDeployerWauInstallDir
     [pscustomobject]@{

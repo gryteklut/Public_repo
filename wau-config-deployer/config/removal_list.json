@@ -1,34 +1,29 @@
 {
   "schemaVersion": 1,
-  "description": "Apps to uninstall and keep off the device. Removal is a separate scheduled task, not part of WAU. These IDs are not written to WAU excluded_apps.txt, so stock WAU can still update them until this task uninstalls them. Removal searches winget list by display name or id substring and uninstalls every matching ID, including Store/MSIX ids such as MSIX\\AdobeAcrobatReaderCoreApp_<version>_x64__<publisher>. Uninstall uses silent winget uninstall --id. Optional uninstallExe is a path relative to Program Files, and optional silentArgs are passed to that uninstaller. Optional per-app notify / notifyTitle / notifyAfter / notifyMessageAfter / notifyMessageFail override config.removalNotify (title defaults to {AppName}). Optional appxName, packageFamilyName, and wingetNameQuery.",
+  "description": "Apps to uninstall and keep off the device. Removal is a separate scheduled task, not part of WAU. These IDs are not written to WAU excluded_apps.txt, so stock WAU can still update them until this task uninstalls them. Removal searches winget list by display name or id substring and uninstalls every matching ID, including Store/MSIX ids such as MSIX\\AdobeAcrobatReaderCoreApp_<version>_x64__<publisher>. Uninstall uses silent winget uninstall --id. Optional per-app notify / notifyTitle / notifyAfter / notifyMessageAfter / notifyMessageFail override config.removalNotify (title defaults to {AppName}). Optional appxName, packageFamilyName, and wingetNameQuery.",
   "apps": [
     {
       "id": "Adobe.Acrobat.Reader.64-bit",
       "displayNameMatch": "Adobe Acrobat",
       "wingetNameQuery": "Adobe Acrobat",
-      "scope": "machine",
       "killProcesses": ["AcroRd32", "Acrobat"],
       "notify": true
     },
     {
       "id": "XPDP273C0XHQH2",
-      "source": "msstore",
       "appxName": "AdobeAcrobatReaderCoreApp",
       "packageFamilyName": "AdobeAcrobatReaderCoreApp_33qsgwvbcw8mw",
       "displayNameMatch": "AdobeAcrobatReaderCoreApp",
       "wingetNameQuery": "AdobeAcrobatReaderCoreAp",
-      "scope": "user",
       "killProcesses": ["AcroRd32", "Acrobat"],
       "notify": true
     },
     {
       "id": "Adobe.ExpressPhotos",
-      "source": "winget",
       "appxName": "AdobeSystemsIncorporated.AdobePhotoshopExpress",
       "packageFamilyName": "AdobeSystemsIncorporated.AdobePhotoshopExpress_mtcwf2zmmt10c",
       "displayNameMatch": "Express Photos|Photoshop Express",
       "wingetNameQuery": "Express Photos",
-      "scope": "user",
       "killProcesses": [],
       "notify": true
     },
@@ -36,7 +31,6 @@
       "id": "Notepad++.Notepad++",
       "displayNameMatch": "Notepad\\+\\+",
       "wingetNameQuery": "Notepad++",
-      "scope": "machine",
       "killProcesses": ["notepad++"],
       "uninstallExe": "Notepad++\\uninstall.exe",
       "silentArgs": ["/S"],
@@ -46,7 +40,6 @@
       "id": "7zip.7zip",
       "displayNameMatch": "7-Zip",
       "wingetNameQuery": "7-Zip",
-      "scope": "machine",
       "killProcesses": ["7zFM", "7zG", "7z"],
       "uninstallExe": "7-Zip\\Uninstall.exe",
       "silentArgs": ["/S"],
@@ -56,7 +49,6 @@
       "id": "RARLab.WinRAR",
       "displayNameMatch": "WinRAR",
       "wingetNameQuery": "WinRAR",
-      "scope": "machine",
       "killProcesses": ["WinRAR", "Rar", "UnRAR"],
       "uninstallExe": "WinRAR\\uninstall.exe",
       "silentArgs": ["/S"],
