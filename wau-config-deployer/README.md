@@ -33,6 +33,7 @@ Sample policy:
 - Weekly does not roll to Monday. If the Sunday start was missed, catch-up is the next boot (`StartWhenAvailable`) or the next logon.
 - Removal list: Acrobat Reader (`Adobe.Acrobat.Reader.64-bit`), Store/MSIX Acrobat Reader (`XPDP273C0XHQH2` / Appx `AdobeAcrobatReaderCoreApp` / winget `MSIX\AdobeAcrobatReaderCoreApp_…`), Adobe Express Photos (`Adobe.ExpressPhotos`), Notepad++, 7-Zip (`7zip.7zip`), WinRAR (`RARLab.WinRAR`), with toast schema (`removalNotify`). Uninstall-list membership does **not** add an ID to `excluded_apps.txt`. Acrobat, Express Photos, Notepad++, 7-Zip, and WinRAR stay updatable until the removal task uninstalls them. Microsoft.AppInstaller stays off the uninstall list.
 - Firefox (`Mozilla.Firefox`, including Store/MSIX and ESR) is not on the removal list because silent uninstall is unreliable (often opens Firefox / fails).
+- Acrobat removal targets free Reader only. If Acrobat Pro or Standard is present, the removal task skips Adobe Reader and logs that skip.
 
 ## Scripts
 
@@ -154,5 +155,5 @@ Parser and PSScriptAnalyzer are the minimum checks. Pester covers config parse, 
 - WAU self-update is enabled at install (`DISABLEWAUAUTOUPDATE=0`). `Apply-WauConfigDeployer.ps1` also sets registry `WAU_DisableAutoUpdate=0` on machines that were previously installed with self-update off.
 - After a WAU self-update, the MSI may restore WAU's default Tuesday task. Re-run `Apply-WauConfigDeployer.ps1` if the weekday trigger or other package settings reset. Pin files in `mods` and list files are kept by WAU on upgrade. WAU Config Deployer files under `ProgramData\WauConfigDeployer` are unaffected.
 - Re-run `Apply-WauConfigDeployer.ps1` after editing JSON. Change uninstall apps in `removal_list.json` only; `config.json` has no `removeApps` list.
-- Package version **0.1.15** (`version.json`); sample `configVersion` is **17**.
+- Package version **0.1.16** (`version.json`); sample `configVersion` is **18**.
 - First removal run can be started with `Remove-UnwantedApps.ps1`; the scheduled task repeats it on `removalSchedule`. Re-run `Register-RemovalTask.ps1` after changing that schedule. `atLogon`: true registers both the calendar trigger and an at-logon trigger. Weekly Sunday does not roll to Monday; logon is the catch-up if that Sunday run was missed. On machines that already have this package, Apply updates the WAU Sunday 11:30 trigger, keeps `schedule.atLogon` true, and sets `WAU_UpdatesAtLogon=1`; `Register-RemovalTask.ps1` is still required so the removal task picks up weekly Sunday 11:00 plus logon.

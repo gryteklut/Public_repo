@@ -859,13 +859,21 @@ function Uninstall-WauConfigDeployerWingetListMatches {
     #>
     param(
         [Parameter(Mandatory)][string]$Query,
-        [int]$TimeoutSeconds = 240
+        [int]$TimeoutSeconds = 240,
+        [string]$SkipIdMatch = '',
+        [string]$SkipNameMatch = ''
     )
     $actions = New-Object System.Collections.ArrayList
     $uiAny = New-Object System.Collections.ArrayList
     $hits = @(Find-WauConfigDeployerWingetListMatches -Query $Query)
     [void]$actions.Add(("winget list search '{0}' hits={1}" -f $Query, $hits.Count))
     foreach ($m in $hits) {
+        $id = [string]$m.Id
+        $name = [string]$m.Name
+        if (($SkipIdMatch -and $id -match $SkipIdMatch) -or ($SkipNameMatch -and $name -match $SkipNameMatch)) {
+            [void]$actions.Add(("skipped licensed package {0} (name={1})" -f $id, $name))
+            continue
+        }
         $src = [string]$m.Source
         if ((Test-WauConfigDeployerStoreProductId -Id $m.Id) -and -not $src) { $src = 'msstore' }
         [void]$actions.Add(("winget uninstall --id {0} (name={1})" -f $m.Id, $m.Name))
@@ -955,6 +963,35 @@ function Uninstall-WauConfigDeployerStoreMsixSilent {
     return [pscustomobject]@{ Ok = $ok; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = $(if ($ok) { $null } else { 'Appx/winget leftovers' }) }
 }
 
+function Test-WauConfigDeployerLicensedAcrobatPresent {
+    <#
+    .SYNOPSIS
+      True when Acrobat Pro or Standard is installed. Reader and Pro can share the display name Adobe Acrobat.
+    #>
+    param(
+        [object[]]$ArpEntries = $null,
+        [switch]$UseArpEntries,
+        [object[]]$WingetPackages = $null,
+        [switch]$UseWingetPackages
+    )
+    $pkgs = @()
+    if ($UseWingetPackages) { $pkgs = @($WingetPackages) }
+    else { $pkgs = @(Get-WauConfigDeployerWingetInstalledPackages) }
+    foreach ($p in $pkgs) {
+        $id = [string]$p.Id
+        $name = [string]$p.Name
+        if ($id -match '(?i)^Adobe\.Acrobat\.(Pro|Standard)') { return $true }
+        if ($name -match '(?i)Acrobat (Pro|Standard)') { return $true }
+    }
+    $arp = @()
+    if ($UseArpEntries) { $arp = @($ArpEntries) }
+    else { $arp = @(Get-WauConfigDeployerArpEntries -DisplayNameMatch 'Acrobat') }
+    foreach ($e in $arp) {
+        if ([string]$e.DisplayName -match '(?i)Acrobat (Pro|Standard)') { return $true }
+    }
+    return $false
+}
+
 function Uninstall-WauConfigDeployerAdobeReaderSilent {
     <#
     .SYNOPSIS
@@ -968,11 +1005,17 @@ function Uninstall-WauConfigDeployerAdobeReaderSilent {
     $uiAny = New-Object System.Collections.ArrayList
     function Add-Act([string]$m) { [void]$actions.Add($m) }
 
-    Stop-WauConfigDeployerNamedProcesses -Names @('AcroRd32', 'Acrobat', 'AdobeARM', 'armsvc', 'adobe_licensing_wf', 'AdobeDesktopService')
+    if (Test-WauConfigDeployerLicensedAcrobatPresent) {
+        Add-Act 'licensed Acrobat present; skipped Reader removal'
+        return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @(); FailReason = 'licensed Acrobat present; skipped Reader removal' }
+    }
+
+    Stop-WauConfigDeployerNamedProcesses -Names @('AcroRd32', 'Acrobat', 'AdobeARM', 'armsvc', 'adobe_licensing_wf')
     Add-Act 'killed Acrobat/ARM processes'
 
     $hits = @(Get-WauConfigDeployerArpEntries -DisplayNameMatch 'Adobe Acrobat')
     foreach ($hit in $hits) {
+        if ([string]$hit.DisplayName -match '(?i)Acrobat (Pro|Standard)') { continue }
         if ($hit.PSChildName -match '^\{[0-9A-Fa-f\-]+\}$') {
             Add-Act "msiexec /x $($hit.PSChildName) /qn ($($hit.DisplayName))"
             $r = Invoke-WauConfigDeployerHiddenProcess -FilePath "$env:SystemRoot\System32\msiexec.exe" `
@@ -986,7 +1029,8 @@ function Uninstall-WauConfigDeployerAdobeReaderSilent {
         }
     }
 
-    $search = Uninstall-WauConfigDeployerWingetListMatches -Query 'Adobe Acrobat' -TimeoutSeconds $TimeoutSeconds
+    $search = Uninstall-WauConfigDeployerWingetListMatches -Query 'Adobe Acrobat' -TimeoutSeconds $TimeoutSeconds `
+        -SkipIdMatch '(?i)^Adobe\.Acrobat\.(Pro|Standard)' -SkipNameMatch '(?i)Acrobat (Pro|Standard)'
     foreach ($a in @($search.Actions)) { Add-Act $a }
     foreach ($u in @($search.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
     if (-not $search.Ok) {
@@ -1020,18 +1064,6 @@ function Uninstall-WauConfigDeployerAdobeReaderSilent {
         }
     }
 
-    foreach ($dir in @(
-            (Join-Path ${env:ProgramFiles} 'Adobe\Acrobat DC'),
-            (Join-Path ${env:ProgramFiles(x86)} 'Adobe\Acrobat Reader DC'),
-            (Join-Path ${env:ProgramFiles(x86)} 'Adobe\Acrobat DC'),
-            (Join-Path ${env:ProgramFiles(x86)} 'Common Files\Adobe\ARM'),
-            (Join-Path ${env:ProgramFiles} 'Common Files\Adobe\ARM')
-        )) {
-        if ($dir -and (Test-Path -LiteralPath $dir)) {
-            Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
-            Add-Act "removed $dir"
-        }
-    }
     Get-Service -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '(?i)AdobeARMservice|Adobe Acrobat Update' } | ForEach-Object {
         try {
             Stop-Service -Name $_.Name -Force -ErrorAction SilentlyContinue
@@ -1041,7 +1073,7 @@ function Uninstall-WauConfigDeployerAdobeReaderSilent {
         catch { }
     }
     Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object {
-        $_.TaskName -match '(?i)Adobe|Acrobat|ARM'
+        $_.TaskName -match '^Adobe Acrobat Update Task$'
     } | ForEach-Object {
         Unregister-ScheduledTask -TaskName $_.TaskName -TaskPath $_.TaskPath -Confirm:$false -ErrorAction SilentlyContinue
         Add-Act "unregistered $($_.TaskPath)$($_.TaskName)"
@@ -1050,6 +1082,21 @@ function Uninstall-WauConfigDeployerAdobeReaderSilent {
     $left = @(Get-WauConfigDeployerRemainingInstalls -Id $Id -DisplayNameMatch 'Adobe Acrobat' -AppxName 'AdobeAcrobatReaderCoreApp' -NameQuery 'Adobe Acrobat')
     $left += @(Get-WauConfigDeployerRemainingInstalls -Id 'XPDP273C0XHQH2' -DisplayNameMatch 'AdobeAcrobatReaderCoreApp' -AppxName 'AdobeAcrobatReaderCoreApp' -NameQuery 'AdobeAcrobatReaderCoreAp')
     $left = @($left | Select-Object -Unique)
+    if ($left.Count -gt 0 -and -not (Test-WauConfigDeployerLicensedAcrobatPresent)) {
+        foreach ($dir in @(
+                (Join-Path ${env:ProgramFiles} 'Adobe\Acrobat DC'),
+                (Join-Path ${env:ProgramFiles(x86)} 'Adobe\Acrobat Reader DC'),
+                (Join-Path ${env:ProgramFiles(x86)} 'Adobe\Acrobat DC')
+            )) {
+            if ($dir -and (Test-Path -LiteralPath $dir)) {
+                Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+                Add-Act "removed leftover $dir"
+            }
+        }
+        $left = @(Get-WauConfigDeployerRemainingInstalls -Id $Id -DisplayNameMatch 'Adobe Acrobat' -AppxName 'AdobeAcrobatReaderCoreApp' -NameQuery 'Adobe Acrobat')
+        $left += @(Get-WauConfigDeployerRemainingInstalls -Id 'XPDP273C0XHQH2' -DisplayNameMatch 'AdobeAcrobatReaderCoreApp' -AppxName 'AdobeAcrobatReaderCoreApp' -NameQuery 'AdobeAcrobatReaderCoreAp')
+        $left = @($left | Select-Object -Unique)
+    }
     $ok = ($left.Count -eq 0)
     $stray = @(Get-WauConfigDeployerVisibleUninstallerWindows)
     if ($stray.Count -gt 0) {

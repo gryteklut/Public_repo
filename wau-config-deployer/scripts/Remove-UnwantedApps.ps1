@@ -168,66 +168,75 @@ try {
         }
 
         $outcome = $null
-        switch -Regex ($id) {
-            '^(?i)Adobe\.Acrobat\.Reader' {
-                $outcome = Uninstall-WauConfigDeployerAdobeReaderSilent -Id $id -TimeoutSeconds 360
+        if ($id -match '(?i)(Adobe\.Acrobat\.Reader|XPDP273C0XHQH2|MSIX\\AdobeAcrobatReaderCoreApp)' -and
+            (Test-WauConfigDeployerLicensedAcrobatPresent)) {
+            $outcome = [pscustomobject]@{
+                Ok = $false; Actions = @('licensed Acrobat present; skipped Reader removal')
+                UiSeen = @(); FailReason = 'licensed Acrobat present; skipped Reader removal'
             }
-            '^(?i)(XPDP273C0XHQH2|MSIX\\AdobeAcrobatReaderCoreApp)' {
-                $outcome = Uninstall-WauConfigDeployerStoreMsixSilent -Id $id `
-                    -DisplayNameMatch $(if ($displayMatch) { $displayMatch } else { 'AdobeAcrobatReaderCoreApp' }) `
-                    -AppxName $(if ($appxName) { $appxName } else { 'AdobeAcrobatReaderCoreApp' }) `
-                    -PackageFamilyName $(if ($pkgFamily) { $pkgFamily } else { 'AdobeAcrobatReaderCoreApp_33qsgwvbcw8mw' }) `
-                    -NameQuery $(if ($nameQuery) { $nameQuery } else { 'AdobeAcrobatReaderCoreAp' }) `
-                    -KillProcesses @('AcroRd32', 'Acrobat') `
-                    -TimeoutSeconds 240
-            }
-            '^(?i)Notepad\+\+\.Notepad\+\+$' {
-                $outcome = Uninstall-WauConfigDeployerGenericSilent -Id $id `
-                    -DisplayNameMatch 'Notepad\+\+' `
-                    -KillProcesses @('notepad++') `
-                    -SilentUninstallRelPaths @('Notepad++\uninstall.exe') `
-                    -SilentArgs @('/S') `
-                    -NameQuery 'Notepad++' `
-                    -TimeoutSeconds 180
-            }
-            '^(?i)7zip\.7zip$' {
-                $outcome = Uninstall-WauConfigDeployerGenericSilent -Id $id `
-                    -DisplayNameMatch '7-Zip' `
-                    -KillProcesses @('7zFM', '7zG', '7z') `
-                    -SilentUninstallRelPaths @('7-Zip\Uninstall.exe') `
-                    -SilentArgs @('/S') `
-                    -NameQuery '7-Zip' `
-                    -TimeoutSeconds 180
-            }
-            '^(?i)RARLab\.WinRAR$' {
-                $outcome = Uninstall-WauConfigDeployerGenericSilent -Id $id `
-                    -DisplayNameMatch $(if ($displayMatch) { $displayMatch } else { 'WinRAR' }) `
-                    -KillProcesses @('WinRAR', 'Rar', 'UnRAR') `
-                    -SilentUninstallRelPaths @('WinRAR\uninstall.exe') `
-                    -SilentArgs @('/S') `
-                    -NameQuery 'WinRAR' `
-                    -TimeoutSeconds 180
-            }
-            default {
-                $kills = @()
-                if ($entry.killProcesses) { $kills = @($entry.killProcesses | Where-Object { $_ }) }
-                if ((Test-WauConfigDeployerMsixWingetId -Id $id) -or (Test-WauConfigDeployerStoreProductId -Id $id) -or $appxName) {
+        }
+        else {
+            switch -Regex ($id) {
+                '^(?i)Adobe\.Acrobat\.Reader' {
+                    $outcome = Uninstall-WauConfigDeployerAdobeReaderSilent -Id $id -TimeoutSeconds 360
+                }
+                '^(?i)(XPDP273C0XHQH2|MSIX\\AdobeAcrobatReaderCoreApp)' {
                     $outcome = Uninstall-WauConfigDeployerStoreMsixSilent -Id $id `
-                        -DisplayNameMatch $displayMatch `
-                        -AppxName $appxName `
-                        -PackageFamilyName $pkgFamily `
-                        -NameQuery $nameQuery `
-                        -KillProcesses $kills `
+                        -DisplayNameMatch $(if ($displayMatch) { $displayMatch } else { 'AdobeAcrobatReaderCoreApp' }) `
+                        -AppxName $(if ($appxName) { $appxName } else { 'AdobeAcrobatReaderCoreApp' }) `
+                        -PackageFamilyName $(if ($pkgFamily) { $pkgFamily } else { 'AdobeAcrobatReaderCoreApp_33qsgwvbcw8mw' }) `
+                        -NameQuery $(if ($nameQuery) { $nameQuery } else { 'AdobeAcrobatReaderCoreAp' }) `
+                        -KillProcesses @('AcroRd32', 'Acrobat') `
                         -TimeoutSeconds 240
                 }
-                else {
+                '^(?i)Notepad\+\+\.Notepad\+\+$' {
                     $outcome = Uninstall-WauConfigDeployerGenericSilent -Id $id `
-                        -DisplayNameMatch $displayMatch `
-                        -KillProcesses $kills `
-                        -AppxName $appxName `
-                        -PackageFamilyName $pkgFamily `
-                        -NameQuery $nameQuery `
-                        -TimeoutSeconds 240
+                        -DisplayNameMatch 'Notepad\+\+' `
+                        -KillProcesses @('notepad++') `
+                        -SilentUninstallRelPaths @('Notepad++\uninstall.exe') `
+                        -SilentArgs @('/S') `
+                        -NameQuery 'Notepad++' `
+                        -TimeoutSeconds 180
+                }
+                '^(?i)7zip\.7zip$' {
+                    $outcome = Uninstall-WauConfigDeployerGenericSilent -Id $id `
+                        -DisplayNameMatch '7-Zip' `
+                        -KillProcesses @('7zFM', '7zG', '7z') `
+                        -SilentUninstallRelPaths @('7-Zip\Uninstall.exe') `
+                        -SilentArgs @('/S') `
+                        -NameQuery '7-Zip' `
+                        -TimeoutSeconds 180
+                }
+                '^(?i)RARLab\.WinRAR$' {
+                    $outcome = Uninstall-WauConfigDeployerGenericSilent -Id $id `
+                        -DisplayNameMatch $(if ($displayMatch) { $displayMatch } else { 'WinRAR' }) `
+                        -KillProcesses @('WinRAR', 'Rar', 'UnRAR') `
+                        -SilentUninstallRelPaths @('WinRAR\uninstall.exe') `
+                        -SilentArgs @('/S') `
+                        -NameQuery 'WinRAR' `
+                        -TimeoutSeconds 180
+                }
+                default {
+                    $kills = @()
+                    if ($entry.killProcesses) { $kills = @($entry.killProcesses | Where-Object { $_ }) }
+                    if ((Test-WauConfigDeployerMsixWingetId -Id $id) -or (Test-WauConfigDeployerStoreProductId -Id $id) -or $appxName) {
+                        $outcome = Uninstall-WauConfigDeployerStoreMsixSilent -Id $id `
+                            -DisplayNameMatch $displayMatch `
+                            -AppxName $appxName `
+                            -PackageFamilyName $pkgFamily `
+                            -NameQuery $nameQuery `
+                            -KillProcesses $kills `
+                            -TimeoutSeconds 240
+                    }
+                    else {
+                        $outcome = Uninstall-WauConfigDeployerGenericSilent -Id $id `
+                            -DisplayNameMatch $displayMatch `
+                            -KillProcesses $kills `
+                            -AppxName $appxName `
+                            -PackageFamilyName $pkgFamily `
+                            -NameQuery $nameQuery `
+                            -TimeoutSeconds 240
+                    }
                 }
             }
         }
