@@ -4,6 +4,20 @@
   Path helpers for WAU Config Deployer.
 #>
 
+function Write-WauConfigDeployerLog {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Message,
+        [string]$Level = 'INFO',
+        [string]$LogPath = ''
+    )
+    $line = '[{0}] [{1}] {2}' -f ([DateTime]::UtcNow.ToString('o')), $Level, $Message
+    Write-Output $line
+    if ($LogPath) {
+        try { Add-Content -LiteralPath $LogPath -Value $line } catch { }
+    }
+}
+
 function Get-WauConfigDeployerInstalledWauVersion {
     <#
     .SYNOPSIS
@@ -142,33 +156,29 @@ function Resolve-WauConfigDeployerPackageRoot {
     [CmdletBinding()]
     param(
         [string]$PackageRoot = '',
-        [string]$ScriptRoot = '',
-        [string]$InvocationPath = '',
-        [string]$CommandPath = '',
-        [string]$CurrentDirectory = ''
+        [string]$ScriptRoot = ''
     )
-    $candidates = New-Object System.Collections.Generic.List[string]
-    function Add-Candidate([string]$Path) {
-        if ([string]::IsNullOrWhiteSpace($Path)) { return }
+    function Test-PackageRoot([string]$Path) {
+        if ([string]::IsNullOrWhiteSpace($Path)) { return $null }
         try { $full = [System.IO.Path]::GetFullPath($Path) } catch { $full = $Path.TrimEnd('\', '/') }
-        if (-not [string]::IsNullOrWhiteSpace($full) -and -not $candidates.Contains($full)) {
-            [void]$candidates.Add($full)
+        if (Test-Path -LiteralPath (Join-Path $full 'version.json')) {
+            return (Resolve-Path -LiteralPath $full).Path
         }
+        return $null
     }
-    Add-Candidate $PackageRoot
-    $scriptDir = $null
-    if (-not [string]::IsNullOrWhiteSpace($ScriptRoot)) { $scriptDir = $ScriptRoot }
-    elseif (-not [string]::IsNullOrWhiteSpace($InvocationPath)) { $scriptDir = Split-Path -Parent $InvocationPath }
-    elseif (-not [string]::IsNullOrWhiteSpace($CommandPath)) { $scriptDir = Split-Path -Parent $CommandPath }
-    elseif (-not [string]::IsNullOrWhiteSpace($CurrentDirectory)) { $scriptDir = $CurrentDirectory }
-    else { $scriptDir = (Get-Location).Path }
-    Add-Candidate $scriptDir
-    if ($scriptDir) { Add-Candidate (Split-Path -Parent $scriptDir) }
-    foreach ($c in $candidates) {
-        if (Test-Path -LiteralPath (Join-Path $c 'version.json')) {
-            return (Resolve-Path -LiteralPath $c).Path
-        }
+
+    if (-not [string]::IsNullOrWhiteSpace($PackageRoot)) {
+        $resolved = Test-PackageRoot $PackageRoot
+        if ($resolved) { return $resolved }
+        throw "Could not locate package root (version.json not found under $PackageRoot). Pass -PackageRoot."
     }
-    $tried = if ($candidates.Count -gt 0) { $candidates -join '; ' } else { '(none)' }
-    throw "Could not locate package root (version.json not found). Tried: $tried. Pass -PackageRoot."
+
+    if (-not [string]::IsNullOrWhiteSpace($ScriptRoot)) {
+        $parent = Split-Path -Parent $ScriptRoot
+        $resolved = Test-PackageRoot $parent
+        if ($resolved) { return $resolved }
+        throw "Could not locate package root (version.json not found above script dir $ScriptRoot). Pass -PackageRoot."
+    }
+
+    throw 'Could not locate package root. Pass -PackageRoot or run with -File from scripts\ under the package.'
 }

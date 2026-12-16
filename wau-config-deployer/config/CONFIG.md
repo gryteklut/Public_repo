@@ -20,10 +20,10 @@ The apply script generates stock WAU files:
 | `schedule.atLogon` | MSI `UPDATESATLOGON` and registry `WAU_UpdatesAtLogon`. Sample: `true` (`UPDATESATLOGON=1`). Weekly stays on the chosen weekday and does not roll to Monday. If Sunday 11:30 was missed, the next boot (`StartWhenAvailable`) or next logon is the catch-up. On weekly / biweekly / monthly, Apply adds the WAU logon trigger and writes the registry value. |
 | `schedule.weekday` | After install, Apply retargets the existing WAU task trigger (stock Weekly default is Tuesday) |
 | `paused`: `true` | Disables `\WAU\Winget-AutoUpdate` tasks (does not wrap WAU) |
-| (install default) | MSI `DISABLEWAUAUTOUPDATE=0` — WAU self-update ON. Apply also sets registry `WAU_DisableAutoUpdate=0`. After a WAU self-update, re-run Apply if the weekday trigger or settings reset. WAU Config Deployer files under `ProgramData\WauConfigDeployer` are unaffected. |
+| (install default) | MSI `DISABLEWAUAUTOUPDATE=0` — WAU self-update ON. Apply also sets registry `WAU_DisableAutoUpdate=0`. The removal scheduled task re-syncs weekday and logon settings from `config.json` on each run. WAU Config Deployer files under `ProgramData\WauConfigDeployer` are unaffected. |
 | `removal_list.json` + `removalSchedule` | Separate task `\WauConfigDeployer\Remove-UnwantedApps`. `frequency` / `localTime` set the calendar trigger. `atLogon`: `true` also starts the task at logon. Sample: weekly Sunday 11:00 plus logon. Weekly does not roll to Monday; logon is the catch-up if Sunday was missed. Apply copies `config.json`; run `Register-RemovalTask.ps1` to rebuild the task. |
 
-## Sample schedules (configVersion 22)
+## Sample schedules (configVersion 23)
 
 ```json
 "schedule": {
@@ -45,7 +45,7 @@ Times are device local. Keep both `atLogon` values `true`. Weekly Sunday does no
 
 `schedule` and `removalSchedule` share the same `frequency` synonyms (`day`/`daily`, `fortnightly`/`biweekly`, `month`/`monthly`, and so on). In this package, `monthly` means **every 4 weeks** (`WeeksInterval` 4), not a calendar month. For `removalSchedule.weekday`, only the **first** array entry sets the removal task day.
 
-## Sample `excludedApps` (configVersion 22)
+## Sample `excludedApps` (configVersion 23)
 
 Stock WAU loads only one exclude source. When `excluded_apps.txt` exists, WAU ignores `config\default_excluded_apps.txt`. The sample therefore copies the WAU 2.12.0 defaults, keeps upstream wildcards, and applies WAU Config Deployer policy:
 
