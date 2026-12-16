@@ -1,10 +1,8 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Path helpers for WAU Config Deployer. Tests may override via Set-WauConfigDeployerPathBag.
+  Path helpers for WAU Config Deployer.
 #>
-
-$script:WauConfigDeployerPathBag = $null
 
 function Test-WauConfigDeployerWauInstallDir {
     [CmdletBinding()]
@@ -59,36 +57,15 @@ function Get-WauConfigDeployerDefaultPathBag {
         ScriptsDirectory   = Join-Path $policyRoot 'scripts'
         SharedDirectory    = Join-Path $policyRoot 'Shared'
         WauInstallDir      = $wauRoot
-        ExcludedAppsPath   = Join-Path $wauRoot 'excluded_apps.txt'
-        IncludedAppsPath   = Join-Path $wauRoot 'included_apps.txt'
-        ModsDirectory      = Join-Path $wauRoot 'mods'
-        WauTaskPath        = '\WAU\'
-        WauTaskName        = 'Winget-AutoUpdate'
-        WauUserTaskName    = 'Winget-AutoUpdate-UserContext'
         RemovalTaskPath    = '\WauConfigDeployer\'
         RemovalTaskName    = 'Remove-UnwantedApps'
     }
 }
 
-function Set-WauConfigDeployerPathBag {
-    [CmdletBinding()]
-    param([Parameter(Mandatory)][psobject]$PathBag)
-    $script:WauConfigDeployerPathBag = $PathBag
-}
-
-function Reset-WauConfigDeployerPathBag {
-    [CmdletBinding()]
-    param()
-    $script:WauConfigDeployerPathBag = $null
-}
-
 function Get-WauConfigDeployerPathBag {
     [CmdletBinding()]
     param()
-    if ($null -eq $script:WauConfigDeployerPathBag) {
-        return Get-WauConfigDeployerDefaultPathBag
-    }
-    return $script:WauConfigDeployerPathBag
+    return Get-WauConfigDeployerDefaultPathBag
 }
 
 function Resolve-WauConfigDeployerPackageRoot {

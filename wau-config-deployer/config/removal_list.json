@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "Apps to uninstall and keep off the device. Removal is a separate scheduled task, not part of WAU. These IDs are not written to WAU excluded_apps.txt, so stock WAU can still update them until this task uninstalls them. Removal searches winget list by display name or id substring and uninstalls every matching ID, including Store/MSIX ids such as MSIX\\AdobeAcrobatReaderCoreApp_<version>_x64__<publisher>. Uninstall uses silent winget uninstall --id. Optional per-app notify / notifyMessage / notificationMessage override config.removalNotify (title defaults to {AppName}). Optional appxName, packageFamilyName, source, and wingetNameQuery.",
+  "description": "Apps to uninstall and keep off the device. Removal is a separate scheduled task, not part of WAU. These IDs are not written to WAU excluded_apps.txt, so stock WAU can still update them until this task uninstalls them. Removal searches winget list by display name or id substring and uninstalls every matching ID, including Store/MSIX ids such as MSIX\\AdobeAcrobatReaderCoreApp_<version>_x64__<publisher>. Uninstall uses silent winget uninstall --id. Optional per-app notify / notifyTitle / notifyAfter / notifyMessageAfter / notifyMessageFail override config.removalNotify (title defaults to {AppName}). Optional appxName, packageFamilyName, source, and wingetNameQuery.",
   "apps": [
     {
       "id": "Adobe.Acrobat.Reader.64-bit",

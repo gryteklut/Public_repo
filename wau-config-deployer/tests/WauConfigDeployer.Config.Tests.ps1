@@ -20,7 +20,6 @@ Describe 'WauConfigDeployer config parse' {
         $cfg = Read-WauConfigDeployerConfig -Path (Join-Path $script:Root 'config/config.json')
         $v = Test-WauConfigDeployerConfig -Config $cfg
         $v.IsValid | Should -BeTrue
-        $cfg.ring | Should -Be 'pilot'
         @($cfg.excludedApps) | Should -Contain 'Git.Git'
         @($cfg.excludedApps) | Should -Not -Contain 'Brave.Brave*'
         @($cfg.excludedApps) | Should -Contain 'Google.Chrome*'
@@ -45,12 +44,20 @@ Describe 'WauConfigDeployer config parse' {
         @($cfg.excludedApps) | Should -Not -Contain 'RARLab.WinRAR'
         $cfg.updateMode | Should -Be 'all'
         $cfg.paused | Should -BeFalse
-        [int]$cfg.configVersion | Should -Be 15
+        [int]$cfg.configVersion | Should -Be 16
         $cfg.ContainsKey('removeApps') | Should -BeFalse
+        $cfg.ContainsKey('ring') | Should -BeFalse
+        $cfg.ContainsKey('lockMajorVersion') | Should -BeFalse
+        $cfg.ContainsKey('majorLockedApps') | Should -BeFalse
         $raw = Get-Content -LiteralPath (Join-Path $script:Root 'config/config.json') -Raw
         $raw | Should -Not -Match '"removeApps"'
+        $raw | Should -Not -Match '"ring"'
+        $raw | Should -Not -Match '"lockMajorVersion"'
+        $raw | Should -Not -Match '"majorLockedApps"'
+        $raw | Should -Not -Match '"messageBefore"'
         Test-Path -LiteralPath (Join-Path $script:Root 'config/excluded_apps.txt') | Should -BeFalse
         Test-Path -LiteralPath (Join-Path $script:Root 'config/included_apps.txt') | Should -BeFalse
+        Test-Path -LiteralPath (Join-Path $script:Root 'config/mods/README.md') | Should -BeFalse
         $removal = Get-WauConfigDeployerRemovalScheduleIntent -Config $cfg
         $removal.Frequency | Should -Be 'weekly'
         $removal.LocalTime | Should -Be '11:00:00'
@@ -85,7 +92,7 @@ Describe 'WauConfigDeployer config parse' {
         $list = Read-WauConfigDeployerJsonFile -Path (Join-Path $script:Root 'config/removal_list.json')
         $v = Test-WauConfigDeployerRemovalList -RemovalList $list
         $v.IsValid | Should -BeTrue
-        $ids = @(Get-WauConfigDeployerRemovalIds $list)
+        $ids = @($list.apps | ForEach-Object { [string]$_.id })
         $ids | Should -Not -Contain 'Mozilla.Firefox'
         $ids | Should -Not -Contain '9NZVDKPMR9RD'
         $ids | Should -Not -Contain 'Mozilla.Firefox.ESR'
@@ -101,9 +108,9 @@ Describe 'WauConfigDeployer config parse' {
         $ids | Should -Not -Contain 'Microsoft.VCRedist.2015+.x64'
         $cfg = Read-WauConfigDeployerConfig -Path (Join-Path $script:Root 'config/config.json')
         $cfg.removalNotify.title | Should -Be '{AppName}'
-        $cfg.removalNotify.messageBefore | Should -Be 'Being removed from your computer'
         $cfg.removalNotify.messageAfter | Should -Be 'Removed from your computer'
         $cfg.removalNotify.messageFail | Should -Be 'Could not be removed from your computer'
+        $cfg.removalNotify.ContainsKey('messageBefore') | Should -BeFalse
     }
 
     It 'ignores a leftover removeApps key and still treats removal_list.json as the uninstall source' {
@@ -129,22 +136,21 @@ Describe 'WauConfigDeployer config parse' {
         $ids | Should -Not -Contain 'Mozilla.Firefox'
         $ids | Should -Not -Contain 'RARLab.WinRAR'
         $list = Read-WauConfigDeployerJsonFile -Path (Join-Path $script:Root 'config/removal_list.json')
-        $removalIds = @(Get-WauConfigDeployerRemovalIds $list)
+        $removalIds = @($list.apps | ForEach-Object { [string]$_.id })
         $removalIds | Should -Not -Contain 'Mozilla.Firefox'
         $removalIds | Should -Contain 'RARLab.WinRAR'
     }
 
-    It 'sample packageVersion is 0.1.13' {
+    It 'sample packageVersion is 0.1.14' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.13'
+        [string]$ver.packageVersion | Should -Be '0.1.14'
     }
 }
 
 Describe 'WAU native file generation' {
     It 'builds excluded_apps from excludedApps and KeePass series fromId, without removal ids' {
         $cfg = Read-WauConfigDeployerConfig -Path (Join-Path $script:Root 'config/config.json')
-        $list = Read-WauConfigDeployerJsonFile -Path (Join-Path $script:Root 'config/removal_list.json')
-        $ids = @(Get-WauConfigDeployerExcludedIds -Config $cfg -RemovalList $list)
+        $ids = @(Get-WauConfigDeployerExcludedIds -Config $cfg)
         $ids | Should -Contain 'Git.Git'
         $ids | Should -Contain 'DominikReichl.KeePass'
         $ids | Should -Contain 'Microsoft.Windows.Terminal'
@@ -232,6 +238,7 @@ Describe 'WAU native file generation' {
         $text | Should -Match 'StartWhenAvailable'
         $text | Should -Match 'removal_list\.json'
         $text | Should -Not -Match 'removeApps'
+        $text | Should -Match "Name -ne 'README.md'"
     }
 
     It 'Remove-UnwantedApps.ps1 reads removal_list.json and does not mention removeApps' {
@@ -247,6 +254,10 @@ Describe 'WAU native file generation' {
         $scriptPath = Join-Path $script:Root 'Shared/WauConfigDeployer.Config.ps1'
         $text = Get-Content -LiteralPath $scriptPath -Raw
         $text | Should -Not -Match 'removeApps'
+        $text | Should -Not -Match 'lockMajorVersion'
+        $text | Should -Not -Match 'majorLockedApps'
+        $text | Should -Not -Match 'Get-WauConfigDeployerMajorLockEntries'
+        $text | Should -Not -Match 'Get-WauConfigDeployerRemovalIds'
     }
 
     It 'maps selected mode to whitelist MSI property' {

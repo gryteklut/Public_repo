@@ -1,7 +1,6 @@
 {
   "schemaVersion": 1,
-  "configVersion": 15,
-  "ring": "pilot",
+  "configVersion": 16,
   "paused": false,
   "mode": "blocklist",
   "updateMode": "all",
@@ -21,11 +20,6 @@
     "Microsoft.Windows.Terminal"
   ],
   "pinnedApps": [],
-  "lockMajorVersion": false,
-  "majorLockedApps": [
-    "DominikReichl.KeePass",
-    { "id": "DominikReichl.KeePass.Classic", "maxMajor": 1 }
-  ],
   "seriesMaps": [
     {
       "fromId": "DominikReichl.KeePass",
@@ -52,7 +46,6 @@
   "removalNotify": {
     "enabled": true,
     "title": "{AppName}",
-    "messageBefore": "Being removed from your computer",
     "messageAfter": "Removed from your computer",
     "messageFail": "Could not be removed from your computer",
     "notifyAfter": true
