@@ -40,30 +40,36 @@ Sample policy:
 | `scripts/Apply-WauOverlay.ps1` | Write WAU list/mod files and optional weekday trigger; copy overlay to `ProgramData\WauOverlay` |
 | `scripts/Register-RemovalTask.ps1` | Register or remove the independent uninstall task |
 | `scripts/Remove-UnwantedApps.ps1` | Silent uninstall from `removal_list.json` only; skip if already gone (ARP/winget/Appx); winget list name search (all matching IDs, including MSIX); Appx fallback; SYSTEM-safe winget path; English toast only after a successful removal |
-| `scripts/Bootstrap-StockWauOverlay.ps1` | Upload-and-run RMM bootstrap: read `PackageZipUrl` from the top of the script, fetch/extract the package, install WAU, apply overlay, register removal |
+| `scripts/Bootstrap-StockWauOverlay.ps1` | RMM bootstrap: read `PackageZipUrl` from the top of the script, fetch/extract the package, install WAU, apply overlay, register removal |
 
-## Deploy (upload and run)
+## Deploy
 
-Primary model: upload **this** bootstrap script to the RMM / endpoint tool and run it elevated (SYSTEM or Administrator). Do not host a second stub that downloads the bootstrap.
+Run elevated (SYSTEM or Administrator). Timeout ≥ 1800 s on first install (WAU MSI download).
+
+`PackageZipUrl` is the clear operator setting at the top of `scripts/Bootstrap-StockWauOverlay.ps1`. It is the package zip path or URL. Leave it at the default, or edit it before a local or uploaded run. No `-PackageZipUrl` argument is required when that default is what you want.
+
+- Default: `https://github.com/gryteklut/Public_repo/archive/refs/heads/main.zip` (no thinner overlay zip is published; bootstrap still finds `winget-wau-overlay` inside the repo archive).
+- Also accepts a local zip path or a local package folder.
+- `ExpectedSha256` — optional pin. When set, the zip hash is always checked.
+- `SkipHashCheck` — default `$true` because GitHub branch archives change. Set `$false` and fill `ExpectedSha256` to pin.
+
+**Remote one-liner.** Downloads only `Bootstrap-StockWauOverlay.ps1` from `Public_repo` `main`, then runs it. The one-liner does not pass `PackageZipUrl`; the script uses the top default.
+
+```powershell
+$f = Join-Path $env:TEMP 'Bootstrap-StockWauOverlay.ps1'; Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/gryteklut/Public_repo/main/winget-wau-overlay/scripts/Bootstrap-StockWauOverlay.ps1' -OutFile $f -UseBasicParsing; powershell.exe -NoProfile -ExecutionPolicy Bypass -File $f
+```
+
+**Upload the bootstrap script.** Upload that same file alone. Edit `PackageZipUrl` at the top first when the package host is not the default archive, then run it as SYSTEM / Administrator. No extra arguments are required.
 
 1. Copy `scripts/Bootstrap-StockWauOverlay.ps1` from the package.
-2. Edit the operator settings at the top of that file:
-   - `PackageZipUrl` — HTTPS zip URL, local zip path, or local package folder. Default: `https://github.com/gryteklut/Public_repo/archive/refs/heads/main.zip` (no thinner overlay zip is published; bootstrap still finds `winget-wau-overlay` inside the repo archive).
-   - `ExpectedSha256` — optional pin. When set, the zip hash is always checked.
-   - `SkipHashCheck` — default `$true` because GitHub branch archives change. Set `$false` and fill `ExpectedSha256` to pin.
-3. Upload the edited script and run it as SYSTEM / Administrator. Timeout ≥ 1800 s on first install (WAU MSI download). No extra arguments are required.
+2. Edit `PackageZipUrl` (and hash settings if you pin) at the top of that file when needed.
+3. Upload the script to the RMM / endpoint tool and run it.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Bootstrap-StockWauOverlay.ps1
 ```
 
 Command-line values override the top defaults when supplied (`-PackageZipUrl`, `-ExpectedSha256`, `-SkipHashCheck:$false`).
-
-Optional secondary one-liner (only fetches **this same script** from `main`, then runs it). If the default archive is wrong, edit `PackageZipUrl` in the downloaded file before run, or use upload-and-run instead:
-
-```powershell
-$u='https://raw.githubusercontent.com/gryteklut/Public_repo/main/winget-wau-overlay/scripts/Bootstrap-StockWauOverlay.ps1'; $f="$env:TEMP\Bootstrap-StockWauOverlay.ps1"; Invoke-WebRequest -Uri $u -OutFile $f -UseBasicParsing; powershell.exe -NoProfile -ExecutionPolicy Bypass -File $f
-```
 
 Local package:
 

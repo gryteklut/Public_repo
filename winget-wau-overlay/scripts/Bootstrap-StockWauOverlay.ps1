@@ -3,19 +3,23 @@
 .SYNOPSIS
   Self-contained RMM bootstrap: fetch the overlay package, install stock WAU, apply overlay, register removal.
 .DESCRIPTION
-  Primary ops model: upload this script to RMM, edit PackageZipUrl at the top, then run elevated.
+  Easy install: download this script from Public_repo main and run it elevated with powershell -File.
+  No PackageZipUrl argument is required; the editable default at the top of this file is used.
+
+  Custom package host: edit PackageZipUrl at the top, then upload and run this script.
+
   The script copies or downloads the package, extracts a zip when needed, runs Install-StockWau.ps1
   (official WAU MSI, overlay apply, removal-task registration), and exits with the installer code.
 
-  This file is the only script RMM needs to host. It does not download another bootstrap.
+  This file does not download another bootstrap.
   PackageZipUrl may be an HTTPS zip URL, a local zip path, or a local package folder.
 
-  Command-line values override the defaults when supplied. Upload-and-run needs no arguments.
+  Command-line values override the defaults when supplied. A run with no arguments uses the top defaults.
 
   A thinner package zip is not published yet, so the default URL is the Public_repo main archive.
   The extractor finds winget-wau-overlay inside that zip (or a zip/folder that contains only this package).
 .EXAMPLE
-  # After editing PackageZipUrl at the top:
+  # Uses the PackageZipUrl default at the top. Edit that value first if the host is different.
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Bootstrap-StockWauOverlay.ps1
 .EXAMPLE
   # Pin a hosted zip:
@@ -25,7 +29,7 @@
 #>
 
 # ---------------------------------------------------------------------------
-# Operator settings — edit these defaults before uploading this script to RMM.
+# Operator settings — edit these defaults when the package host is not the Public_repo main archive.
 # ---------------------------------------------------------------------------
 [CmdletBinding()]
 param(
