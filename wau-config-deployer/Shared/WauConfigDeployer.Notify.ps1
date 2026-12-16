@@ -2,7 +2,8 @@
 <#
 .SYNOPSIS
   Best-effort user toast from SYSTEM (RMM) for removal notifications.
-  The removal task sends the after-uninstall toast only when the app was present and removal succeeded.
+  The removal task toasts success and failure for apps whose id does not start with Microsoft or Windows.
+  Microsoft* and Windows* package ids stay silent. Absent apps are skipped with no toast.
 .DESCRIPTION
   Prefer WAU's Winget-AutoUpdate-Notify task + config\notif.xml (same path as Start-NotifTask).
   Fallback: one-shot scheduled task in the interactive user session, then msg.exe.
@@ -71,6 +72,20 @@ function Get-WauConfigDeployerActiveSessionUser {
     return $null
 }
 
+function Test-WauConfigDeployerNotifySuppressedId {
+    <#
+    .SYNOPSIS
+      True when the package id starts with Microsoft or Windows (case-insensitive).
+      MSIX\ and ARP\ prefixes are ignored so Store/ARP ids still match.
+    #>
+    param([string]$Id)
+    if ([string]::IsNullOrWhiteSpace($Id)) { return $false }
+    $normalized = [string]$Id
+    if ($normalized -match '^(?i)MSIX\\(.+)$') { $normalized = $Matches[1] }
+    elseif ($normalized -match '^(?i)ARP\\(?:[^\\]+\\)*(.*)$') { $normalized = $Matches[1] }
+    return ($normalized -match '^(?i)(Microsoft|Windows)')
+}
+
 function Get-WauConfigDeployerRemovalNotifySettings {
     <#
     .SYNOPSIS
@@ -87,13 +102,14 @@ function Get-WauConfigDeployerRemovalNotifySettings {
         title         = '{AppName}'
         messageBefore = 'Being removed from your computer'
         messageAfter  = 'Removed from your computer'
+        messageFail   = 'Could not be removed from your computer'
         notifyAfter   = $true
     }
     $cfg = @{}
     if ($Config -is [hashtable] -and $Config.ContainsKey('removalNotify') -and $Config.removalNotify) {
         $rn = $Config.removalNotify
         if ($rn -is [hashtable] -or $rn -is [System.Collections.IDictionary]) {
-            foreach ($k in @('enabled', 'title', 'messageBefore', 'messageAfter', 'notifyAfter', 'notifyTitle', 'notifyMessage')) {
+            foreach ($k in @('enabled', 'title', 'messageBefore', 'messageAfter', 'messageFail', 'notifyAfter', 'notifyTitle', 'notifyMessage', 'notifyMessageFail')) {
                 if ($rn.ContainsKey($k) -and $null -ne $rn[$k]) { $cfg[$k] = $rn[$k] }
             }
         }
@@ -107,7 +123,7 @@ function Get-WauConfigDeployerRemovalNotifySettings {
 
     $app = @{}
     if ($AppEntry -is [hashtable] -or $AppEntry -is [System.Collections.IDictionary]) {
-        foreach ($k in @('notify', 'notifyTitle', 'notifyMessage', 'notificationMessage', 'notifyMessageAfter', 'notifyAfter')) {
+        foreach ($k in @('notify', 'notifyTitle', 'notifyMessage', 'notificationMessage', 'notifyMessageAfter', 'notifyMessageFail', 'notifyAfter')) {
             if ($AppEntry.ContainsKey($k) -and $null -ne $AppEntry[$k]) { $app[$k] = $AppEntry[$k] }
         }
     }
@@ -141,6 +157,13 @@ function Get-WauConfigDeployerRemovalNotifySettings {
     if ($cfg.ContainsKey('messageAfter') -and $cfg.messageAfter) { $after = [string]$cfg.messageAfter }
     if ($app.ContainsKey('notifyMessageAfter') -and $app.notifyMessageAfter) { $after = [string]$app.notifyMessageAfter }
 
+    $fail = [string]$defaults.messageFail
+    if ($cfg.ContainsKey('messageFail') -and $cfg.messageFail) { $fail = [string]$cfg.messageFail }
+    if ($cfg.ContainsKey('notifyMessageFail') -and $cfg.notifyMessageFail) { $fail = [string]$cfg.notifyMessageFail }
+    if ($app.ContainsKey('notifyMessageFail') -and $app.notifyMessageFail) { $fail = [string]$app.notifyMessageFail }
+
+    if (Test-WauConfigDeployerNotifySuppressedId -Id $AppId) { $enabled = $false }
+
     $notifyAfter = [bool]$defaults.notifyAfter
     if ($cfg.ContainsKey('notifyAfter')) { $notifyAfter = [bool]$cfg.notifyAfter }
     if ($app.ContainsKey('notifyAfter')) { $notifyAfter = [bool]$app.notifyAfter }
@@ -160,8 +183,10 @@ function Get-WauConfigDeployerRemovalNotifySettings {
         Title         = (& $expand $title $name $AppId)
         MessageBefore = (& $expand $before $name $AppId)
         MessageAfter  = (& $expand $after $name $AppId)
+        MessageFail   = (& $expand $fail $name $AppId)
         NotifyAfter   = $notifyAfter
         AppName       = $name
+        Suppressed    = (Test-WauConfigDeployerNotifySuppressedId -Id $AppId)
     }
 }
 

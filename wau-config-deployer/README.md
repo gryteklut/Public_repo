@@ -39,7 +39,7 @@ Sample policy:
 | `scripts/Install-StockWau.ps1` | Download official WAU MSI, install with documented properties, apply package files, register removal task |
 | `scripts/Apply-WauConfigDeployer.ps1` | Write WAU list/mod files and optional weekday trigger; copy package files to `ProgramData\WauConfigDeployer` |
 | `scripts/Register-RemovalTask.ps1` | Register or remove the independent uninstall task |
-| `scripts/Remove-UnwantedApps.ps1` | Silent uninstall from `removal_list.json` only; skip if already gone (ARP/winget/Appx); winget list name search (all matching IDs, including MSIX); Appx fallback; SYSTEM-safe winget path; English toast only after a successful removal |
+| `scripts/Remove-UnwantedApps.ps1` | Silent uninstall from `removal_list.json` only; skip if already gone (ARP/winget/Appx); silent `winget uninstall --id` (classic Firefox: `Mozilla.Firefox`); winget list name search (all matching IDs, including MSIX); Appx fallback; SYSTEM-safe winget path; English success or failure toast except Microsoft* / Windows* ids |
 | `scripts/Bootstrap-WauConfigDeployer.ps1` | RMM bootstrap: read `PackageZipUrl` from the top of the script, fetch/extract the package, install WAU, apply package files, register removal |
 
 ## Deploy
@@ -144,5 +144,5 @@ Parser and PSScriptAnalyzer are the minimum checks. Pester covers config parse, 
 - WAU self-update is enabled at install (`DISABLEWAUAUTOUPDATE=0`). `Apply-WauConfigDeployer.ps1` also sets registry `WAU_DisableAutoUpdate=0` on machines that were previously installed with self-update off.
 - After a WAU self-update, the MSI may restore WAU's default Tuesday task. Re-run `Apply-WauConfigDeployer.ps1` if the weekday trigger or other package settings reset. Pin files in `mods` and list files are kept by WAU on upgrade. WAU Config Deployer files under `ProgramData\WauConfigDeployer` are unaffected.
 - Re-run `Apply-WauConfigDeployer.ps1` after editing JSON. Change uninstall apps in `removal_list.json` only; `config.json` has no `removeApps` list.
-- Package version **0.1.10** (`version.json`); sample `configVersion` is **12**.
+- Package version **0.1.11** (`version.json`); sample `configVersion` is **13**.
 - First removal run can be started with `Remove-UnwantedApps.ps1`; the scheduled task repeats it on `removalSchedule`. Re-run `Register-RemovalTask.ps1` after changing that schedule. `atLogon`: true registers both the calendar trigger and an at-logon trigger. Weekly Sunday does not roll to Monday; logon is the catch-up if that Sunday run was missed. On machines that already have this package, Apply updates the WAU Sunday 11:30 trigger, keeps `schedule.atLogon` true, and sets `WAU_UpdatesAtLogon=1`; `Register-RemovalTask.ps1` is still required so the removal task picks up weekly Sunday 11:00 plus logon.
