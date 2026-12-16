@@ -47,6 +47,14 @@ Describe 'Bootstrap-WauConfigDeployer.ps1 64-bit host' {
         $text | Should -Match 'Sysnative relaunch ArgumentList contained an empty element'
     }
 
+    It 'passes SkipHashCheck to Sysnative child as switch syntax, not True/False strings' {
+        $path = Join-Path $script:Root 'scripts/Bootstrap-WauConfigDeployer.ps1'
+        $text = Get-Content -LiteralPath $path -Raw
+        $text | Should -Match 'if \(-not \$SkipHashCheck\)'
+        $text | Should -Match '-SkipHashCheck:\$false'
+        $text | Should -Not -Match '\$argList \+= @\(''-SkipHashCheck'', \(\[string\]\$SkipHashCheck\)'
+    }
+
     It 'validates Install Sysnative ArgumentList before Start-Process' {
         $path = Join-Path $script:Root 'scripts/Install-StockWau.ps1'
         $text = Get-Content -LiteralPath $path -Raw
