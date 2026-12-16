@@ -13,15 +13,35 @@ The apply script generates stock WAU files:
 | `updateMode`: `selected` + `includedApps` | `included_apps.txt` (one ID per line) + `USEWHITELIST=1` |
 | `pinnedApps` `{id, version}` | `mods/<id>-arguments.txt` with `--version` |
 | `schedule.frequency` | MSI `UPDATESINTERVAL` Daily / BiDaily / Weekly / BiWeekly / Monthly / Never |
-| `schedule.localTime` | MSI `UPDATESATTIME` |
+| `schedule.localTime` | MSI `UPDATESATTIME`. Sample: weekly Sunday `11:30:00`. On weekly / biweekly / monthly, Apply retargets the existing WAU trigger to this time without reinstalling the MSI. |
 | `schedule.randomDelayMax` | MSI `UPDATESATTIMEDELAY` (`HH:MM:SS`). When overlay retargets the WAU task, RandomDelay is written as ISO-8601 (`PT2H`) |
 | `schedule.atLogon` | MSI `UPDATESATLOGON` |
 | `schedule.weekday` | After install, overlay retargets the existing WAU task trigger (stock Weekly default is Tuesday) |
 | `paused`: `true` | Disables `\WAU\Winget-AutoUpdate` tasks (does not wrap WAU) |
 | (install default) | MSI `DISABLEWAUAUTOUPDATE=0` — WAU self-update ON. Apply also sets registry `WAU_DisableAutoUpdate=0`. After a WAU self-update, re-run Apply if the weekday trigger or settings reset. Uninstall addon under `ProgramData\WauOverlay` is unaffected. |
-| `removal_list.json` + `removalSchedule` | Separate task `\WauOverlay\Remove-UnwantedApps`. `frequency` / `localTime` set the calendar trigger. `atLogon`: `true` also starts the task at logon. Sample: daily 11:00 plus logon. |
+| `removal_list.json` + `removalSchedule` | Separate task `\WauOverlay\Remove-UnwantedApps`. `frequency` / `localTime` set the calendar trigger. `atLogon`: `true` also starts the task at logon. Sample: weekly Sunday 11:00 plus logon. Apply copies `config.json`; run `Register-RemovalTask.ps1` to rebuild the task. |
 
-## Sample `excludedApps` (configVersion 11)
+## Sample schedules (configVersion 12)
+
+```json
+"schedule": {
+  "frequency": "weekly",
+  "weekday": ["Sunday"],
+  "localTime": "11:30:00",
+  "randomDelayMax": "02:00:00",
+  "atLogon": true
+},
+"removalSchedule": {
+  "frequency": "weekly",
+  "weekday": ["Sunday"],
+  "localTime": "11:00:00",
+  "atLogon": true
+}
+```
+
+Times are device local. After changing `schedule.localTime` on a weekly install, run Apply. After changing `removalSchedule`, run Apply then `Register-RemovalTask.ps1`.
+
+## Sample `excludedApps` (configVersion 12)
 
 Stock WAU loads only one exclude source. When `excluded_apps.txt` exists, WAU ignores `config\default_excluded_apps.txt`. The sample therefore copies the WAU 2.12.0 defaults, keeps upstream wildcards, and applies overlay policy:
 

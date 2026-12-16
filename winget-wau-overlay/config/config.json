@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "configVersion": 11,
+  "configVersion": 12,
   "ring": "pilot",
   "paused": false,
   "mode": "blocklist",
@@ -36,12 +36,12 @@
     "frequency": "weekly",
     "monthlyWeek": "Second",
     "weekday": ["Sunday"],
-    "localTime": "11:00:00",
+    "localTime": "11:30:00",
     "randomDelayMax": "02:00:00",
     "atLogon": true
   },
   "removalSchedule": {
-    "frequency": "daily",
+    "frequency": "weekly",
     "weekday": ["Sunday"],
     "localTime": "11:00:00",
     "atLogon": true

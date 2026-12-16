@@ -5,7 +5,7 @@
 .DESCRIPTION
   Independent of WAU's update cycle. Default: weekly Sunday 12:00 local + StartWhenAvailable.
   Override with config.removalSchedule. When removalSchedule.atLogon is true, the task
-  also starts at logon (sample: daily 11:00 plus logon). Does not modify WAU tasks or scripts.
+  also starts at logon (sample: weekly Sunday 11:00 plus logon). Does not modify WAU tasks or scripts.
 .NOTES
   Exit codes: 0 success, 1 failure
 #>
