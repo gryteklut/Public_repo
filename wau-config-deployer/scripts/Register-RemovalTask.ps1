@@ -36,11 +36,11 @@ try {
     if ([string]::IsNullOrWhiteSpace($hintRoot) -and $script:CapturedScriptRoot) {
         $hintRoot = Split-Path -Parent $script:CapturedScriptRoot
     }
-    . (Join-Path (Join-Path $hintRoot 'Shared') 'WauConfigDeploy.Paths.ps1')
-    . (Join-Path (Join-Path $hintRoot 'Shared') 'WauConfigDeploy.Config.ps1')
+    . (Join-Path (Join-Path $hintRoot 'Shared') 'WauConfigDeployer.Paths.ps1')
+    . (Join-Path (Join-Path $hintRoot 'Shared') 'WauConfigDeployer.Config.ps1')
 
-    $root = Resolve-WauConfigDeployPackageRoot -PackageRoot $PackageRoot -ScriptRoot $script:CapturedScriptRoot -InvocationPath $script:InvocationPath -CommandPath $script:CommandPath
-    $paths = Get-WauConfigDeployPathBag
+    $root = Resolve-WauConfigDeployerPackageRoot -PackageRoot $PackageRoot -ScriptRoot $script:CapturedScriptRoot -InvocationPath $script:InvocationPath -CommandPath $script:CommandPath
+    $paths = Get-WauConfigDeployerPathBag
     $taskName = [string]$paths.RemovalTaskName
     $taskPath = [string]$paths.RemovalTaskPath
     if ($taskPath -notmatch '\\$') { $taskPath += '\' }
@@ -65,9 +65,9 @@ try {
     $cfg = @{ }
     $cfgPath = if (Test-Path -LiteralPath $paths.ConfigPath) { $paths.ConfigPath } else { Join-Path $root 'config\config.json' }
     if (Test-Path -LiteralPath $cfgPath) {
-        $cfg = Read-WauConfigDeployConfig -Path $cfgPath
+        $cfg = Read-WauConfigDeployerConfig -Path $cfgPath
     }
-    $intent = Get-WauConfigDeployRemovalScheduleIntent -Config $cfg
+    $intent = Get-WauConfigDeployerRemovalScheduleIntent -Config $cfg
     $weekday = [string]$intent.Weekday
     $localTime = [string]$intent.LocalTime
     $frequency = [string]$intent.Frequency

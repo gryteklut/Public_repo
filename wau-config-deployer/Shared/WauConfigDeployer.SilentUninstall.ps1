@@ -9,7 +9,7 @@
   installer/uninstaller windows. Unrelated windows (for example Notepad editing removal_list.json) are ignored.
 #>
 
-function Stop-WauConfigDeployNamedProcesses {
+function Stop-WauConfigDeployerNamedProcesses {
     param(
         [string[]]$Names = @(),
         [int]$GraceMs = 500
@@ -22,7 +22,7 @@ function Stop-WauConfigDeployNamedProcesses {
     Start-Sleep -Milliseconds $GraceMs
 }
 
-function ConvertFrom-WauConfigDeployDisplayNameQuery {
+function ConvertFrom-WauConfigDeployerDisplayNameQuery {
     <#
     .SYNOPSIS
       Turn a removal_list displayNameMatch regex into a plain substring for winget list / Select-String.
@@ -35,7 +35,7 @@ function ConvertFrom-WauConfigDeployDisplayNameQuery {
     return $q.Trim()
 }
 
-function Test-WauConfigDeployUninstallerWindow {
+function Test-WauConfigDeployerUninstallerWindow {
     <#
     .SYNOPSIS
       True only for installer/uninstaller UI. Editors and unrelated titles are ignored.
@@ -71,7 +71,7 @@ function Test-WauConfigDeployUninstallerWindow {
     return $false
 }
 
-function Get-WauConfigDeployVisibleUninstallerWindows {
+function Get-WauConfigDeployerVisibleUninstallerWindows {
     <#
     .SYNOPSIS
       Return processes that look like installer/uninstaller UI (non-zero main window).
@@ -80,7 +80,7 @@ function Get-WauConfigDeployVisibleUninstallerWindows {
     Get-Process -ErrorAction SilentlyContinue | Where-Object {
         $_.MainWindowHandle -ne [IntPtr]::Zero -and $_.MainWindowTitle
     } | ForEach-Object {
-        if (Test-WauConfigDeployUninstallerWindow -ProcessName $_.ProcessName -MainWindowTitle $_.MainWindowTitle) {
+        if (Test-WauConfigDeployerUninstallerWindow -ProcessName $_.ProcessName -MainWindowTitle $_.MainWindowTitle) {
             [void]$hits.Add([pscustomobject]@{
                     Id              = $_.Id
                     ProcessName     = $_.ProcessName
@@ -91,10 +91,10 @@ function Get-WauConfigDeployVisibleUninstallerWindows {
     return @($hits.ToArray())
 }
 
-function Stop-WauConfigDeployStrayInstallerUi {
+function Stop-WauConfigDeployerStrayInstallerUi {
     param([string]$LogPath = '')
     $killed = @()
-    foreach ($p in @(Get-WauConfigDeployVisibleUninstallerWindows)) {
+    foreach ($p in @(Get-WauConfigDeployerVisibleUninstallerWindows)) {
         try {
             Stop-Process -Id $p.Id -Force -ErrorAction Stop
             $killed += ("{0}({1})" -f $p.ProcessName, $p.Id)
@@ -102,7 +102,7 @@ function Stop-WauConfigDeployStrayInstallerUi {
         catch { }
     }
     # Also kill known helpers even if windowless
-    Stop-WauConfigDeployNamedProcesses -Names @(
+    Stop-WauConfigDeployerNamedProcesses -Names @(
         'helper', 'Un_A', 'Au_', 'firefox',
         'AcroRd32', 'Acrobat', 'AdobeARM', 'armsvc',
         'notepad++', '7zFM', '7zG',
@@ -111,7 +111,7 @@ function Stop-WauConfigDeployStrayInstallerUi {
     return $killed
 }
 
-function Invoke-WauConfigDeployHiddenProcess {
+function Invoke-WauConfigDeployerHiddenProcess {
     <#
     .SYNOPSIS
       Start a process hidden, wait up to TimeoutSeconds; on timeout kill process tree + stray UI.
@@ -133,7 +133,7 @@ function Invoke-WauConfigDeployHiddenProcess {
         -WorkingDirectory ([System.IO.Path]::GetDirectoryName($FilePath))
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     while (-not $p.HasExited) {
-        foreach ($u in @(Get-WauConfigDeployVisibleUninstallerWindows)) {
+        foreach ($u in @(Get-WauConfigDeployerVisibleUninstallerWindows)) {
             $key = "{0}|{1}" -f $u.ProcessName, $u.MainWindowTitle
             if (-not ($uiSeen | Where-Object { $_ -eq $key })) {
                 [void]$uiSeen.Add($key)
@@ -141,7 +141,7 @@ function Invoke-WauConfigDeployHiddenProcess {
         }
         if ((Get-Date) -ge $deadline) {
             try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch { }
-            $stray = Stop-WauConfigDeployStrayInstallerUi -LogPath $LogPath
+            $stray = Stop-WauConfigDeployerStrayInstallerUi -LogPath $LogPath
             $sw.Stop()
             return [pscustomobject]@{
                 ExitCode        = -9
@@ -157,7 +157,7 @@ function Invoke-WauConfigDeployHiddenProcess {
     $sw.Stop()
     # Post-check for leftover UI
     Start-Sleep -Milliseconds 500
-    foreach ($u in @(Get-WauConfigDeployVisibleUninstallerWindows)) {
+    foreach ($u in @(Get-WauConfigDeployerVisibleUninstallerWindows)) {
         $key = "{0}|{1}" -f $u.ProcessName, $u.MainWindowTitle
         if (-not ($uiSeen | Where-Object { $_ -eq $key })) { [void]$uiSeen.Add($key) }
     }
@@ -172,7 +172,7 @@ function Invoke-WauConfigDeployHiddenProcess {
     }
 }
 
-function Get-WauConfigDeployArpEntries {
+function Get-WauConfigDeployerArpEntries {
     param([string]$DisplayNameMatch)
     if ([string]::IsNullOrWhiteSpace($DisplayNameMatch)) { return @() }
     $paths = @(
@@ -186,7 +186,7 @@ function Get-WauConfigDeployArpEntries {
     )
 }
 
-function Get-WauConfigDeployWingetCandidatePaths {
+function Get-WauConfigDeployerWingetCandidatePaths {
     <#
     .SYNOPSIS
       Known winget.exe locations that SYSTEM can execute. User WindowsApps aliases are last.
@@ -254,12 +254,12 @@ function Get-WauConfigDeployWingetCandidatePaths {
     return @($paths)
 }
 
-function Get-WauConfigDeployWingetPath {
+function Get-WauConfigDeployerWingetPath {
     <#
     .SYNOPSIS
       Absolute winget path. SYSTEM scheduled tasks cannot rely on the user execution alias.
     #>
-    foreach ($c in @(Get-WauConfigDeployWingetCandidatePaths)) {
+    foreach ($c in @(Get-WauConfigDeployerWingetCandidatePaths)) {
         if ($c -and (Test-Path -LiteralPath $c)) { return $c }
     }
     $cmd = Get-Command winget.exe -ErrorAction SilentlyContinue
@@ -269,20 +269,20 @@ function Get-WauConfigDeployWingetPath {
     return $null
 }
 
-function Test-WauConfigDeployStoreProductId {
+function Test-WauConfigDeployerStoreProductId {
     param([string]$Id)
     if ([string]::IsNullOrWhiteSpace($Id)) { return $false }
     # Microsoft Store product ids are 12 characters (9…) or 14 characters (X…).
     return ($Id -match '^(?i)([9][A-Z0-9]{11}|X[A-Z0-9]{13})$')
 }
 
-function Test-WauConfigDeployMsixWingetId {
+function Test-WauConfigDeployerMsixWingetId {
     param([string]$Id)
     if ([string]::IsNullOrWhiteSpace($Id)) { return $false }
     return ($Id -match '^(?i)MSIX\\')
 }
 
-function ConvertFrom-WauConfigDeployMsixPackageId {
+function ConvertFrom-WauConfigDeployerMsixPackageId {
     <#
     .SYNOPSIS
       Parse winget MSIX ids such as MSIX\Mozilla.Firefox_162.0.1.0_x64__n80bbvh6b1yt2.
@@ -305,7 +305,7 @@ function ConvertFrom-WauConfigDeployMsixPackageId {
     return $null
 }
 
-function Get-WauConfigDeployKnownStoreAppxName {
+function Get-WauConfigDeployerKnownStoreAppxName {
     param([string]$Id)
     switch -Regex ($Id) {
         '^9NZVDKPMR9RD$' { return 'Mozilla.Firefox' }
@@ -314,14 +314,14 @@ function Get-WauConfigDeployKnownStoreAppxName {
         '^(?i)Adobe\.ExpressPhotos$' { return 'AdobeSystemsIncorporated.AdobePhotoshopExpress' }
         '^(?i)9WZDNCRFJ27N$' { return 'AdobeSystemsIncorporated.AdobePhotoshopExpress' }
         default {
-            $parsed = ConvertFrom-WauConfigDeployMsixPackageId -Id $Id
+            $parsed = ConvertFrom-WauConfigDeployerMsixPackageId -Id $Id
             if ($parsed) { return [string]$parsed.Name }
             return $null
         }
     }
 }
 
-function ConvertFrom-WauConfigDeployWingetListText {
+function ConvertFrom-WauConfigDeployerWingetListText {
     <#
     .SYNOPSIS
       Parse winget list table text into Name / Id / Version / Source rows.
@@ -384,7 +384,7 @@ function ConvertFrom-WauConfigDeployWingetListText {
     return @($rows.ToArray())
 }
 
-function ConvertFrom-WauConfigDeployWingetListJson {
+function ConvertFrom-WauConfigDeployerWingetListJson {
     param([string]$Json)
     $rows = New-Object System.Collections.ArrayList
     if ([string]::IsNullOrWhiteSpace($Json)) { return @() }
@@ -421,12 +421,12 @@ function ConvertFrom-WauConfigDeployWingetListJson {
     return @($rows.ToArray())
 }
 
-function Invoke-WauConfigDeployWingetCli {
+function Invoke-WauConfigDeployerWingetCli {
     param(
         [Parameter(Mandatory)][string[]]$ArgumentList,
         [int]$TimeoutSeconds = 120
     )
-    $winget = Get-WauConfigDeployWingetPath
+    $winget = Get-WauConfigDeployerWingetPath
     if (-not $winget) {
         return [pscustomobject]@{ ExitCode = -1; StdOut = ''; StdErr = 'winget.exe not found'; Path = $null }
     }
@@ -456,24 +456,24 @@ function Invoke-WauConfigDeployWingetCli {
     }
 }
 
-function Get-WauConfigDeployWingetInstalledPackages {
+function Get-WauConfigDeployerWingetInstalledPackages {
     <#
     .SYNOPSIS
       Installed packages from winget list (JSON when available, else table parse).
     #>
-    $jsonTry = Invoke-WauConfigDeployWingetCli -ArgumentList @(
+    $jsonTry = Invoke-WauConfigDeployerWingetCli -ArgumentList @(
         'list', '--output', 'json', '--disable-interactivity', '--accept-source-agreements'
     ) -TimeoutSeconds 90
-    $fromJson = @(ConvertFrom-WauConfigDeployWingetListJson -Json $jsonTry.StdOut)
+    $fromJson = @(ConvertFrom-WauConfigDeployerWingetListJson -Json $jsonTry.StdOut)
     if ($fromJson.Count -gt 0) { return $fromJson }
 
-    $textTry = Invoke-WauConfigDeployWingetCli -ArgumentList @(
+    $textTry = Invoke-WauConfigDeployerWingetCli -ArgumentList @(
         'list', '--disable-interactivity', '--accept-source-agreements'
     ) -TimeoutSeconds 90
-    return @(ConvertFrom-WauConfigDeployWingetListText -Text $textTry.StdOut)
+    return @(ConvertFrom-WauConfigDeployerWingetListText -Text $textTry.StdOut)
 }
 
-function Find-WauConfigDeployWingetListMatches {
+function Find-WauConfigDeployerWingetListMatches {
     <#
     .SYNOPSIS
       All winget list rows whose Name (or Id) contains the query. Equivalent to winget list | Select-String.
@@ -486,18 +486,18 @@ function Find-WauConfigDeployWingetListMatches {
         [switch]$IncludeEsr,
         [string]$ListText = ''
     )
-    $plain = ConvertFrom-WauConfigDeployDisplayNameQuery -DisplayNameMatch $Query
+    $plain = ConvertFrom-WauConfigDeployerDisplayNameQuery -DisplayNameMatch $Query
     if ([string]::IsNullOrWhiteSpace($plain)) { $plain = $Query }
     if ([string]::IsNullOrWhiteSpace($plain)) { return @() }
 
     $rows = @()
     if ($null -ne $Packages) { $rows = @($Packages) }
     elseif (-not [string]::IsNullOrWhiteSpace($ListText)) {
-        $rows = @(ConvertFrom-WauConfigDeployWingetListText -Text $ListText)
-        if ($rows.Count -eq 0) { $rows = @(ConvertFrom-WauConfigDeployWingetListJson -Json $ListText) }
+        $rows = @(ConvertFrom-WauConfigDeployerWingetListText -Text $ListText)
+        if ($rows.Count -eq 0) { $rows = @(ConvertFrom-WauConfigDeployerWingetListJson -Json $ListText) }
     }
     else {
-        $rows = @(Get-WauConfigDeployWingetInstalledPackages)
+        $rows = @(Get-WauConfigDeployerWingetInstalledPackages)
     }
 
     $escaped = [regex]::Escape($plain)
@@ -515,7 +515,7 @@ function Find-WauConfigDeployWingetListMatches {
     return @($hits)
 }
 
-function Get-WauConfigDeployAppxPackages {
+function Get-WauConfigDeployerAppxPackages {
     param(
         [string]$Name = '',
         [string]$PackageFamilyName = '',
@@ -527,7 +527,7 @@ function Get-WauConfigDeployAppxPackages {
     if ($pkgs.Count -eq 0) {
         try { $pkgs = @(Get-AppxPackage -ErrorAction SilentlyContinue) } catch { $pkgs = @() }
     }
-    $plain = ConvertFrom-WauConfigDeployDisplayNameQuery -DisplayNameMatch $DisplayNameMatch
+    $plain = ConvertFrom-WauConfigDeployerDisplayNameQuery -DisplayNameMatch $DisplayNameMatch
     return @($pkgs | Where-Object {
             $n = [string]$_.Name
             $fam = [string]$_.PackageFamilyName
@@ -539,14 +539,14 @@ function Get-WauConfigDeployAppxPackages {
         })
 }
 
-function Uninstall-WauConfigDeployAppxPackages {
+function Uninstall-WauConfigDeployerAppxPackages {
     param(
         [string]$Name = '',
         [string]$PackageFamilyName = '',
         [string]$DisplayNameMatch = ''
     )
     $actions = New-Object System.Collections.ArrayList
-    $targets = @(Get-WauConfigDeployAppxPackages -Name $Name -PackageFamilyName $PackageFamilyName -DisplayNameMatch $DisplayNameMatch)
+    $targets = @(Get-WauConfigDeployerAppxPackages -Name $Name -PackageFamilyName $PackageFamilyName -DisplayNameMatch $DisplayNameMatch)
     foreach ($pkg in $targets) {
         $full = [string]$pkg.PackageFullName
         if ([string]::IsNullOrWhiteSpace($full)) { continue }
@@ -588,7 +588,7 @@ function Uninstall-WauConfigDeployAppxPackages {
     return @($actions.ToArray())
 }
 
-function Test-WauConfigDeployFirefoxEsrLabel {
+function Test-WauConfigDeployerFirefoxEsrLabel {
     param(
         [string]$Id = '',
         [string]$DisplayNameMatch = '',
@@ -600,7 +600,7 @@ function Test-WauConfigDeployFirefoxEsrLabel {
     return $false
 }
 
-function Get-WauConfigDeployRemovalProductKey {
+function Get-WauConfigDeployerRemovalProductKey {
     <#
     .SYNOPSIS
       Stable product key so classic / Store / MSIX Firefox share one toast after removal.
@@ -612,7 +612,7 @@ function Get-WauConfigDeployRemovalProductKey {
         [string]$AppxName = '',
         [string]$NameQuery = ''
     )
-    if (Test-WauConfigDeployFirefoxEsrLabel -Id $Id -DisplayNameMatch $DisplayNameMatch -NameQuery $NameQuery) {
+    if (Test-WauConfigDeployerFirefoxEsrLabel -Id $Id -DisplayNameMatch $DisplayNameMatch -NameQuery $NameQuery) {
         return 'Mozilla.Firefox.ESR'
     }
     if ($Id -match '^(?i)Mozilla\.Firefox$' -or
@@ -638,12 +638,12 @@ function Get-WauConfigDeployRemovalProductKey {
         return 'Adobe.ExpressPhotos'
     }
     if (-not [string]::IsNullOrWhiteSpace($Id)) { return $Id }
-    $fallback = ConvertFrom-WauConfigDeployDisplayNameQuery -DisplayNameMatch $DisplayNameMatch
+    $fallback = ConvertFrom-WauConfigDeployerDisplayNameQuery -DisplayNameMatch $DisplayNameMatch
     if ($fallback) { return $fallback }
     return 'unknown'
 }
 
-function Get-WauConfigDeployRemainingInstalls {
+function Get-WauConfigDeployerRemainingInstalls {
     <#
     .SYNOPSIS
       Presence check: ARP + Appx + remaining winget list name matches (including MSIX).
@@ -665,7 +665,7 @@ function Get-WauConfigDeployRemainingInstalls {
         [switch]$UseWingetPackages
     )
     $left = New-Object System.Collections.ArrayList
-    $isEsr = Test-WauConfigDeployFirefoxEsrLabel -Id $Id -DisplayNameMatch $DisplayNameMatch -NameQuery $NameQuery
+    $isEsr = Test-WauConfigDeployerFirefoxEsrLabel -Id $Id -DisplayNameMatch $DisplayNameMatch -NameQuery $NameQuery
 
     if ($DisplayNameMatch) {
         $arpHits = @()
@@ -673,7 +673,7 @@ function Get-WauConfigDeployRemainingInstalls {
             $arpHits = @($ArpEntries | Where-Object { $_.DisplayName -and ($_.DisplayName -match $DisplayNameMatch) })
         }
         else {
-            $arpHits = @(Get-WauConfigDeployArpEntries -DisplayNameMatch $DisplayNameMatch)
+            $arpHits = @(Get-WauConfigDeployerArpEntries -DisplayNameMatch $DisplayNameMatch)
         }
         if (-not $isEsr) {
             $arpHits = @($arpHits | Where-Object { $_.DisplayName -notmatch '(?i)\bESR\b' })
@@ -684,16 +684,16 @@ function Get-WauConfigDeployRemainingInstalls {
     }
 
     $appx = $AppxName
-    if (-not $appx) { $appx = Get-WauConfigDeployKnownStoreAppxName -Id $Id }
+    if (-not $appx) { $appx = Get-WauConfigDeployerKnownStoreAppxName -Id $Id }
     $family = $PackageFamilyName
-    $parsed = ConvertFrom-WauConfigDeployMsixPackageId -Id $Id
+    $parsed = ConvertFrom-WauConfigDeployerMsixPackageId -Id $Id
     if ($parsed) {
         if (-not $appx) { $appx = $parsed.Name }
         if (-not $family) { $family = $parsed.PackageFamilyName }
     }
     $appxHits = @()
     if ($UseAppxPackages) {
-        $plain = ConvertFrom-WauConfigDeployDisplayNameQuery -DisplayNameMatch $DisplayNameMatch
+        $plain = ConvertFrom-WauConfigDeployerDisplayNameQuery -DisplayNameMatch $DisplayNameMatch
         $appxHits = @($AppxPackages | Where-Object {
                 $n = [string]$_.Name
                 $fam = [string]$_.PackageFamilyName
@@ -704,7 +704,7 @@ function Get-WauConfigDeployRemainingInstalls {
             })
     }
     else {
-        $appxHits = @(Get-WauConfigDeployAppxPackages -Name $appx -PackageFamilyName $family -DisplayNameMatch $DisplayNameMatch)
+        $appxHits = @(Get-WauConfigDeployerAppxPackages -Name $appx -PackageFamilyName $family -DisplayNameMatch $DisplayNameMatch)
     }
     if ($isEsr) {
         $appxHits = @($appxHits | Where-Object {
@@ -721,25 +721,25 @@ function Get-WauConfigDeployRemainingInstalls {
     }
 
     $query = $NameQuery
-    if (-not $query) { $query = ConvertFrom-WauConfigDeployDisplayNameQuery -DisplayNameMatch $DisplayNameMatch }
+    if (-not $query) { $query = ConvertFrom-WauConfigDeployerDisplayNameQuery -DisplayNameMatch $DisplayNameMatch }
     if ($query) {
         $find = @{ Query = $query; IncludeEsr = $isEsr }
         if ($UseWingetPackages) { $find['Packages'] = @($WingetPackages) }
-        foreach ($m in @(Find-WauConfigDeployWingetListMatches @find)) {
+        foreach ($m in @(Find-WauConfigDeployerWingetListMatches @find)) {
             [void]$left.Add(('winget:{0}|{1}' -f $m.Name, $m.Id))
         }
     }
     elseif ($Id) {
         $find = @{ Query = $Id; IncludeEsr = $true }
         if ($UseWingetPackages) { $find['Packages'] = @($WingetPackages) }
-        foreach ($m in @(Find-WauConfigDeployWingetListMatches @find)) {
+        foreach ($m in @(Find-WauConfigDeployerWingetListMatches @find)) {
             if ($m.Id -eq $Id) { [void]$left.Add(('winget:{0}|{1}' -f $m.Name, $m.Id)) }
         }
     }
     return @($left.ToArray())
 }
 
-function Test-WauConfigDeployRemovalAppPresent {
+function Test-WauConfigDeployerRemovalAppPresent {
     <#
     .SYNOPSIS
       True when the app is still installed according to ARP, winget list (including MSIX), or Appx.
@@ -757,11 +757,11 @@ function Test-WauConfigDeployRemovalAppPresent {
         [object[]]$WingetPackages = $null,
         [switch]$UseWingetPackages
     )
-    $left = @(Get-WauConfigDeployRemainingInstalls @PSBoundParameters)
+    $left = @(Get-WauConfigDeployerRemainingInstalls @PSBoundParameters)
     return ($left.Count -gt 0)
 }
 
-function Invoke-WauConfigDeploySilentWingetUninstall {
+function Invoke-WauConfigDeployerSilentWingetUninstall {
     param(
         [Parameter(Mandatory)][string]$Id,
         [string]$Scope = 'machine',
@@ -769,7 +769,7 @@ function Invoke-WauConfigDeploySilentWingetUninstall {
         [int]$TimeoutSeconds = 240,
         [string]$LogPath = ''
     )
-    $winget = Get-WauConfigDeployWingetPath
+    $winget = Get-WauConfigDeployerWingetPath
     if (-not $winget) {
         return [pscustomobject]@{
             ExitCode = -1; TimedOut = $false; DurationSeconds = 0
@@ -781,10 +781,10 @@ function Invoke-WauConfigDeploySilentWingetUninstall {
         'uninstall', '--id', $Id, '--exact', '--silent', '--disable-interactivity',
         '--accept-source-agreements', '--force'
     )
-    $isMsixOrStore = (Test-WauConfigDeployMsixWingetId -Id $Id) -or (Test-WauConfigDeployStoreProductId -Id $Id)
+    $isMsixOrStore = (Test-WauConfigDeployerMsixWingetId -Id $Id) -or (Test-WauConfigDeployerStoreProductId -Id $Id)
     if (-not $isMsixOrStore) { $wingetArgs += '--all-versions' }
     if ($Source) { $wingetArgs += @('--source', $Source) }
-    elseif (Test-WauConfigDeployStoreProductId -Id $Id) { $wingetArgs += @('--source', 'msstore') }
+    elseif (Test-WauConfigDeployerStoreProductId -Id $Id) { $wingetArgs += @('--source', 'msstore') }
     if (-not $isMsixOrStore -and $Scope -in @('machine', 'user')) { $wingetArgs += @('--scope', $Scope) }
 
     $stdout = Join-Path ([System.IO.Path]::GetTempPath()) ("wp-su-out-{0}.txt" -f [guid]::NewGuid().ToString('N'))
@@ -796,13 +796,13 @@ function Invoke-WauConfigDeploySilentWingetUninstall {
             -RedirectStandardOutput $stdout -RedirectStandardError $stderr
         $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
         while (-not $p.HasExited) {
-            foreach ($u in @(Get-WauConfigDeployVisibleUninstallerWindows)) {
+            foreach ($u in @(Get-WauConfigDeployerVisibleUninstallerWindows)) {
                 $key = "{0}|{1}" -f $u.ProcessName, $u.MainWindowTitle
                 if (-not ($uiSeen | Where-Object { $_ -eq $key })) { [void]$uiSeen.Add($key) }
             }
             if ((Get-Date) -ge $deadline) {
                 Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
-                $null = Stop-WauConfigDeployStrayInstallerUi
+                $null = Stop-WauConfigDeployerStrayInstallerUi
                 $sw.Stop()
                 return [pscustomobject]@{
                     ExitCode = -9; TimedOut = $true; DurationSeconds = [Math]::Round($sw.Elapsed.TotalSeconds, 1)
@@ -815,7 +815,7 @@ function Invoke-WauConfigDeploySilentWingetUninstall {
         $sw.Stop()
         $out = Get-Content -LiteralPath $stdout -Raw -ErrorAction SilentlyContinue
         Start-Sleep -Milliseconds 500
-        foreach ($u in @(Get-WauConfigDeployVisibleUninstallerWindows)) {
+        foreach ($u in @(Get-WauConfigDeployerVisibleUninstallerWindows)) {
             $key = "{0}|{1}" -f $u.ProcessName, $u.MainWindowTitle
             if (-not ($uiSeen | Where-Object { $_ -eq $key })) { [void]$uiSeen.Add($key) }
         }
@@ -842,7 +842,7 @@ function Invoke-WauConfigDeploySilentWingetUninstall {
     }
 }
 
-function Uninstall-WauConfigDeployWingetListMatches {
+function Uninstall-WauConfigDeployerWingetListMatches {
     <#
     .SYNOPSIS
       Search winget list by name and silently uninstall every matching ID.
@@ -855,17 +855,17 @@ function Uninstall-WauConfigDeployWingetListMatches {
     )
     $actions = New-Object System.Collections.ArrayList
     $uiAny = New-Object System.Collections.ArrayList
-    $matches = @(Find-WauConfigDeployWingetListMatches -Query $Query -IncludeEsr:$IncludeEsr)
+    $matches = @(Find-WauConfigDeployerWingetListMatches -Query $Query -IncludeEsr:$IncludeEsr)
     [void]$actions.Add(("winget list search '{0}' hits={1}" -f $Query, $matches.Count))
     foreach ($m in $matches) {
         $src = [string]$m.Source
-        if (Test-WauConfigDeployStoreProductId -Id $m.Id -and -not $src) { $src = 'msstore' }
+        if (Test-WauConfigDeployerStoreProductId -Id $m.Id -and -not $src) { $src = 'msstore' }
         [void]$actions.Add(("winget uninstall --id {0} (name={1})" -f $m.Id, $m.Name))
-        $wg = Invoke-WauConfigDeploySilentWingetUninstall -Id $m.Id -Source $src -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+        $wg = Invoke-WauConfigDeployerSilentWingetUninstall -Id $m.Id -Source $src -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
         foreach ($u in @($wg.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
         [void]$actions.Add(("winget {0} exit={1} ui={2} err={3}" -f $m.Id, $wg.ExitCode, (($wg.UiSeen) -join ';'), $wg.Error))
         if ($wg.TimedOut -or (@($wg.UiSeen).Count -gt 0)) {
-            $null = Stop-WauConfigDeployStrayInstallerUi
+            $null = Stop-WauConfigDeployerStrayInstallerUi
             return [pscustomobject]@{
                 Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray())
                 FailReason = 'UI or timeout on winget list uninstall'; Matches = $matches
@@ -877,7 +877,7 @@ function Uninstall-WauConfigDeployWingetListMatches {
     }
 }
 
-function Uninstall-WauConfigDeployStoreMsixSilent {
+function Uninstall-WauConfigDeployerStoreMsixSilent {
     <#
     .SYNOPSIS
       Remove Store/MSIX packages discovered by winget list name search, then Appx fallback.
@@ -896,15 +896,15 @@ function Uninstall-WauConfigDeployStoreMsixSilent {
     $uiAny = New-Object System.Collections.ArrayList
     function Add-Act([string]$m) { [void]$actions.Add($m) }
 
-    Stop-WauConfigDeployNamedProcesses -Names $KillProcesses
+    Stop-WauConfigDeployerNamedProcesses -Names $KillProcesses
     Add-Act ("killed {0}" -f ($KillProcesses -join ','))
 
     $query = $NameQuery
-    if (-not $query) { $query = ConvertFrom-WauConfigDeployDisplayNameQuery -DisplayNameMatch $DisplayNameMatch }
+    if (-not $query) { $query = ConvertFrom-WauConfigDeployerDisplayNameQuery -DisplayNameMatch $DisplayNameMatch }
     if (-not $query) { $query = 'firefox' }
     $includeEsr = ($Id -match '(?i)ESR') -or ($query -match '(?i)esr')
 
-    $search = Uninstall-WauConfigDeployWingetListMatches -Query $query -IncludeEsr:$includeEsr -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+    $search = Uninstall-WauConfigDeployerWingetListMatches -Query $query -IncludeEsr:$includeEsr -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
     foreach ($a in @($search.Actions)) { Add-Act $a }
     foreach ($u in @($search.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
     if (-not $search.Ok) {
@@ -914,19 +914,19 @@ function Uninstall-WauConfigDeployStoreMsixSilent {
     if ($Id -and -not (@($search.Matches) | Where-Object { $_.Id -eq $Id })) {
         Add-Act "winget uninstall listed id $Id"
         $src = ''
-        if (Test-WauConfigDeployStoreProductId -Id $Id) { $src = 'msstore' }
-        $wg = Invoke-WauConfigDeploySilentWingetUninstall -Id $Id -Source $src -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+        if (Test-WauConfigDeployerStoreProductId -Id $Id) { $src = 'msstore' }
+        $wg = Invoke-WauConfigDeployerSilentWingetUninstall -Id $Id -Source $src -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
         foreach ($u in @($wg.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
         Add-Act ("winget listed-id exit={0}" -f $wg.ExitCode)
         if ($wg.TimedOut -or (@($wg.UiSeen).Count -gt 0)) {
-            $null = Stop-WauConfigDeployStrayInstallerUi
+            $null = Stop-WauConfigDeployerStrayInstallerUi
             return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = 'UI or timeout on winget listed id' }
         }
     }
 
     $appx = $AppxName
-    if (-not $appx) { $appx = Get-WauConfigDeployKnownStoreAppxName -Id $Id }
-    $parsed = ConvertFrom-WauConfigDeployMsixPackageId -Id $Id
+    if (-not $appx) { $appx = Get-WauConfigDeployerKnownStoreAppxName -Id $Id }
+    $parsed = ConvertFrom-WauConfigDeployerMsixPackageId -Id $Id
     $family = $PackageFamilyName
     if ($parsed) {
         if (-not $appx) { $appx = $parsed.Name }
@@ -934,22 +934,22 @@ function Uninstall-WauConfigDeployStoreMsixSilent {
     }
     if (-not $family -and $appx -eq 'Mozilla.Firefox') { $family = 'Mozilla.Firefox_n80bbvh6b1yt2' }
 
-    foreach ($a in @(Uninstall-WauConfigDeployAppxPackages -Name $appx -PackageFamilyName $family -DisplayNameMatch $DisplayNameMatch)) {
+    foreach ($a in @(Uninstall-WauConfigDeployerAppxPackages -Name $appx -PackageFamilyName $family -DisplayNameMatch $DisplayNameMatch)) {
         Add-Act $a
     }
 
-    $left = @(Get-WauConfigDeployRemainingInstalls -Id $Id -DisplayNameMatch $DisplayNameMatch -AppxName $appx -PackageFamilyName $family -NameQuery $query)
+    $left = @(Get-WauConfigDeployerRemainingInstalls -Id $Id -DisplayNameMatch $DisplayNameMatch -AppxName $appx -PackageFamilyName $family -NameQuery $query)
     $ok = ($left.Count -eq 0)
     if (-not $ok) { Add-Act ("still present: {0}" -f ($left -join ', ')) }
-    $stray = @(Get-WauConfigDeployVisibleUninstallerWindows)
+    $stray = @(Get-WauConfigDeployerVisibleUninstallerWindows)
     if ($stray.Count -gt 0) {
-        $null = Stop-WauConfigDeployStrayInstallerUi
+        $null = Stop-WauConfigDeployerStrayInstallerUi
         return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray() + ($stray | ForEach-Object { $_.MainWindowTitle })); FailReason = 'stray UI after Store/MSIX cleanup' }
     }
     return [pscustomobject]@{ Ok = $ok; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = $(if ($ok) { $null } else { 'Appx/winget leftovers' }) }
 }
 
-function Uninstall-WauConfigDeployFirefoxSilent {
+function Uninstall-WauConfigDeployerFirefoxSilent {
     <#
     .SYNOPSIS
       Ordered silent Firefox / Firefox ESR removal. Never shows UI.
@@ -969,7 +969,7 @@ function Uninstall-WauConfigDeployFirefoxSilent {
     function Add-Act([string]$m) { [void]$actions.Add($m) }
 
     $isEsr = ($Id -match 'ESR')
-    Stop-WauConfigDeployNamedProcesses -Names @('firefox', 'helper', 'maintenanceservice', 'maintenanceservice_installer', 'Un_A')
+    Stop-WauConfigDeployerNamedProcesses -Names @('firefox', 'helper', 'maintenanceservice', 'maintenanceservice_installer', 'Un_A')
     Add-Act 'killed firefox/helper/maintenance'
 
     $helpers = @(
@@ -983,11 +983,11 @@ function Uninstall-WauConfigDeployFirefoxSilent {
     foreach ($h in $helpers) {
         if ($h -and (Test-Path -LiteralPath $h)) {
             Add-Act "helper /S -> $h"
-            $r = Invoke-WauConfigDeployHiddenProcess -FilePath $h -ArgumentList @('/S') -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+            $r = Invoke-WauConfigDeployerHiddenProcess -FilePath $h -ArgumentList @('/S') -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
             foreach ($u in @($r.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
             Add-Act ("helper exit={0} ui={1} timeout={2}" -f $r.ExitCode, (($r.UiSeen) -join ';'), $r.TimedOut)
             if ($r.TimedOut -or (@($r.UiSeen).Count -gt 0)) {
-                $null = Stop-WauConfigDeployStrayInstallerUi
+                $null = Stop-WauConfigDeployerStrayInstallerUi
                 return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = 'UI or timeout on helper.exe' }
             }
         }
@@ -995,7 +995,7 @@ function Uninstall-WauConfigDeployFirefoxSilent {
 
     $match = $DisplayNameMatch
     if (-not $match) { $match = $(if ($isEsr) { 'Firefox ESR' } else { 'Mozilla Firefox' }) }
-    foreach ($hit in @(Get-WauConfigDeployArpEntries -DisplayNameMatch $match)) {
+    foreach ($hit in @(Get-WauConfigDeployerArpEntries -DisplayNameMatch $match)) {
         $quiet = [string]$hit.QuietUninstallString
         $us = [string]$hit.UninstallString
         $cmd = $null
@@ -1015,30 +1015,30 @@ function Uninstall-WauConfigDeployFirefoxSilent {
                 $cmdArgs = @('/S') + @($cmdArgs | Where-Object { $_ -and $_ -ne '/S' })
             }
             Add-Act "ARP silent $cmd $($cmdArgs -join ' ')"
-            $r = Invoke-WauConfigDeployHiddenProcess -FilePath $cmd -ArgumentList $cmdArgs -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+            $r = Invoke-WauConfigDeployerHiddenProcess -FilePath $cmd -ArgumentList $cmdArgs -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
             foreach ($u in @($r.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
             Add-Act ("ARP exit={0} ui={1}" -f $r.ExitCode, (($r.UiSeen) -join ';'))
             if ($r.TimedOut -or (@($r.UiSeen).Count -gt 0)) {
-                $null = Stop-WauConfigDeployStrayInstallerUi
+                $null = Stop-WauConfigDeployerStrayInstallerUi
                 return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = 'UI or timeout on ARP uninstall' }
             }
         }
         if ($hit.PSChildName -match '^\{[0-9A-Fa-f\-]+\}$') {
             Add-Act "msiexec /x $($hit.PSChildName) /qn"
-            $r = Invoke-WauConfigDeployHiddenProcess -FilePath "$env:SystemRoot\System32\msiexec.exe" `
+            $r = Invoke-WauConfigDeployerHiddenProcess -FilePath "$env:SystemRoot\System32\msiexec.exe" `
                 -ArgumentList @('/x', $hit.PSChildName, '/qn', '/norestart') -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
             foreach ($u in @($r.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
             Add-Act ("msiexec exit={0}" -f $r.ExitCode)
             if ($r.TimedOut -or (@($r.UiSeen).Count -gt 0)) {
-                $null = Stop-WauConfigDeployStrayInstallerUi
+                $null = Stop-WauConfigDeployerStrayInstallerUi
                 return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = 'UI or timeout on msiexec' }
             }
         }
     }
 
-    $query = ConvertFrom-WauConfigDeployDisplayNameQuery -DisplayNameMatch $match
+    $query = ConvertFrom-WauConfigDeployerDisplayNameQuery -DisplayNameMatch $match
     if (-not $query) { $query = $(if ($isEsr) { 'Firefox ESR' } else { 'Mozilla Firefox' }) }
-    $search = Uninstall-WauConfigDeployWingetListMatches -Query $query -IncludeEsr:$isEsr -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+    $search = Uninstall-WauConfigDeployerWingetListMatches -Query $query -IncludeEsr:$isEsr -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
     foreach ($a in @($search.Actions)) { Add-Act $a }
     foreach ($u in @($search.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
     if (-not $search.Ok) {
@@ -1046,14 +1046,14 @@ function Uninstall-WauConfigDeployFirefoxSilent {
     }
 
     if (-not $isEsr) {
-        foreach ($a in @(Uninstall-WauConfigDeployAppxPackages -Name 'Mozilla.Firefox' -PackageFamilyName 'Mozilla.Firefox_n80bbvh6b1yt2' -DisplayNameMatch 'Mozilla Firefox')) {
+        foreach ($a in @(Uninstall-WauConfigDeployerAppxPackages -Name 'Mozilla.Firefox' -PackageFamilyName 'Mozilla.Firefox_n80bbvh6b1yt2' -DisplayNameMatch 'Mozilla Firefox')) {
             Add-Act $a
         }
-        $store = Invoke-WauConfigDeploySilentWingetUninstall -Id '9NZVDKPMR9RD' -Source 'msstore' -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+        $store = Invoke-WauConfigDeployerSilentWingetUninstall -Id '9NZVDKPMR9RD' -Source 'msstore' -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
         Add-Act ("winget msstore 9NZVDKPMR9RD exit={0}" -f $store.ExitCode)
         foreach ($u in @($store.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
         if ($store.TimedOut -or (@($store.UiSeen).Count -gt 0)) {
-            $null = Stop-WauConfigDeployStrayInstallerUi
+            $null = Stop-WauConfigDeployerStrayInstallerUi
             return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = 'UI or timeout on Store Firefox winget' }
         }
     }
@@ -1082,18 +1082,18 @@ function Uninstall-WauConfigDeployFirefoxSilent {
 
     $appxName = $(if ($isEsr) { '' } else { 'Mozilla.Firefox' })
     $family = $(if ($isEsr) { '' } else { 'Mozilla.Firefox_n80bbvh6b1yt2' })
-    $left = @(Get-WauConfigDeployRemainingInstalls -Id $Id -DisplayNameMatch $match -AppxName $appxName -PackageFamilyName $family -NameQuery $query)
+    $left = @(Get-WauConfigDeployerRemainingInstalls -Id $Id -DisplayNameMatch $match -AppxName $appxName -PackageFamilyName $family -NameQuery $query)
     $ok = ($left.Count -eq 0)
     if (-not $ok) { Add-Act ("still present: {0}" -f ($left -join ', ')) }
-    $stray = @(Get-WauConfigDeployVisibleUninstallerWindows)
+    $stray = @(Get-WauConfigDeployerVisibleUninstallerWindows)
     if ($stray.Count -gt 0) {
-        $null = Stop-WauConfigDeployStrayInstallerUi
+        $null = Stop-WauConfigDeployerStrayInstallerUi
         return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray() + ($stray | ForEach-Object { $_.MainWindowTitle })); FailReason = 'stray UI after cleanup' }
     }
     return [pscustomobject]@{ Ok = $ok; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = $(if ($ok) { $null } else { 'ARP/Appx/winget leftovers' }) }
 }
 
-function Uninstall-WauConfigDeployAdobeReaderSilent {
+function Uninstall-WauConfigDeployerAdobeReaderSilent {
     <#
     .SYNOPSIS
       Ordered silent Adobe Acrobat Reader removal. Never shows UI.
@@ -1107,54 +1107,54 @@ function Uninstall-WauConfigDeployAdobeReaderSilent {
     $uiAny = New-Object System.Collections.ArrayList
     function Add-Act([string]$m) { [void]$actions.Add($m) }
 
-    Stop-WauConfigDeployNamedProcesses -Names @('AcroRd32', 'Acrobat', 'AdobeARM', 'armsvc', 'adobe_licensing_wf', 'AdobeDesktopService')
+    Stop-WauConfigDeployerNamedProcesses -Names @('AcroRd32', 'Acrobat', 'AdobeARM', 'armsvc', 'adobe_licensing_wf', 'AdobeDesktopService')
     Add-Act 'killed Acrobat/ARM processes'
 
-    $hits = @(Get-WauConfigDeployArpEntries -DisplayNameMatch 'Adobe Acrobat')
+    $hits = @(Get-WauConfigDeployerArpEntries -DisplayNameMatch 'Adobe Acrobat')
     foreach ($hit in $hits) {
         if ($hit.PSChildName -match '^\{[0-9A-Fa-f\-]+\}$') {
             Add-Act "msiexec /x $($hit.PSChildName) /qn ($($hit.DisplayName))"
-            $r = Invoke-WauConfigDeployHiddenProcess -FilePath "$env:SystemRoot\System32\msiexec.exe" `
+            $r = Invoke-WauConfigDeployerHiddenProcess -FilePath "$env:SystemRoot\System32\msiexec.exe" `
                 -ArgumentList @('/x', $hit.PSChildName, '/qn', '/norestart') -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
             foreach ($u in @($r.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
             Add-Act ("msiexec exit={0} ui={1}" -f $r.ExitCode, (($r.UiSeen) -join ';'))
             if ($r.TimedOut -or (@($r.UiSeen).Count -gt 0)) {
-                $null = Stop-WauConfigDeployStrayInstallerUi
+                $null = Stop-WauConfigDeployerStrayInstallerUi
                 return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = 'UI/timeout msiexec Adobe' }
             }
         }
     }
 
-    $search = Uninstall-WauConfigDeployWingetListMatches -Query 'Adobe Acrobat' -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+    $search = Uninstall-WauConfigDeployerWingetListMatches -Query 'Adobe Acrobat' -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
     foreach ($a in @($search.Actions)) { Add-Act $a }
     foreach ($u in @($search.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
     if (-not $search.Ok) {
         return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = $search.FailReason }
     }
 
-    $coreSearch = Uninstall-WauConfigDeployWingetListMatches -Query 'AdobeAcrobatReaderCoreAp' -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+    $coreSearch = Uninstall-WauConfigDeployerWingetListMatches -Query 'AdobeAcrobatReaderCoreAp' -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
     foreach ($a in @($coreSearch.Actions)) { Add-Act $a }
     foreach ($u in @($coreSearch.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
     if (-not $coreSearch.Ok) {
         return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = $coreSearch.FailReason }
     }
-    $storeReader = Invoke-WauConfigDeploySilentWingetUninstall -Id 'XPDP273C0XHQH2' -Source 'msstore' -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+    $storeReader = Invoke-WauConfigDeployerSilentWingetUninstall -Id 'XPDP273C0XHQH2' -Source 'msstore' -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
     Add-Act ("winget msstore XPDP273C0XHQH2 exit={0}" -f $storeReader.ExitCode)
     foreach ($u in @($storeReader.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
     if ($storeReader.TimedOut -or (@($storeReader.UiSeen).Count -gt 0)) {
-        $null = Stop-WauConfigDeployStrayInstallerUi
+        $null = Stop-WauConfigDeployerStrayInstallerUi
         return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = 'UI/timeout Store Adobe Reader' }
     }
-    foreach ($a in @(Uninstall-WauConfigDeployAppxPackages -Name 'AdobeAcrobatReaderCoreApp' -DisplayNameMatch 'AdobeAcrobatReaderCoreApp')) {
+    foreach ($a in @(Uninstall-WauConfigDeployerAppxPackages -Name 'AdobeAcrobatReaderCoreApp' -DisplayNameMatch 'AdobeAcrobatReaderCoreApp')) {
         Add-Act $a
     }
 
     if ($Id -match '64-bit') {
-        $wg32 = Invoke-WauConfigDeploySilentWingetUninstall -Id 'Adobe.Acrobat.Reader.32-bit' -TimeoutSeconds 120 -LogPath $LogPath
+        $wg32 = Invoke-WauConfigDeployerSilentWingetUninstall -Id 'Adobe.Acrobat.Reader.32-bit' -TimeoutSeconds 120 -LogPath $LogPath
         Add-Act ("winget 32-bit exit={0}" -f $wg32.ExitCode)
         foreach ($u in @($wg32.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
         if ($wg32.TimedOut -or (@($wg32.UiSeen).Count -gt 0)) {
-            $null = Stop-WauConfigDeployStrayInstallerUi
+            $null = Stop-WauConfigDeployerStrayInstallerUi
             return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = 'UI/timeout winget Adobe 32-bit' }
         }
     }
@@ -1186,19 +1186,19 @@ function Uninstall-WauConfigDeployAdobeReaderSilent {
         Add-Act "unregistered $($_.TaskPath)$($_.TaskName)"
     }
 
-    $left = @(Get-WauConfigDeployRemainingInstalls -Id $Id -DisplayNameMatch 'Adobe Acrobat' -AppxName 'AdobeAcrobatReaderCoreApp' -NameQuery 'Adobe Acrobat')
-    $left += @(Get-WauConfigDeployRemainingInstalls -Id 'XPDP273C0XHQH2' -DisplayNameMatch 'AdobeAcrobatReaderCoreApp' -AppxName 'AdobeAcrobatReaderCoreApp' -NameQuery 'AdobeAcrobatReaderCoreAp')
+    $left = @(Get-WauConfigDeployerRemainingInstalls -Id $Id -DisplayNameMatch 'Adobe Acrobat' -AppxName 'AdobeAcrobatReaderCoreApp' -NameQuery 'Adobe Acrobat')
+    $left += @(Get-WauConfigDeployerRemainingInstalls -Id 'XPDP273C0XHQH2' -DisplayNameMatch 'AdobeAcrobatReaderCoreApp' -AppxName 'AdobeAcrobatReaderCoreApp' -NameQuery 'AdobeAcrobatReaderCoreAp')
     $left = @($left | Select-Object -Unique)
     $ok = ($left.Count -eq 0)
-    $stray = @(Get-WauConfigDeployVisibleUninstallerWindows)
+    $stray = @(Get-WauConfigDeployerVisibleUninstallerWindows)
     if ($stray.Count -gt 0) {
-        $null = Stop-WauConfigDeployStrayInstallerUi
+        $null = Stop-WauConfigDeployerStrayInstallerUi
         return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = 'stray UI after Adobe cleanup' }
     }
     return [pscustomobject]@{ Ok = $ok; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = $(if ($ok) { $null } else { 'ARP leftovers' }) }
 }
 
-function Uninstall-WauConfigDeployGenericSilent {
+function Uninstall-WauConfigDeployerGenericSilent {
     param(
         [Parameter(Mandatory)][string]$Id,
         [string]$DisplayNameMatch = '',
@@ -1215,7 +1215,7 @@ function Uninstall-WauConfigDeployGenericSilent {
     $uiAny = New-Object System.Collections.ArrayList
     function Add-Act([string]$m) { [void]$actions.Add($m) }
 
-    Stop-WauConfigDeployNamedProcesses -Names $KillProcesses
+    Stop-WauConfigDeployerNamedProcesses -Names $KillProcesses
     Add-Act ("killed {0}" -f ($KillProcesses -join ','))
 
     foreach ($rel in $SilentUninstallRelPaths) {
@@ -1224,10 +1224,10 @@ function Uninstall-WauConfigDeployGenericSilent {
             $exe = Join-Path $root $rel
             if (Test-Path -LiteralPath $exe) {
                 Add-Act "$exe $($SilentArgs -join ' ')"
-                $r = Invoke-WauConfigDeployHiddenProcess -FilePath $exe -ArgumentList $SilentArgs -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+                $r = Invoke-WauConfigDeployerHiddenProcess -FilePath $exe -ArgumentList $SilentArgs -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
                 foreach ($u in @($r.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
                 if ($r.TimedOut -or (@($r.UiSeen).Count -gt 0)) {
-                    $null = Stop-WauConfigDeployStrayInstallerUi
+                    $null = Stop-WauConfigDeployerStrayInstallerUi
                     return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = "UI/timeout $exe" }
                 }
             }
@@ -1235,14 +1235,14 @@ function Uninstall-WauConfigDeployGenericSilent {
     }
 
     if ($DisplayNameMatch) {
-        foreach ($hit in @(Get-WauConfigDeployArpEntries -DisplayNameMatch $DisplayNameMatch)) {
+        foreach ($hit in @(Get-WauConfigDeployerArpEntries -DisplayNameMatch $DisplayNameMatch)) {
             if ($hit.PSChildName -match '^\{[0-9A-Fa-f\-]+\}$') {
-                $r = Invoke-WauConfigDeployHiddenProcess -FilePath "$env:SystemRoot\System32\msiexec.exe" `
+                $r = Invoke-WauConfigDeployerHiddenProcess -FilePath "$env:SystemRoot\System32\msiexec.exe" `
                     -ArgumentList @('/x', $hit.PSChildName, '/qn', '/norestart') -TimeoutSeconds $TimeoutSeconds
                 foreach ($u in @($r.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
                 Add-Act ("msiexec /x {0} exit={1}" -f $hit.PSChildName, $r.ExitCode)
                 if ($r.TimedOut -or (@($r.UiSeen).Count -gt 0)) {
-                    $null = Stop-WauConfigDeployStrayInstallerUi
+                    $null = Stop-WauConfigDeployerStrayInstallerUi
                     return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = 'UI/timeout msiexec' }
                 }
             }
@@ -1250,10 +1250,10 @@ function Uninstall-WauConfigDeployGenericSilent {
     }
 
     $query = $NameQuery
-    if (-not $query) { $query = ConvertFrom-WauConfigDeployDisplayNameQuery -DisplayNameMatch $DisplayNameMatch }
+    if (-not $query) { $query = ConvertFrom-WauConfigDeployerDisplayNameQuery -DisplayNameMatch $DisplayNameMatch }
     if ($query) {
         $includeEsr = ($Id -match '(?i)ESR') -or ($query -match '(?i)esr')
-        $search = Uninstall-WauConfigDeployWingetListMatches -Query $query -IncludeEsr:$includeEsr -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+        $search = Uninstall-WauConfigDeployerWingetListMatches -Query $query -IncludeEsr:$includeEsr -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
         foreach ($a in @($search.Actions)) { Add-Act $a }
         foreach ($u in @($search.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
         if (-not $search.Ok) {
@@ -1261,34 +1261,34 @@ function Uninstall-WauConfigDeployGenericSilent {
         }
     }
     else {
-        $wg = Invoke-WauConfigDeploySilentWingetUninstall -Id $Id -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+        $wg = Invoke-WauConfigDeployerSilentWingetUninstall -Id $Id -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
         foreach ($u in @($wg.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
         Add-Act ("winget exit={0}" -f $wg.ExitCode)
         if ($wg.TimedOut -or (@($wg.UiSeen).Count -gt 0)) {
-            $null = Stop-WauConfigDeployStrayInstallerUi
+            $null = Stop-WauConfigDeployerStrayInstallerUi
             return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = 'UI/timeout winget' }
         }
     }
 
     $appx = $AppxName
-    if (-not $appx) { $appx = Get-WauConfigDeployKnownStoreAppxName -Id $Id }
-    if ($appx -or $PackageFamilyName -or (Test-WauConfigDeployMsixWingetId -Id $Id) -or (Test-WauConfigDeployStoreProductId -Id $Id)) {
-        foreach ($a in @(Uninstall-WauConfigDeployAppxPackages -Name $appx -PackageFamilyName $PackageFamilyName -DisplayNameMatch $DisplayNameMatch)) {
+    if (-not $appx) { $appx = Get-WauConfigDeployerKnownStoreAppxName -Id $Id }
+    if ($appx -or $PackageFamilyName -or (Test-WauConfigDeployerMsixWingetId -Id $Id) -or (Test-WauConfigDeployerStoreProductId -Id $Id)) {
+        foreach ($a in @(Uninstall-WauConfigDeployerAppxPackages -Name $appx -PackageFamilyName $PackageFamilyName -DisplayNameMatch $DisplayNameMatch)) {
             Add-Act $a
         }
     }
 
-    $left = @(Get-WauConfigDeployRemainingInstalls -Id $Id -DisplayNameMatch $DisplayNameMatch -AppxName $appx -PackageFamilyName $PackageFamilyName -NameQuery $query)
+    $left = @(Get-WauConfigDeployerRemainingInstalls -Id $Id -DisplayNameMatch $DisplayNameMatch -AppxName $appx -PackageFamilyName $PackageFamilyName -NameQuery $query)
     $ok = ($left.Count -eq 0)
-    $stray = @(Get-WauConfigDeployVisibleUninstallerWindows)
+    $stray = @(Get-WauConfigDeployerVisibleUninstallerWindows)
     if ($stray.Count -gt 0) {
-        $null = Stop-WauConfigDeployStrayInstallerUi
+        $null = Stop-WauConfigDeployerStrayInstallerUi
         return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = 'stray UI' }
     }
     return [pscustomobject]@{ Ok = $ok; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = $(if ($ok) { $null } else { 'ARP/Appx/winget leftovers' }) }
 }
 
-function Install-WauConfigDeployAdobeReaderSilent {
+function Install-WauConfigDeployerAdobeReaderSilent {
     <#
     .SYNOPSIS
       Silent install Adobe Acrobat Reader 64-bit for tests (no bootstrapper UI).
@@ -1298,7 +1298,7 @@ function Install-WauConfigDeployAdobeReaderSilent {
         [int]$TimeoutSeconds = 600,
         [string]$LogPath = ''
     )
-    $winget = Get-WauConfigDeployWingetPath
+    $winget = Get-WauConfigDeployerWingetPath
     if (-not $winget) {
         return [pscustomobject]@{
             Ok = $false; ExitCode = -1; TimedOut = $false; DurationSeconds = 0
@@ -1318,13 +1318,13 @@ function Install-WauConfigDeployAdobeReaderSilent {
             -RedirectStandardOutput $stdout -RedirectStandardError $stderr
         $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
         while (-not $p.HasExited) {
-            foreach ($u in @(Get-WauConfigDeployVisibleUninstallerWindows)) {
+            foreach ($u in @(Get-WauConfigDeployerVisibleUninstallerWindows)) {
                 $key = "{0}|{1}" -f $u.ProcessName, $u.MainWindowTitle
                 if (-not ($uiSeen | Where-Object { $_ -eq $key })) { [void]$uiSeen.Add($key) }
             }
             if ((Get-Date) -ge $deadline) {
                 Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
-                $null = Stop-WauConfigDeployStrayInstallerUi
+                $null = Stop-WauConfigDeployerStrayInstallerUi
                 return [pscustomobject]@{
                     Ok = $false; ExitCode = -9; TimedOut = $true
                     DurationSeconds = [Math]::Round($sw.Elapsed.TotalSeconds, 1)
@@ -1336,7 +1336,7 @@ function Install-WauConfigDeployAdobeReaderSilent {
         }
         $sw.Stop()
         if (@($uiSeen).Count -gt 0) {
-            $null = Stop-WauConfigDeployStrayInstallerUi
+            $null = Stop-WauConfigDeployerStrayInstallerUi
             return [pscustomobject]@{
                 Ok = $false; ExitCode = [int]$p.ExitCode; TimedOut = $false
                 DurationSeconds = [Math]::Round($sw.Elapsed.TotalSeconds, 1)

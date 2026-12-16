@@ -50,33 +50,33 @@ function Resolve-RemovalPackageRoot {
         $candidates += (Split-Path -Parent $script:CapturedScriptRoot)
     }
     $programData = if ($env:ProgramData) { $env:ProgramData } else { '/tmp/ProgramData' }
-    $candidates += (Join-Path $programData 'WauConfigDeploy')
+    $candidates += (Join-Path $programData 'WauConfigDeployer')
     foreach ($c in $candidates) {
         if ([string]::IsNullOrWhiteSpace($c)) { continue }
         if ((Test-Path -LiteralPath (Join-Path $c 'version.json')) -or
             (Test-Path -LiteralPath (Join-Path $c 'removal_list.json')) -or
-            (Test-Path -LiteralPath (Join-Path $c 'Shared\WauConfigDeploy.Config.ps1'))) {
+            (Test-Path -LiteralPath (Join-Path $c 'Shared\WauConfigDeployer.Config.ps1'))) {
             return $c
         }
     }
-    throw 'Could not locate WAU Config Deploy package root or ProgramData\WauConfigDeploy.'
+    throw 'Could not locate WAU Config Deployer package root or ProgramData\WauConfigDeployer.'
 }
 
 try {
     $root = Resolve-RemovalPackageRoot -Hint $PackageRoot
     $shared = Join-Path $root 'Shared'
-    if (-not (Test-Path -LiteralPath (Join-Path $shared 'WauConfigDeploy.Config.ps1'))) {
+    if (-not (Test-Path -LiteralPath (Join-Path $shared 'WauConfigDeployer.Config.ps1'))) {
         $parent = Split-Path -Parent $root
         $shared = Join-Path $parent 'Shared'
-        if (Test-Path -LiteralPath (Join-Path $shared 'WauConfigDeploy.Config.ps1')) { $root = $parent }
+        if (Test-Path -LiteralPath (Join-Path $shared 'WauConfigDeployer.Config.ps1')) { $root = $parent }
     }
-    . (Join-Path $shared 'WauConfigDeploy.Paths.ps1')
-    . (Join-Path $shared 'WauConfigDeploy.Config.ps1')
-    . (Join-Path $shared 'WauConfigDeploy.SilentUninstall.ps1')
-    $notifyScript = Join-Path $shared 'WauConfigDeploy.Notify.ps1'
+    . (Join-Path $shared 'WauConfigDeployer.Paths.ps1')
+    . (Join-Path $shared 'WauConfigDeployer.Config.ps1')
+    . (Join-Path $shared 'WauConfigDeployer.SilentUninstall.ps1')
+    $notifyScript = Join-Path $shared 'WauConfigDeployer.Notify.ps1'
     if (Test-Path -LiteralPath $notifyScript) { . $notifyScript }
 
-    $paths = Get-WauConfigDeployPathBag
+    $paths = Get-WauConfigDeployerPathBag
     New-Item -ItemType Directory -Path $paths.LogDirectory -Force | Out-Null
     $logPath = Join-Path $paths.LogDirectory 'removal.log'
 
@@ -94,8 +94,8 @@ try {
         exit 2
     }
 
-    $listObj = Read-WauConfigDeployJsonFile -Path $RemovalListPath
-    $lv = Test-WauConfigDeployRemovalList -RemovalList $listObj
+    $listObj = Read-WauConfigDeployerJsonFile -Path $RemovalListPath
+    $lv = Test-WauConfigDeployerRemovalList -RemovalList $listObj
     if (-not $lv.IsValid) {
         Write-RemovalLog ("removal list invalid: " + ($lv.Errors -join '; ')) 'ERROR' $logPath
         exit 2
@@ -108,14 +108,14 @@ try {
 
     $cfg = $null
     $cfgPath = if (Test-Path -LiteralPath $paths.ConfigPath) { $paths.ConfigPath } elseif (Test-Path -LiteralPath (Join-Path $root 'config\config.json')) { Join-Path $root 'config\config.json' } else { $null }
-    if ($cfgPath) { $cfg = Read-WauConfigDeployConfig -Path $cfgPath }
+    if ($cfgPath) { $cfg = Read-WauConfigDeployerConfig -Path $cfgPath }
 
     # Keep WAU exclude list in sync with explicit excludes + seriesMaps; do not add removal IDs
     if ($cfg) {
-        $excluded = @(Get-WauConfigDeployExcludedIds -Config $cfg)
-        $wauDir = Resolve-WauConfigDeployWauInstallDir
+        $excluded = @(Get-WauConfigDeployerExcludedIds -Config $cfg)
+        $wauDir = Resolve-WauConfigDeployerWauInstallDir
         if (Test-Path -LiteralPath $wauDir) {
-            $null = Write-WauConfigDeployListFile -Path (Join-Path $wauDir 'excluded_apps.txt') -Ids $excluded
+            $null = Write-WauConfigDeployerListFile -Path (Join-Path $wauDir 'excluded_apps.txt') -Ids $excluded
             Write-RemovalLog "Refreshed excluded_apps.txt from excludedApps and seriesMaps" 'INFO' $logPath
         }
     }
@@ -123,7 +123,7 @@ try {
     $failures = 0
     $notifiedProducts = @{}
     foreach ($app in $apps) {
-        $entry = ConvertTo-WauConfigDeployHashtable $app
+        $entry = ConvertTo-WauConfigDeployerHashtable $app
         $id = [string]$entry.id
         if ([string]::IsNullOrWhiteSpace($id)) { continue }
         $displayMatch = ''
@@ -134,9 +134,9 @@ try {
         if ($entry.packageFamilyName) { $pkgFamily = [string]$entry.packageFamilyName }
         $nameQuery = ''
         if ($entry.wingetNameQuery) { $nameQuery = [string]$entry.wingetNameQuery }
-        elseif ($displayMatch) { $nameQuery = ConvertFrom-WauConfigDeployDisplayNameQuery -DisplayNameMatch $displayMatch }
+        elseif ($displayMatch) { $nameQuery = ConvertFrom-WauConfigDeployerDisplayNameQuery -DisplayNameMatch $displayMatch }
 
-        $present = @(Get-WauConfigDeployRemainingInstalls -Id $id -DisplayNameMatch $displayMatch -AppxName $appxName -PackageFamilyName $pkgFamily -NameQuery $nameQuery)
+        $present = @(Get-WauConfigDeployerRemainingInstalls -Id $id -DisplayNameMatch $displayMatch -AppxName $appxName -PackageFamilyName $pkgFamily -NameQuery $nameQuery)
         if ($present.Count -eq 0) {
             Write-RemovalLog "$id not installed (ARP/winget/Appx); skip" 'INFO' $logPath
             continue
@@ -145,7 +145,7 @@ try {
         $appName = $id
         if ($displayMatch) {
             try {
-                $hit = @(Get-WauConfigDeployArpEntries -DisplayNameMatch $displayMatch | Select-Object -First 1)
+                $hit = @(Get-WauConfigDeployerArpEntries -DisplayNameMatch $displayMatch | Select-Object -First 1)
                 if ($hit -and $hit[0].DisplayName) { $appName = [string]$hit[0].DisplayName }
             }
             catch { }
@@ -156,8 +156,8 @@ try {
 
         $notify = $null
         try {
-            if (Get-Command Get-WauConfigDeployRemovalNotifySettings -ErrorAction SilentlyContinue) {
-                $notify = Get-WauConfigDeployRemovalNotifySettings -Config $cfg -AppEntry $entry -AppDisplayName $appName -AppId $id
+            if (Get-Command Get-WauConfigDeployerRemovalNotifySettings -ErrorAction SilentlyContinue) {
+                $notify = Get-WauConfigDeployerRemovalNotifySettings -Config $cfg -AppEntry $entry -AppDisplayName $appName -AppId $id
             }
         }
         catch {
@@ -168,10 +168,10 @@ try {
         switch -Regex ($id) {
             '^Mozilla\.Firefox(\.ESR)?$' {
                 $fid = if ($id -match 'ESR') { 'Mozilla.Firefox.ESR' } else { 'Mozilla.Firefox' }
-                $outcome = Uninstall-WauConfigDeployFirefoxSilent -Id $fid -DisplayNameMatch $displayMatch -LogPath $logPath -TimeoutSeconds 240
+                $outcome = Uninstall-WauConfigDeployerFirefoxSilent -Id $fid -DisplayNameMatch $displayMatch -LogPath $logPath -TimeoutSeconds 240
             }
             '^(9NZVDKPMR9RD|MSIX\\Mozilla\.Firefox_)' {
-                $outcome = Uninstall-WauConfigDeployStoreMsixSilent -Id $id `
+                $outcome = Uninstall-WauConfigDeployerStoreMsixSilent -Id $id `
                     -DisplayNameMatch $(if ($displayMatch) { $displayMatch } else { 'Mozilla Firefox' }) `
                     -AppxName $(if ($appxName) { $appxName } else { 'Mozilla.Firefox' }) `
                     -PackageFamilyName $(if ($pkgFamily) { $pkgFamily } else { 'Mozilla.Firefox_n80bbvh6b1yt2' }) `
@@ -180,10 +180,10 @@ try {
                     -LogPath $logPath -TimeoutSeconds 240
             }
             '^Adobe\.Acrobat\.Reader' {
-                $outcome = Uninstall-WauConfigDeployAdobeReaderSilent -Id $id -LogPath $logPath -TimeoutSeconds 360
+                $outcome = Uninstall-WauConfigDeployerAdobeReaderSilent -Id $id -LogPath $logPath -TimeoutSeconds 360
             }
             '^(?i)(XPDP273C0XHQH2|MSIX\\AdobeAcrobatReaderCoreApp)' {
-                $outcome = Uninstall-WauConfigDeployStoreMsixSilent -Id $id `
+                $outcome = Uninstall-WauConfigDeployerStoreMsixSilent -Id $id `
                     -DisplayNameMatch $(if ($displayMatch) { $displayMatch } else { 'AdobeAcrobatReaderCoreApp' }) `
                     -AppxName $(if ($appxName) { $appxName } else { 'AdobeAcrobatReaderCoreApp' }) `
                     -PackageFamilyName $(if ($pkgFamily) { $pkgFamily } else { 'AdobeAcrobatReaderCoreApp_33qsgwvbcw8mw' }) `
@@ -192,7 +192,7 @@ try {
                     -LogPath $logPath -TimeoutSeconds 240
             }
             '^Notepad\+\+\.Notepad\+\+$' {
-                $outcome = Uninstall-WauConfigDeployGenericSilent -Id $id `
+                $outcome = Uninstall-WauConfigDeployerGenericSilent -Id $id `
                     -DisplayNameMatch 'Notepad\+\+' `
                     -KillProcesses @('notepad++') `
                     -SilentUninstallRelPaths @('Notepad++\uninstall.exe') `
@@ -201,7 +201,7 @@ try {
                     -LogPath $logPath -TimeoutSeconds 180
             }
             '^7zip\.7zip$' {
-                $outcome = Uninstall-WauConfigDeployGenericSilent -Id $id `
+                $outcome = Uninstall-WauConfigDeployerGenericSilent -Id $id `
                     -DisplayNameMatch '7-Zip' `
                     -KillProcesses @('7zFM', '7zG', '7z') `
                     -SilentUninstallRelPaths @('7-Zip\Uninstall.exe') `
@@ -210,7 +210,7 @@ try {
                     -LogPath $logPath -TimeoutSeconds 180
             }
             '^RARLab\.WinRAR$' {
-                $outcome = Uninstall-WauConfigDeployGenericSilent -Id $id `
+                $outcome = Uninstall-WauConfigDeployerGenericSilent -Id $id `
                     -DisplayNameMatch $(if ($displayMatch) { $displayMatch } else { 'WinRAR' }) `
                     -KillProcesses @('WinRAR', 'Rar', 'UnRAR') `
                     -SilentUninstallRelPaths @('WinRAR\uninstall.exe') `
@@ -221,8 +221,8 @@ try {
             default {
                 $kills = @()
                 if ($entry.killProcesses) { $kills = @($entry.killProcesses | Where-Object { $_ }) }
-                if ((Test-WauConfigDeployMsixWingetId -Id $id) -or (Test-WauConfigDeployStoreProductId -Id $id) -or $appxName) {
-                    $outcome = Uninstall-WauConfigDeployStoreMsixSilent -Id $id `
+                if ((Test-WauConfigDeployerMsixWingetId -Id $id) -or (Test-WauConfigDeployerStoreProductId -Id $id) -or $appxName) {
+                    $outcome = Uninstall-WauConfigDeployerStoreMsixSilent -Id $id `
                         -DisplayNameMatch $displayMatch `
                         -AppxName $appxName `
                         -PackageFamilyName $pkgFamily `
@@ -231,7 +231,7 @@ try {
                         -LogPath $logPath -TimeoutSeconds 240
                 }
                 else {
-                    $outcome = Uninstall-WauConfigDeployGenericSilent -Id $id `
+                    $outcome = Uninstall-WauConfigDeployerGenericSilent -Id $id `
                         -DisplayNameMatch $displayMatch `
                         -KillProcesses $kills `
                         -AppxName $appxName `
@@ -247,23 +247,23 @@ try {
         }
         if (@($outcome.UiSeen).Count -gt 0) {
             Write-RemovalLog "${id}: UI detected: $($outcome.UiSeen -join '; ')" 'ERROR' $logPath
-            $null = Stop-WauConfigDeployStrayInstallerUi -LogPath $logPath
+            $null = Stop-WauConfigDeployerStrayInstallerUi -LogPath $logPath
             $failures++
             continue
         }
 
-        $left = @(Get-WauConfigDeployRemainingInstalls -Id $id -DisplayNameMatch $displayMatch -AppxName $appxName -PackageFamilyName $pkgFamily -NameQuery $nameQuery)
+        $left = @(Get-WauConfigDeployerRemainingInstalls -Id $id -DisplayNameMatch $displayMatch -AppxName $appxName -PackageFamilyName $pkgFamily -NameQuery $nameQuery)
         if ($left.Count -eq 0) {
             Write-RemovalLog "$id removed OK (silent)" 'INFO' $logPath
-            $product = Get-WauConfigDeployRemovalProductKey -Id $id -DisplayNameMatch $displayMatch -AppxName $appxName -NameQuery $nameQuery
+            $product = Get-WauConfigDeployerRemovalProductKey -Id $id -DisplayNameMatch $displayMatch -AppxName $appxName -NameQuery $nameQuery
             try {
                 if ($notify -and $notify.Enabled -and $notify.NotifyAfter -and
-                    (Get-Command Send-WauConfigDeployRemovalNotify -ErrorAction SilentlyContinue)) {
+                    (Get-Command Send-WauConfigDeployerRemovalNotify -ErrorAction SilentlyContinue)) {
                     if ($notifiedProducts.ContainsKey($product)) {
                         Write-RemovalLog "${id}: notify-after skipped; product $product already notified" 'INFO' $logPath
                     }
                     else {
-                        $n2 = Send-WauConfigDeployRemovalNotify -Title $notify.Title -Message $notify.MessageAfter -MessageType 'success' -TimeoutSeconds 5
+                        $n2 = Send-WauConfigDeployerRemovalNotify -Title $notify.Title -Message $notify.MessageAfter -MessageType 'success' -TimeoutSeconds 5
                         $notifiedProducts[$product] = $true
                         Write-RemovalLog "${id}: notify-after method=$($n2.Method) ok=$($n2.Ok)" 'INFO' $logPath
                     }

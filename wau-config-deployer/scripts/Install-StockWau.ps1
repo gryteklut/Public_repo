@@ -42,13 +42,13 @@ try {
         if ($hint) { $bootstrapRoot = Split-Path -Parent $hint }
     }
 
-    . (Join-Path (Join-Path $bootstrapRoot 'Shared') 'WauConfigDeploy.Paths.ps1')
-    . (Join-Path (Join-Path $bootstrapRoot 'Shared') 'WauConfigDeploy.Config.ps1')
+    . (Join-Path (Join-Path $bootstrapRoot 'Shared') 'WauConfigDeployer.Paths.ps1')
+    . (Join-Path (Join-Path $bootstrapRoot 'Shared') 'WauConfigDeployer.Config.ps1')
 
-    $root = Resolve-WauConfigDeployPackageRoot -PackageRoot $PackageRoot -ScriptRoot $script:CapturedScriptRoot -InvocationPath $script:InvocationPath -CommandPath $script:CommandPath
+    $root = Resolve-WauConfigDeployerPackageRoot -PackageRoot $PackageRoot -ScriptRoot $script:CapturedScriptRoot -InvocationPath $script:InvocationPath -CommandPath $script:CommandPath
     $configPath = Join-Path $root 'config\config.json'
-    $config = Read-WauConfigDeployConfig -Path $configPath
-    $validation = Test-WauConfigDeployConfig -Config $config
+    $config = Read-WauConfigDeployerConfig -Path $configPath
+    $validation = Test-WauConfigDeployerConfig -Config $config
     if (-not $validation.IsValid) {
         Write-InstallLog ("Config invalid: " + ($validation.Errors -join '; ')) 'ERROR'
         exit 2
@@ -57,8 +57,8 @@ try {
     $removal = $null
     $removalPath = Join-Path $root 'config\removal_list.json'
     if (Test-Path -LiteralPath $removalPath) {
-        $removal = Read-WauConfigDeployJsonFile -Path $removalPath
-        $rv = Test-WauConfigDeployRemovalList -RemovalList $removal
+        $removal = Read-WauConfigDeployerJsonFile -Path $removalPath
+        $rv = Test-WauConfigDeployerRemovalList -RemovalList $removal
         if (-not $rv.IsValid) {
             Write-InstallLog ("removal_list invalid: " + ($rv.Errors -join '; ')) 'ERROR'
             exit 2
@@ -68,7 +68,7 @@ try {
     if (-not $SkipWauInstall) {
         $ver = Get-Content -LiteralPath (Join-Path $root 'version.json') -Raw | ConvertFrom-Json
         $wau = $ver.wau
-        $stageDir = Join-Path $env:TEMP 'WauConfigDeploy-Msi'
+        $stageDir = Join-Path $env:TEMP 'WauConfigDeployer-Msi'
         New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
         $msiPath = Join-Path $stageDir 'WAU.msi'
 
@@ -83,14 +83,14 @@ try {
             Write-InstallLog "SHA256 OK: $hash"
         }
 
-        $excluded = @(Get-WauConfigDeployExcludedIds -Config $config)
-        $included = @(Get-WauConfigDeployIncludedIds -Config $config)
-        $null = Write-WauConfigDeployListFile -Path (Join-Path $stageDir 'excluded_apps.txt') -Ids $excluded
+        $excluded = @(Get-WauConfigDeployerExcludedIds -Config $config)
+        $included = @(Get-WauConfigDeployerIncludedIds -Config $config)
+        $null = Write-WauConfigDeployerListFile -Path (Join-Path $stageDir 'excluded_apps.txt') -Ids $excluded
         if ($included.Count -gt 0) {
-            $null = Write-WauConfigDeployListFile -Path (Join-Path $stageDir 'included_apps.txt') -Ids $included
+            $null = Write-WauConfigDeployerListFile -Path (Join-Path $stageDir 'included_apps.txt') -Ids $included
         }
 
-        $props = Get-WauConfigDeployMsiPropertyMap -Config $config
+        $props = Get-WauConfigDeployerMsiPropertyMap -Config $config
         $msiArgs = @('/i', "`"$msiPath`"", '/qn')
         foreach ($k in $props.Keys) {
             $msiArgs += ('{0}={1}' -f $k, $props[$k])
@@ -108,12 +108,12 @@ try {
         Write-InstallLog 'SkipWauInstall set — applying package files onto existing WAU'
     }
 
-    $apply = Join-Path $root 'scripts\Apply-WauConfigDeploy.ps1'
+    $apply = Join-Path $root 'scripts\Apply-WauConfigDeployer.ps1'
     Write-InstallLog "Running $apply"
     $applyArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $apply, '-PackageRoot', $root)
     $ap = Start-Process -FilePath 'powershell.exe' -ArgumentList $applyArgs -Wait -PassThru -NoNewWindow
     if ($ap.ExitCode -ne 0) {
-        throw "Apply-WauConfigDeploy.ps1 exit $($ap.ExitCode)"
+        throw "Apply-WauConfigDeployer.ps1 exit $($ap.ExitCode)"
     }
 
     $reg = Join-Path $root 'scripts\Register-RemovalTask.ps1'
@@ -124,7 +124,7 @@ try {
         throw "Register-RemovalTask.ps1 exit $($rp.ExitCode)"
     }
 
-    Write-InstallLog 'Stock WAU install + WAU Config Deploy apply succeeded'
+    Write-InstallLog 'Stock WAU install + WAU Config Deployer apply succeeded'
     exit 0
 }
 catch {
