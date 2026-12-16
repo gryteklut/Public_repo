@@ -68,6 +68,27 @@ function Get-WauConfigDeployerPathBag {
     return Get-WauConfigDeployerDefaultPathBag
 }
 
+function New-WauConfigDeployerSecureDirectory {
+    <#
+    .SYNOPSIS
+      Create or reset a folder that only SYSTEM and Administrators can change. Users get read and execute.
+      A planted junction is removed (not followed). -Empty also removes existing content.
+      icacls never runs with /T because /T follows junctions.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path, [switch]$Empty)
+    $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+    if ($item) {
+        $isLink = [bool]($item.Attributes -band [IO.FileAttributes]::ReparsePoint)
+        if ($isLink -or $Empty) { [IO.Directory]::Delete($Path, -not $isLink) }
+    }
+    New-Item -ItemType Directory -Path $Path -Force | Out-Null
+    & icacls.exe $Path /setowner '*S-1-5-32-544' /C /Q | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "icacls /setowner failed on $Path (exit $LASTEXITCODE)" }
+    & icacls.exe $Path /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' /C /Q | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "icacls /grant failed on $Path (exit $LASTEXITCODE)" }
+}
+
 function Resolve-WauConfigDeployerPackageRoot {
     [CmdletBinding()]
     param(

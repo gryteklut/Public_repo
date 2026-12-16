@@ -42,8 +42,6 @@ param(
     # true = zip hash is optional (GitHub branch archives change). Set false and fill ExpectedSha256 to pin.
     [bool]$SkipHashCheck = $true,
 
-    [string]$WorkRoot = '',
-
     [string]$PackageFolderName = 'wau-config-deployer'
 )
 
@@ -66,25 +64,14 @@ function Test-WauConfigDeployerPackageRoot {
 }
 
 function Find-PackageRoot {
+    # Fixed candidates only: <root>, <root>\<name>, <root>\<single top folder>\<name> (GitHub archive).
     param([string]$Root, [string]$PreferName)
-    if (Test-WauConfigDeployerPackageRoot -Path $Root) {
-        return (Resolve-Path -LiteralPath $Root).Path
+    $candidates = @($Root, (Join-Path $Root $PreferName))
+    $top = @(Get-ChildItem -LiteralPath $Root -Directory -Force -ErrorAction SilentlyContinue)
+    if ($top.Count -eq 1) { $candidates += Join-Path $top[0].FullName $PreferName }
+    foreach ($c in $candidates) {
+        if (Test-WauConfigDeployerPackageRoot -Path $c) { return (Resolve-Path -LiteralPath $c).Path }
     }
-    if ($PreferName) {
-        $direct = Join-Path $Root $PreferName
-        if (Test-WauConfigDeployerPackageRoot -Path $direct) {
-            return (Resolve-Path -LiteralPath $direct).Path
-        }
-    }
-    $hits = @(
-        Get-ChildItem -LiteralPath $Root -Recurse -Filter 'version.json' -File -ErrorAction SilentlyContinue |
-            Where-Object { Test-WauConfigDeployerPackageRoot -Path $_.Directory.FullName }
-    )
-    if ($PreferName) {
-        $preferred = $hits | Where-Object { $_.Directory.Name -eq $PreferName } | Select-Object -First 1
-        if ($preferred) { return $preferred.Directory.FullName }
-    }
-    if ($hits.Count -gt 0) { return $hits[0].Directory.FullName }
     return $null
 }
 
@@ -140,13 +127,17 @@ try {
         }
     }
     else {
-        if (-not $WorkRoot) {
-            $WorkRoot = Join-Path $env:TEMP 'WauConfigDeployer-Bootstrap'
-        }
-        if (Test-Path -LiteralPath $WorkRoot) {
-            Remove-Item -LiteralPath $WorkRoot -Recurse -Force
-        }
-        New-Item -ItemType Directory -Path $WorkRoot -Force | Out-Null
+        # Same rules as New-WauConfigDeployerSecureDirectory in Shared\WauConfigDeployer.Paths.ps1:
+        # drop a planted junction, owner Administrators, SYSTEM/Administrators full, Users read. No icacls /T.
+        $base = Join-Path $env:ProgramData 'WauConfigDeployer-Bootstrap'
+        $item = Get-Item -LiteralPath $base -Force -ErrorAction SilentlyContinue
+        if ($item) { [IO.Directory]::Delete($base, -not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) }
+        New-Item -ItemType Directory -Path $base -Force | Out-Null
+        & icacls.exe $base /setowner '*S-1-5-32-544' /C /Q | Out-Null
+        & icacls.exe $base /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' /C /Q | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "icacls failed on $base (exit $LASTEXITCODE)" }
+        $WorkRoot = Join-Path $base ([guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $WorkRoot | Out-Null
         $zipPath = Join-Path $WorkRoot 'package.zip'
         $extractDir = Join-Path $WorkRoot 'extract'
         New-Item -ItemType Directory -Path $extractDir -Force | Out-Null

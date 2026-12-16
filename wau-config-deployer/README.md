@@ -63,6 +63,8 @@ Run elevated (SYSTEM or Administrator). Timeout ≥ 1800 s on first install (WAU
 - Also accepts a local zip path or a local package folder.
 - `ExpectedSha256` — optional pin. When set, the zip hash is always checked.
 - `SkipHashCheck` — default `$true` because GitHub branch archives change. Set `$false` and fill `ExpectedSha256` to pin.
+- No release zip is published. For production, build your own zip of `wau-config-deployer/` with your config, host it, point `PackageZipUrl` at it, and set `ExpectedSha256`.
+- Work folders are `ProgramData\WauConfigDeployer-Bootstrap\<guid>` and `ProgramData\WauConfigDeployer\staging\<guid>`. Both are reset to SYSTEM/Administrators-only write access on each run.
 
 **Remote one-liner.** Downloads only `Bootstrap-WauConfigDeployer.ps1` from `Public_repo` `main`, then runs it. The one-liner does not pass `PackageZipUrl`; the script uses the top default.
 

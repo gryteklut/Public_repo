@@ -195,8 +195,9 @@ try {
 
     $root = Resolve-WauConfigDeployerPackageRoot -PackageRoot $PackageRoot -ScriptRoot $script:CapturedScriptRoot -InvocationPath $script:InvocationPath -CommandPath $script:CommandPath
     $paths = Get-WauConfigDeployerPathBag
-    New-Item -ItemType Directory -Path $paths.PolicyRoot -Force | Out-Null
-    New-Item -ItemType Directory -Path $paths.LogDirectory -Force | Out-Null
+    if ($root.TrimEnd('\') -eq $paths.PolicyRoot.TrimEnd('\')) { throw "PackageRoot must not be $($paths.PolicyRoot). Run Apply from the package folder." }
+    New-WauConfigDeployerSecureDirectory -Path $paths.PolicyRoot
+    New-WauConfigDeployerSecureDirectory -Path $paths.LogDirectory
     $logPath = Join-Path $paths.LogDirectory 'deploy.log'
 
     $config = Read-WauConfigDeployerConfig -Path (Join-Path $root 'config\config.json')
@@ -223,18 +224,24 @@ try {
     }
     Write-ApplyLog "WAU install dir=$wauDir" 'INFO' $logPath
 
-    # Persist package copies for later apply / removal runs
-    Copy-Item -LiteralPath (Join-Path $root 'config\config.json') -Destination $paths.ConfigPath -Force
-    if (Test-Path -LiteralPath $removalSrc) {
-        Copy-Item -LiteralPath $removalSrc -Destination $paths.RemovalListPath -Force
+    # Persist package copies for later apply / removal runs. Delete before copy so a user-planted file
+    # does not keep its owner and ACL.
+    $rootFiles = @(
+        @((Join-Path $root 'config\config.json'), $paths.ConfigPath),
+        @($removalSrc, $paths.RemovalListPath),
+        @((Join-Path $root 'version.json'), (Join-Path $paths.PolicyRoot 'version.json'))
+    )
+    foreach ($f in $rootFiles) {
+        if (-not (Test-Path -LiteralPath $f[0])) { continue }
+        Remove-Item -LiteralPath $f[1] -Force -ErrorAction SilentlyContinue
+        Copy-Item -LiteralPath $f[0] -Destination $f[1]
     }
-    New-Item -ItemType Directory -Path $paths.SharedDirectory -Force | Out-Null
-    New-Item -ItemType Directory -Path $paths.ScriptsDirectory -Force | Out-Null
+    New-WauConfigDeployerSecureDirectory -Path $paths.SharedDirectory -Empty
+    New-WauConfigDeployerSecureDirectory -Path $paths.ScriptsDirectory -Empty
     foreach ($name in @('WauConfigDeployer.Paths.ps1', 'WauConfigDeployer.Config.ps1', 'WauConfigDeployer.SilentUninstall.ps1', 'WauConfigDeployer.Notify.ps1')) {
-        Copy-Item -LiteralPath (Join-Path $root "Shared\$name") -Destination (Join-Path $paths.SharedDirectory $name) -Force
+        Copy-Item -LiteralPath (Join-Path $root "Shared\$name") -Destination (Join-Path $paths.SharedDirectory $name)
     }
-    Copy-Item -LiteralPath (Join-Path $root 'scripts\Remove-UnwantedApps.ps1') -Destination (Join-Path $paths.ScriptsDirectory 'Remove-UnwantedApps.ps1') -Force
-    Copy-Item -LiteralPath (Join-Path $root 'version.json') -Destination (Join-Path $paths.PolicyRoot 'version.json') -Force
+    Copy-Item -LiteralPath (Join-Path $root 'scripts\Remove-UnwantedApps.ps1') -Destination (Join-Path $paths.ScriptsDirectory 'Remove-UnwantedApps.ps1')
 
     $excluded = @(Get-WauConfigDeployerExcludedIds -Config $config)
     $included = @(Get-WauConfigDeployerIncludedIds -Config $config)
