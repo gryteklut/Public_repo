@@ -265,6 +265,8 @@ Describe 'Remove-UnwantedApps skip and toast policy' {
     It 'suppresses Microsoft and Windows package ids and keeps Firefox notify enabled' {
         Test-WauConfigDeployerNotifySuppressedId -Id 'Microsoft.Edge' | Should -BeTrue
         Test-WauConfigDeployerNotifySuppressedId -Id 'microsoft.windowsapp' | Should -BeTrue
+        Test-WauConfigDeployerNotifySuppressedId -Id 'Microsoft.WindowsAppRuntime.1.4' | Should -BeTrue
+        Test-WauConfigDeployerNotifySuppressedId -Id 'Microsoft.VCRedist.2015+.x64' | Should -BeTrue
         Test-WauConfigDeployerNotifySuppressedId -Id 'Windows.Something' | Should -BeTrue
         Test-WauConfigDeployerNotifySuppressedId -Id 'MSIX\Microsoft.WindowsTerminal_1.0.0.0_x64__8wekyb3d8bbwe' | Should -BeTrue
         Test-WauConfigDeployerNotifySuppressedId -Id 'Mozilla.Firefox' | Should -BeFalse

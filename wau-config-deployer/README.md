@@ -23,8 +23,9 @@ Edit `config/config.json` for WAU policy and `config/removal_list.json` for unin
 Sample policy:
 
 - Apply writes `excluded_apps.txt`, and that custom file **replaces** WAU’s `config\default_excluded_apps.txt`. The sample therefore copies the WAU 2.12.0 defaults (wildcards kept), then applies the package exceptions.
-- `excludedApps`: `Google.Chrome*`, `Microsoft.Edge*`, `Microsoft.Office`, `Microsoft.OneDrive`, `Microsoft.RemoteDesktopClient`, `Microsoft.WindowsApp`, `Microsoft.Teams*`, `KnifMelti.WAU-Settings-GUI`, `Git.Git`, `Microsoft.Windows.Terminal`.
+- `excludedApps`: `Google.Chrome*`, `Microsoft.Edge*`, `Microsoft.Office`, `Microsoft.OneDrive`, `Microsoft.RemoteDesktopClient`, `Microsoft.WindowsApp`, `Microsoft.WindowsAppRuntime*`, `Microsoft.VCRedist*`, `Microsoft.Teams*`, `KnifMelti.WAU-Settings-GUI`, `Git.Git`, `Microsoft.Windows.Terminal`.
 - `Microsoft.RemoteDesktopClient` is the older Remote Desktop MSI client from the WAU default list. Windows App (the current AVD / Windows 365 / remote PC client) is `Microsoft.WindowsApp`.
+- `Microsoft.WindowsAppRuntime*` and `Microsoft.VCRedist*` stay on the WAU exclude list only. Winget updates for those runtimes fail; Windows Update covers them. They are not uninstall-list entries.
 - Omitted so WAU can update them: `TeamViewer.TeamViewer*`, `Romanitho.Winget-AutoUpdate`, `Mozilla.Firefox*`, `Brave.Brave*`, and `Opera.Opera*`. Firefox stays on `removal_list.json` and remains updatable until the removal task uninstalls it. Brave and Opera stay updatable.
 - Keep `Git.Git` excluded (silent Git upgrades can leave a broken install). KeePass 2.x is excluded via `seriesMaps` (`DominikReichl.KeePass`) so 1.x stays on `DominikReichl.KeePass.Classic`.
 - WAU updates: weekly Sunday 11:30 + logon (`schedule.atLogon`: true / `UPDATESATLOGON=1`) + up to 2 hours random delay.
@@ -144,5 +145,5 @@ Parser and PSScriptAnalyzer are the minimum checks. Pester covers config parse, 
 - WAU self-update is enabled at install (`DISABLEWAUAUTOUPDATE=0`). `Apply-WauConfigDeployer.ps1` also sets registry `WAU_DisableAutoUpdate=0` on machines that were previously installed with self-update off.
 - After a WAU self-update, the MSI may restore WAU's default Tuesday task. Re-run `Apply-WauConfigDeployer.ps1` if the weekday trigger or other package settings reset. Pin files in `mods` and list files are kept by WAU on upgrade. WAU Config Deployer files under `ProgramData\WauConfigDeployer` are unaffected.
 - Re-run `Apply-WauConfigDeployer.ps1` after editing JSON. Change uninstall apps in `removal_list.json` only; `config.json` has no `removeApps` list.
-- Package version **0.1.11** (`version.json`); sample `configVersion` is **13**.
+- Package version **0.1.12** (`version.json`); sample `configVersion` is **14**.
 - First removal run can be started with `Remove-UnwantedApps.ps1`; the scheduled task repeats it on `removalSchedule`. Re-run `Register-RemovalTask.ps1` after changing that schedule. `atLogon`: true registers both the calendar trigger and an at-logon trigger. Weekly Sunday does not roll to Monday; logon is the catch-up if that Sunday run was missed. On machines that already have this package, Apply updates the WAU Sunday 11:30 trigger, keeps `schedule.atLogon` true, and sets `WAU_UpdatesAtLogon=1`; `Register-RemovalTask.ps1` is still required so the removal task picks up weekly Sunday 11:00 plus logon.
