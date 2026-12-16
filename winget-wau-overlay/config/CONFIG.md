@@ -27,7 +27,6 @@ Stock WAU loads only one exclude source. When `excluded_apps.txt` exists, WAU ig
 
 ```json
 "excludedApps": [
-  "Brave.Brave*",
   "Google.Chrome*",
   "Microsoft.Edge*",
   "Microsoft.Office",
@@ -35,15 +34,13 @@ Stock WAU loads only one exclude source. When `excluded_apps.txt` exists, WAU ig
   "Microsoft.RemoteDesktopClient",
   "Microsoft.WindowsApp",
   "Microsoft.Teams*",
-  "Mozilla.Firefox*",
-  "Opera.Opera*",
   "KnifMelti.WAU-Settings-GUI",
   "Git.Git",
   "Microsoft.Windows.Terminal"
 ]
 ```
 
-Omit `TeamViewer.TeamViewer*` so TeamViewer stays updatable. Omit `Romanitho.Winget-AutoUpdate` so winget can upgrade WAU; overlay self-update remains ON separately. Keep `KnifMelti.WAU-Settings-GUI`. Keep `Git.Git`. Add `Microsoft.Windows.Terminal`. Add Windows App as `Microsoft.WindowsApp` (winget-pkgs PackageName `Windows App`; this is not the same ID as the older `Microsoft.RemoteDesktopClient`). `seriesMaps` still appends `DominikReichl.KeePass`.
+Omit `TeamViewer.TeamViewer*` so TeamViewer stays updatable. Omit `Romanitho.Winget-AutoUpdate` so winget can upgrade WAU; overlay self-update remains ON separately. Omit `Mozilla.Firefox*`, `Brave.Brave*`, and `Opera.Opera*` so those browsers stay updatable. Firefox stays on `removal_list.json` and remains updatable until the removal task uninstalls it. Keep `KnifMelti.WAU-Settings-GUI`. Keep `Git.Git`. Add `Microsoft.Windows.Terminal`. Add Windows App as `Microsoft.WindowsApp` (winget-pkgs PackageName `Windows App`; this is not the same ID as the older `Microsoft.RemoteDesktopClient`). `seriesMaps` still appends `DominikReichl.KeePass`.
 
 Do not add Acrobat, Express Photos, Notepad++, 7-Zip, or WinRAR to `excludedApps` just because they are on `removal_list.json`.
 
@@ -57,7 +54,7 @@ Stock WAU has no dedicated major-lock engine. This overlay maps the existing fie
 
 ## Uninstall list (`removal_list.json`)
 
-Maintain uninstalls only in `config/removal_list.json`. Add or remove an app there, then Apply. The removal task reads `removal_list.json` and does not read a `removeApps` list from `config.json`. Uninstall-list membership does not write an ID to `excluded_apps.txt`. Firefox ids that match the copied WAU default `Mozilla.Firefox*` are still skipped for updates.
+Maintain uninstalls only in `config/removal_list.json`. Add or remove an app there, then Apply. The removal task reads `removal_list.json` and does not read a `removeApps` list from `config.json`. Uninstall-list membership does not write an ID to `excluded_apps.txt`. Firefox stays on the uninstall list and stays updatable until that task removes it.
 
 The removal task searches `winget list` by display name (same idea as `winget list | Select-String 'firefox'`) and uninstalls **every** matching ID, not only the first hit. Store Firefox on a typical PC shows Name `Mozilla Firefox` and an ID like `MSIX\Mozilla.Firefox_162.0.1.0_x64__n80bbvh6b1yt2`. Classic Firefox is `Mozilla.Firefox`. The sample list includes both, plus Store product id `9NZVDKPMR9RD`. After winget, remaining Appx packages are removed for all users.
 

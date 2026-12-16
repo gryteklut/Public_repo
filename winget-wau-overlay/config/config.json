@@ -7,7 +7,6 @@
   "updateMode": "all",
   "includedApps": [],
   "excludedApps": [
-    "Brave.Brave*",
     "Google.Chrome*",
     "Microsoft.Edge*",
     "Microsoft.Office",
@@ -15,8 +14,6 @@
     "Microsoft.RemoteDesktopClient",
     "Microsoft.WindowsApp",
     "Microsoft.Teams*",
-    "Mozilla.Firefox*",
-    "Opera.Opera*",
     "KnifMelti.WAU-Settings-GUI",
     "Git.Git",
     "Microsoft.Windows.Terminal"
