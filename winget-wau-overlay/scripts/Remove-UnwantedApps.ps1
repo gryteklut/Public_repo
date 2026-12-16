@@ -2,6 +2,7 @@
 <#
 .SYNOPSIS
   Uninstall apps listed in removal_list.json (independent of WAU).
+  removal_list.json is the only uninstall source.
 .DESCRIPTION
   Silent uninstall with an optional English user toast after a successful removal.
   Skips silently when the app is already gone (ARP, winget list including MSIX, and Appx).

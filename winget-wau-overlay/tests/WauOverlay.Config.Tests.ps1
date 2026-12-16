@@ -24,6 +24,10 @@ Describe 'WauOverlay config parse' {
         @($cfg.excludedApps) | Should -Contain 'Git.Git'
         $cfg.updateMode | Should -Be 'all'
         $cfg.paused | Should -BeFalse
+        [int]$cfg.configVersion | Should -Be 10
+        $cfg.ContainsKey('removeApps') | Should -BeFalse
+        $raw = Get-Content -LiteralPath (Join-Path $script:Root 'config/config.json') -Raw
+        $raw | Should -Not -Match '"removeApps"'
         $removal = Get-WauOverlayRemovalScheduleIntent -Config $cfg
         $removal.Frequency | Should -Be 'daily'
         $removal.LocalTime | Should -Be '11:00:00'
@@ -61,6 +65,39 @@ Describe 'WauOverlay config parse' {
         $cfg = Read-WauOverlayConfig -Path (Join-Path $script:Root 'config/config.json')
         $cfg.removalNotify.title | Should -Be '{AppName}'
         $cfg.removalNotify.messageBefore | Should -Be 'Being removed from your computer'
+    }
+
+    It 'ignores a leftover removeApps key and still treats removal_list.json as the uninstall source' {
+        $legacyPath = Join-Path $script:TestRoot 'legacy-config.json'
+        $legacy = @{
+            schemaVersion = 1
+            configVersion = 10
+            excludedApps  = @('Git.Git')
+            updateMode    = 'all'
+            paused        = $false
+            removeApps    = @('Mozilla.Firefox', 'RARLab.WinRAR')
+            seriesMaps    = @(@{ fromId = 'DominikReichl.KeePass'; toId = 'DominikReichl.KeePass.Classic' })
+            schedule      = @{ frequency = 'weekly'; weekday = @('Sunday'); localTime = '11:00:00'; atLogon = $true }
+        }
+        $legacy | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $legacyPath -Encoding utf8
+        $cfg = Read-WauOverlayConfig -Path $legacyPath
+        $v = Test-WauOverlayConfig -Config $cfg
+        $v.IsValid | Should -BeTrue
+        $cfg.ContainsKey('removeApps') | Should -BeTrue
+        $ids = @(Get-WauOverlayExcludedIds -Config $cfg)
+        $ids | Should -Contain 'Git.Git'
+        $ids | Should -Contain 'DominikReichl.KeePass'
+        $ids | Should -Not -Contain 'Mozilla.Firefox'
+        $ids | Should -Not -Contain 'RARLab.WinRAR'
+        $list = Read-WauOverlayJsonFile -Path (Join-Path $script:Root 'config/removal_list.json')
+        $removalIds = @(Get-WauOverlayRemovalIds $list)
+        $removalIds | Should -Contain 'Mozilla.Firefox'
+        $removalIds | Should -Contain 'RARLab.WinRAR'
+    }
+
+    It 'sample packageVersion is 0.1.7' {
+        $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
+        [string]$ver.packageVersion | Should -Be '0.1.7'
     }
 }
 
@@ -127,6 +164,21 @@ Describe 'WAU native file generation' {
         $text = Get-Content -LiteralPath $scriptPath -Raw
         $text | Should -Match "Name 'WAU_DisableAutoUpdate' -Value 0"
         $text | Should -Match 'Set-WauOverlaySelfUpdateRegistry'
+        $text | Should -Match 'removal_list\.json'
+        $text | Should -Not -Match 'removeApps'
+    }
+
+    It 'Remove-UnwantedApps.ps1 reads removal_list.json and does not mention removeApps' {
+        $scriptPath = Join-Path $script:Root 'scripts/Remove-UnwantedApps.ps1'
+        $text = Get-Content -LiteralPath $scriptPath -Raw
+        $text | Should -Match 'removal_list\.json'
+        $text | Should -Not -Match 'removeApps'
+    }
+
+    It 'WauOverlay.Config.ps1 does not normalize a removeApps list' {
+        $scriptPath = Join-Path $script:Root 'Shared/WauOverlay.Config.ps1'
+        $text = Get-Content -LiteralPath $scriptPath -Raw
+        $text | Should -Not -Match 'removeApps'
     }
 
     It 'maps selected mode to whitelist MSI property' {

@@ -18,7 +18,7 @@ The thicker package in this repository (`winget-autoupdate-deploy/`) still exist
 
 ## What operators edit
 
-Edit `config/config.json` and `config/removal_list.json` by hand (no GUI in this fork). See `config/CONFIG.md`.
+Edit `config/config.json` for WAU policy and `config/removal_list.json` for uninstalls (no GUI in this fork). `removal_list.json` is the only uninstall list. See `config/CONFIG.md`.
 
 Samples match the existing thicker package policy:
 
@@ -34,7 +34,7 @@ Samples match the existing thicker package policy:
 | `scripts/Install-StockWau.ps1` | Download official WAU MSI, install with documented properties, apply overlay, register removal task |
 | `scripts/Apply-WauOverlay.ps1` | Write WAU list/mod files and optional weekday trigger; copy overlay to `ProgramData\WauOverlay` |
 | `scripts/Register-RemovalTask.ps1` | Register or remove the independent uninstall task |
-| `scripts/Remove-UnwantedApps.ps1` | Silent uninstall from `removal_list.json`; skip if already gone (ARP/winget/Appx); winget list name search (all matching IDs, including MSIX); Appx fallback; SYSTEM-safe winget path; English toast only after a successful removal |
+| `scripts/Remove-UnwantedApps.ps1` | Silent uninstall from `removal_list.json` only; skip if already gone (ARP/winget/Appx); winget list name search (all matching IDs, including MSIX); Appx fallback; SYSTEM-safe winget path; English toast only after a successful removal |
 | `scripts/Bootstrap-StockWauOverlay.ps1` | Upload-and-run RMM bootstrap: read `PackageZipUrl` from the top of the script, fetch/extract the package, install WAU, apply overlay, register removal |
 
 ## Deploy (upload and run)
@@ -108,5 +108,6 @@ Parser and PSScriptAnalyzer are the minimum checks. Pester covers config parse, 
 
 - WAU self-update is enabled at install (`DISABLEWAUAUTOUPDATE=0`). `Apply-WauOverlay.ps1` also sets registry `WAU_DisableAutoUpdate=0` on machines that were previously installed with self-update off.
 - After a WAU self-update, the MSI may restore WAU's default Tuesday task. Re-run `Apply-WauOverlay.ps1` if the weekday trigger or other overlay settings reset. Overlay pin files in `mods` and list files are kept by WAU on upgrade. The uninstall addon under `ProgramData\WauOverlay` is unaffected.
-- Re-run `Apply-WauOverlay.ps1` after editing JSON.
+- Re-run `Apply-WauOverlay.ps1` after editing JSON. Change uninstall apps in `removal_list.json` only; `config.json` has no `removeApps` list.
+- Package version **0.1.7** (`version.json`); sample `configVersion` is **10**.
 - First removal run can be started with `Remove-UnwantedApps.ps1`; the scheduled task repeats it on `removalSchedule`. Re-run `Register-RemovalTask.ps1` after changing that schedule. `atLogon`: true registers both the calendar trigger and an at-logon trigger.

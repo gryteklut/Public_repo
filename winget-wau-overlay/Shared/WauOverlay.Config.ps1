@@ -97,7 +97,7 @@ function Read-WauOverlayConfig {
         throw "Config JSON did not deserialize to an object: $Path"
     }
 
-    foreach ($listKey in @('excludedApps', 'includedApps', 'pinnedApps', 'majorLockedApps', 'removeApps', 'seriesMaps')) {
+    foreach ($listKey in @('excludedApps', 'includedApps', 'pinnedApps', 'majorLockedApps', 'seriesMaps')) {
         if (-not $config.ContainsKey($listKey) -or $null -eq $config[$listKey]) {
             $config[$listKey] = @()
             continue
@@ -390,7 +390,7 @@ function Get-WauOverlayExcludedIds {
     .SYNOPSIS
       Build WAU excluded_apps.txt from the explicit exclude list plus seriesMaps fromId.
     .DESCRIPTION
-      Removal-list and removeApps IDs are not excluded. Stock WAU may still update those
+      Removal-list IDs from removal_list.json are not excluded. Stock WAU may still update those
       apps until the independent removal task uninstalls them.
     #>
     [CmdletBinding()]
