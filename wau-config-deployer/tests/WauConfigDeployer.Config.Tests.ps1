@@ -44,7 +44,7 @@ Describe 'WauConfigDeployer config parse' {
         @($cfg.excludedApps) | Should -Not -Contain 'RARLab.WinRAR'
         $cfg.updateMode | Should -Be 'all'
         $cfg.paused | Should -BeFalse
-        [int]$cfg.configVersion | Should -Be 21
+        [int]$cfg.configVersion | Should -Be 22
         $cfg.ContainsKey('removeApps') | Should -BeFalse
         $cfg.ContainsKey('ring') | Should -BeFalse
         $cfg.ContainsKey('lockMajorVersion') | Should -BeFalse
@@ -148,9 +148,9 @@ Describe 'WauConfigDeployer config parse' {
         $removalIds | Should -Contain 'RARLab.WinRAR'
     }
 
-    It 'sample packageVersion is 0.1.19' {
+    It 'sample packageVersion is 0.1.20' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.19'
+        [string]$ver.packageVersion | Should -Be '0.1.20'
     }
 }
 
@@ -245,7 +245,7 @@ Describe 'WAU native file generation' {
         $text | Should -Match 'StartWhenAvailable'
         $text | Should -Match 'removal_list\.json'
         $text | Should -Not -Match 'removeApps'
-        $text | Should -Match "Name -ne 'README.md'"
+        $text | Should -Not -Match 'Copied sample mod'
     }
 
     It 'Remove-UnwantedApps.ps1 reads removal_list.json and does not mention removeApps' {
@@ -322,6 +322,14 @@ Describe 'Removal schedule intent' {
         $intent.LocalTime | Should -Be '11:00:00'
         $intent.AtLogon | Should -BeTrue
         $intent.Daily | Should -BeTrue
+    }
+
+    It 'maps removalSchedule fortnightly to biweekly with WeeksInterval 2' {
+        $intent = Get-WauConfigDeployerRemovalScheduleIntent -Config @{
+            removalSchedule = @{ frequency = 'fortnightly'; weekday = @('Sunday'); localTime = '11:00:00' }
+        }
+        $intent.Frequency | Should -Be 'biweekly'
+        $intent.WeeksInterval | Should -Be 2
     }
 
     It 'treats string true atLogon as enabled and false as calendar-only' {

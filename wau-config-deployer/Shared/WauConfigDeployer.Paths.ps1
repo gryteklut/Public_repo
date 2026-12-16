@@ -81,8 +81,8 @@ function Resolve-WauConfigDeployerWauInstallDir {
     }
     catch { }
 
-    $programFiles = if (${env:ProgramFiles}) { ${env:ProgramFiles} } else { '/tmp/ProgramFiles' }
-    $programData = if ($env:ProgramData) { $env:ProgramData } else { '/tmp/ProgramData' }
+    $programFiles = if (${env:ProgramFiles}) { ${env:ProgramFiles} } else { 'C:\Program Files' }
+    $programData = if ($env:ProgramData) { $env:ProgramData } else { 'C:\ProgramData' }
     Add-Dir (Join-Path $programFiles 'Winget-AutoUpdate')
     Add-Dir (Join-Path $programData 'Winget-AutoUpdate')
 
@@ -95,7 +95,7 @@ function Resolve-WauConfigDeployerWauInstallDir {
 function Get-WauConfigDeployerDefaultPathBag {
     [CmdletBinding()]
     param()
-    $programData = if ($env:ProgramData) { $env:ProgramData } else { '/tmp/ProgramData' }
+    $programData = if ($env:ProgramData) { $env:ProgramData } else { 'C:\ProgramData' }
     $policyRoot = Join-Path $programData 'WauConfigDeployer'
     $wauRoot = Resolve-WauConfigDeployerWauInstallDir
     [pscustomobject]@{

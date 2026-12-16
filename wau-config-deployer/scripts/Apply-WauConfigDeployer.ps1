@@ -136,9 +136,8 @@ function Set-WauConfigDeployerPatchWeekdays {
     }
     catch { $at = '11:00' }
 
-    $weeks = 1
-    if ($Intent.Frequency -eq 'biweekly') { $weeks = 2 }
-    elseif ($Intent.Frequency -eq 'monthly') { $weeks = 4 }
+    $weeks = [int]$Intent.WeeksInterval
+    if ($weeks -lt 1) { $weeks = 1 }
 
     $triggers = New-Object System.Collections.Generic.List[object]
     $delaySpan = ConvertTo-WauConfigDeployerTimeSpan -Value $Intent.RandomDelay
@@ -266,16 +265,6 @@ try {
     $pins = @(Get-WauConfigDeployerPinEntries -Config $config)
     $written = @(Write-WauConfigDeployerPinMods -ModsDirectory $modsDir -Pins $pins)
     Write-ApplyLog ("Wrote {0} pin argument mod(s)" -f $written.Count) 'INFO' $logPath
-
-    $sampleMods = Join-Path $root 'config\mods'
-    if (Test-Path -LiteralPath $sampleMods) {
-        Get-ChildItem -LiteralPath $sampleMods -File -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -ne 'README.md' } |
-            ForEach-Object {
-                Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $modsDir $_.Name) -Force
-                Write-ApplyLog "Copied sample mod $($_.Name)" 'INFO' $logPath
-            }
-    }
 
     Set-WauConfigDeployerSelfUpdateRegistry -LogPath $logPath
 
