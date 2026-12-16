@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "configVersion": 12,
+  "configVersion": 13,
   "ring": "pilot",
   "paused": false,
   "mode": "blocklist",
@@ -52,6 +52,7 @@
     "title": "{AppName}",
     "messageBefore": "Being removed from your computer",
     "messageAfter": "Removed from your computer",
+    "messageFail": "Could not be removed from your computer",
     "notifyAfter": true
   }
 }

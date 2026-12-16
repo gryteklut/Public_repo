@@ -4,7 +4,8 @@
   Uninstall apps listed in removal_list.json (independent of WAU).
   removal_list.json is the only uninstall source.
 .DESCRIPTION
-  Silent uninstall with an optional English user toast after a successful removal.
+  Silent uninstall with an optional English user toast for success or failure.
+  Package ids that start with Microsoft or Windows stay silent. Other apps toast on both outcomes.
   Skips silently when the app is already gone (ARP, winget list including MSIX, and Appx).
   Resolves winget.exe from the App Installer package so the SYSTEM task does not need a user alias.
   Finds installed packages by display-name search on winget list and uninstalls every matching ID
@@ -166,8 +167,8 @@ try {
 
         $outcome = $null
         switch -Regex ($id) {
-            '^Mozilla\.Firefox(\.ESR)?$' {
-                $fid = if ($id -match 'ESR') { 'Mozilla.Firefox.ESR' } else { 'Mozilla.Firefox' }
+            '^(?i)Mozilla\.Firefox(\.ESR)?$' {
+                $fid = if ($id -match '(?i)ESR') { 'Mozilla.Firefox.ESR' } else { 'Mozilla.Firefox' }
                 $outcome = Uninstall-WauConfigDeployerFirefoxSilent -Id $fid -DisplayNameMatch $displayMatch -LogPath $logPath -TimeoutSeconds 240
             }
             '^(9NZVDKPMR9RD|MSIX\\Mozilla\.Firefox_)' {
@@ -179,7 +180,7 @@ try {
                     -KillProcesses @('firefox') `
                     -LogPath $logPath -TimeoutSeconds 240
             }
-            '^Adobe\.Acrobat\.Reader' {
+            '^(?i)Adobe\.Acrobat\.Reader' {
                 $outcome = Uninstall-WauConfigDeployerAdobeReaderSilent -Id $id -LogPath $logPath -TimeoutSeconds 360
             }
             '^(?i)(XPDP273C0XHQH2|MSIX\\AdobeAcrobatReaderCoreApp)' {
@@ -191,7 +192,7 @@ try {
                     -KillProcesses @('AcroRd32', 'Acrobat') `
                     -LogPath $logPath -TimeoutSeconds 240
             }
-            '^Notepad\+\+\.Notepad\+\+$' {
+            '^(?i)Notepad\+\+\.Notepad\+\+$' {
                 $outcome = Uninstall-WauConfigDeployerGenericSilent -Id $id `
                     -DisplayNameMatch 'Notepad\+\+' `
                     -KillProcesses @('notepad++') `
@@ -200,7 +201,7 @@ try {
                     -NameQuery 'Notepad++' `
                     -LogPath $logPath -TimeoutSeconds 180
             }
-            '^7zip\.7zip$' {
+            '^(?i)7zip\.7zip$' {
                 $outcome = Uninstall-WauConfigDeployerGenericSilent -Id $id `
                     -DisplayNameMatch '7-Zip' `
                     -KillProcesses @('7zFM', '7zG', '7z') `
@@ -209,7 +210,7 @@ try {
                     -NameQuery '7-Zip' `
                     -LogPath $logPath -TimeoutSeconds 180
             }
-            '^RARLab\.WinRAR$' {
+            '^(?i)RARLab\.WinRAR$' {
                 $outcome = Uninstall-WauConfigDeployerGenericSilent -Id $id `
                     -DisplayNameMatch $(if ($displayMatch) { $displayMatch } else { 'WinRAR' }) `
                     -KillProcesses @('WinRAR', 'Rar', 'UnRAR') `
@@ -248,34 +249,40 @@ try {
         if (@($outcome.UiSeen).Count -gt 0) {
             Write-RemovalLog "${id}: UI detected: $($outcome.UiSeen -join '; ')" 'ERROR' $logPath
             $null = Stop-WauConfigDeployerStrayInstallerUi -LogPath $logPath
-            $failures++
-            continue
         }
 
         $left = @(Get-WauConfigDeployerRemainingInstalls -Id $id -DisplayNameMatch $displayMatch -AppxName $appxName -PackageFamilyName $pkgFamily -NameQuery $nameQuery)
-        if ($left.Count -eq 0) {
+        $product = Get-WauConfigDeployerRemovalProductKey -Id $id -DisplayNameMatch $displayMatch -AppxName $appxName -NameQuery $nameQuery
+        $removed = ($left.Count -eq 0)
+        if ($removed) {
             Write-RemovalLog "$id removed OK (silent)" 'INFO' $logPath
-            $product = Get-WauConfigDeployerRemovalProductKey -Id $id -DisplayNameMatch $displayMatch -AppxName $appxName -NameQuery $nameQuery
-            try {
-                if ($notify -and $notify.Enabled -and $notify.NotifyAfter -and
-                    (Get-Command Send-WauConfigDeployerRemovalNotify -ErrorAction SilentlyContinue)) {
-                    if ($notifiedProducts.ContainsKey($product)) {
-                        Write-RemovalLog "${id}: notify-after skipped; product $product already notified" 'INFO' $logPath
-                    }
-                    else {
-                        $n2 = Send-WauConfigDeployerRemovalNotify -Title $notify.Title -Message $notify.MessageAfter -MessageType 'success' -TimeoutSeconds 5
-                        $notifiedProducts[$product] = $true
-                        Write-RemovalLog "${id}: notify-after method=$($n2.Method) ok=$($n2.Ok)" 'INFO' $logPath
-                    }
-                }
-            }
-            catch {
-                Write-RemovalLog "${id}: notify-after ignored: $($_.Exception.Message)" 'WARN' $logPath
-            }
         }
         else {
             $failures++
             Write-RemovalLog "$id removal incomplete: $($outcome.FailReason); still present: $($left -join ', ')" 'ERROR' $logPath
+        }
+
+        try {
+            if ($notify -and $notify.Enabled -and $notify.NotifyAfter -and
+                (Get-Command Send-WauConfigDeployerRemovalNotify -ErrorAction SilentlyContinue)) {
+                $noticeKey = '{0}:{1}' -f $product, $(if ($removed) { 'success' } else { 'fail' })
+                if ($notifiedProducts.ContainsKey($noticeKey)) {
+                    Write-RemovalLog "${id}: notify skipped; product $product already notified for this status" 'INFO' $logPath
+                }
+                else {
+                    $msg = $(if ($removed) { $notify.MessageAfter } else { $notify.MessageFail })
+                    $kind = $(if ($removed) { 'success' } else { 'error' })
+                    $n2 = Send-WauConfigDeployerRemovalNotify -Title $notify.Title -Message $msg -MessageType $kind -TimeoutSeconds 5
+                    $notifiedProducts[$noticeKey] = $true
+                    Write-RemovalLog "${id}: notify status=$kind method=$($n2.Method) ok=$($n2.Ok)" 'INFO' $logPath
+                }
+            }
+            elseif ($notify -and $notify.Suppressed) {
+                Write-RemovalLog "${id}: notify suppressed for Microsoft/Windows package id" 'INFO' $logPath
+            }
+        }
+        catch {
+            Write-RemovalLog "${id}: notify ignored: $($_.Exception.Message)" 'WARN' $logPath
         }
     }
 

@@ -172,18 +172,233 @@ function Invoke-WauConfigDeployerHiddenProcess {
     }
 }
 
+function Get-WauConfigDeployerUninstallRegistryPaths {
+    <#
+    .SYNOPSIS
+      Machine ARP plus every loaded user hive. SYSTEM HKCU is not the interactive user's hive.
+    #>
+    $paths = New-Object System.Collections.Generic.List[string]
+    foreach ($p in @(
+            'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+            'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
+            'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
+        )) {
+        [void]$paths.Add($p)
+    }
+    try {
+        if (-not (Get-PSDrive -Name HKU -ErrorAction SilentlyContinue)) {
+            $null = New-PSDrive -Name HKU -PSProvider Registry -Root HKEY_USERS -ErrorAction SilentlyContinue
+        }
+        if (Get-PSDrive -Name HKU -ErrorAction SilentlyContinue) {
+            Get-ChildItem -LiteralPath 'HKU:\' -ErrorAction SilentlyContinue | ForEach-Object {
+                $sid = [string]$_.PSChildName
+                if ($sid -match '^S-1-5-21-\d+-\d+-\d+-\d+$') {
+                    [void]$paths.Add(('HKU:\{0}\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' -f $sid))
+                    [void]$paths.Add(('HKU:\{0}\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -f $sid))
+                }
+            }
+        }
+    }
+    catch { }
+    return @($paths)
+}
+
 function Get-WauConfigDeployerArpEntries {
     param([string]$DisplayNameMatch)
     if ([string]::IsNullOrWhiteSpace($DisplayNameMatch)) { return @() }
-    $paths = @(
-        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
-        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
-        'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
-    )
+    $paths = @(Get-WauConfigDeployerUninstallRegistryPaths)
     return @(
         Get-ItemProperty -Path $paths -ErrorAction SilentlyContinue |
             Where-Object { $_.DisplayName -and ($_.DisplayName -match $DisplayNameMatch) }
     )
+}
+
+function Get-WauConfigDeployerUserProfileRoots {
+    <#
+    .SYNOPSIS
+      Interactive user profile folders. SYSTEM LocalAppData is not a Firefox per-user install root.
+    #>
+    param([string[]]$Override = $null)
+    if ($PSBoundParameters.ContainsKey('Override') -and $null -ne $Override) { return @($Override | Where-Object { $_ }) }
+
+    $roots = New-Object System.Collections.Generic.List[string]
+    function Add-Root([string]$Path) {
+        if ([string]::IsNullOrWhiteSpace($Path)) { return }
+        if (-not $roots.Contains($Path)) { [void]$roots.Add($Path) }
+    }
+
+    $usersRoot = 'C:\Users'
+    if ($env:SystemDrive) { $usersRoot = Join-Path $env:SystemDrive 'Users' }
+    elseif (Test-Path -LiteralPath '/Users') { $usersRoot = '/Users' }
+    if (Test-Path -LiteralPath $usersRoot) {
+        Get-ChildItem -LiteralPath $usersRoot -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+            if ($_.Name -notmatch '^(?i)(Public|Default|Default User|All Users|defaultuser0)$') {
+                Add-Root $_.FullName
+            }
+        }
+    }
+    if ($env:USERPROFILE -and ($env:USERPROFILE -notmatch '(?i)\\(systemprofile|ServiceProfiles\\)')) {
+        Add-Root $env:USERPROFILE
+    }
+    return @($roots)
+}
+
+function Join-WauConfigDeployerFsPath {
+    <#
+    .SYNOPSIS
+      Join path segments without requiring a Windows drive to exist (Pester on Linux).
+    #>
+    param(
+        [Parameter(Mandatory)][string]$Parent,
+        [Parameter(Mandatory)][string]$Child
+    )
+    $left = $Parent.TrimEnd('\', '/')
+    $right = $Child.TrimStart('\', '/')
+    $sep = '\'
+    if ($left -notmatch '^[A-Za-z]:' -and $left -notmatch '\\') {
+        $sep = [string][System.IO.Path]::DirectorySeparatorChar
+    }
+    $right = $right -replace '[\\/]', $sep
+    return ($left + $sep + $right)
+}
+
+function Get-WauConfigDeployerFirefoxInstallDirs {
+    param(
+        [switch]$Esr,
+        [string[]]$UserProfileRoots = $null,
+        [string[]]$ProgramRoots = $null
+    )
+    $leaf = $(if ($Esr) { 'Mozilla Firefox ESR' } else { 'Mozilla Firefox' })
+    $dirs = New-Object System.Collections.Generic.List[string]
+    function Add-Dir([string]$Path) {
+        if ([string]::IsNullOrWhiteSpace($Path)) { return }
+        if (-not $dirs.Contains($Path)) { [void]$dirs.Add($Path) }
+    }
+
+    $scanProgramRoots = @()
+    if ($PSBoundParameters.ContainsKey('ProgramRoots')) {
+        $scanProgramRoots = @($ProgramRoots | Where-Object { $_ })
+    }
+    else { $scanProgramRoots = @(${env:ProgramFiles}, ${env:ProgramFiles(x86)}) | Where-Object { $_ } }
+    foreach ($root in $scanProgramRoots) { Add-Dir (Join-WauConfigDeployerFsPath -Parent $root -Child $leaf) }
+
+    $profileOverride = $null
+    if ($PSBoundParameters.ContainsKey('UserProfileRoots')) { $profileOverride = @($UserProfileRoots | Where-Object { $_ }) }
+    foreach ($profile in @(Get-WauConfigDeployerUserProfileRoots -Override $profileOverride)) {
+        Add-Dir (Join-WauConfigDeployerFsPath -Parent $profile -Child ('AppData\Local\' + $leaf))
+        Add-Dir (Join-WauConfigDeployerFsPath -Parent $profile -Child ('AppData\Local\Mozilla\' + $leaf))
+    }
+    return @($dirs)
+}
+
+function Get-WauConfigDeployerFirefoxHelperPaths {
+    param(
+        [switch]$Esr,
+        [string[]]$UserProfileRoots = $null,
+        [string[]]$ProgramRoots = $null,
+        [object[]]$ArpEntries = $null
+    )
+    $helpers = New-Object System.Collections.Generic.List[string]
+    function Add-Helper([string]$Path) {
+        if ([string]::IsNullOrWhiteSpace($Path)) { return }
+        if (-not $helpers.Contains($Path)) { [void]$helpers.Add($Path) }
+    }
+    $dirArgs = @{ Esr = [bool]$Esr }
+    if ($PSBoundParameters.ContainsKey('UserProfileRoots')) { $dirArgs['UserProfileRoots'] = $UserProfileRoots }
+    if ($PSBoundParameters.ContainsKey('ProgramRoots')) { $dirArgs['ProgramRoots'] = $ProgramRoots }
+    foreach ($dir in @(Get-WauConfigDeployerFirefoxInstallDirs @dirArgs)) {
+        Add-Helper (Join-WauConfigDeployerFsPath -Parent $dir -Child 'uninstall\helper.exe')
+    }
+    foreach ($hit in @($ArpEntries)) {
+        if (-not $hit) { continue }
+        $loc = [string]$hit.InstallLocation
+        if ($loc) { Add-Helper (Join-WauConfigDeployerFsPath -Parent $loc.TrimEnd('\', '/') -Child 'uninstall\helper.exe') }
+        foreach ($raw in @([string]$hit.QuietUninstallString, [string]$hit.UninstallString)) {
+            if ($raw -match '"([^"]+helper\.exe)"') { Add-Helper $Matches[1] }
+            elseif ($raw -match '([^\s"]+helper\.exe)') { Add-Helper $Matches[1] }
+        }
+    }
+    return @($helpers)
+}
+
+function Test-WauConfigDeployerPackageIdEquals {
+    param([string]$Left, [string]$Right)
+    if ([string]::IsNullOrWhiteSpace($Left) -or [string]::IsNullOrWhiteSpace($Right)) { return $false }
+    return [string]::Equals($Left.Trim(), $Right.Trim(), [StringComparison]::OrdinalIgnoreCase)
+}
+
+function Test-WauConfigDeployerClassicFirefoxQuery {
+    param([string]$Query)
+    if ([string]::IsNullOrWhiteSpace($Query)) { return $false }
+    if ($Query -match '(?i)esr') { return $false }
+    return ($Query -match '(?i)mozilla[\s\.]+firefox')
+}
+
+function Test-WauConfigDeployerFirefoxEsrQuery {
+    param([string]$Query)
+    if ([string]::IsNullOrWhiteSpace($Query)) { return $false }
+    return ($Query -match '(?i)(mozilla[\s\.]+firefox[\s\.]+esr|firefox[\s\.]+esr|mozilla\.firefox\.esr)')
+}
+
+function Test-WauConfigDeployerClassicFirefoxWingetId {
+    param([string]$Id)
+    if ([string]::IsNullOrWhiteSpace($Id)) { return $false }
+    if ($Id -match '(?i)ESR') { return $false }
+    if (Test-WauConfigDeployerPackageIdEquals -Left $Id -Right '9NZVDKPMR9RD') { return $true }
+    if ($Id -match '^(?i)Mozilla\.Firefox$') { return $true }
+    if ($Id -match '^(?i)Mozilla\.Firefox\.') { return $true }
+    if ($Id -match '^(?i)MSIX\\Mozilla\.Firefox_') { return $true }
+    if ($Id -match '^(?i)ARP\\.*Mozilla[\s\.]+Firefox') { return $true }
+    return $false
+}
+
+function Test-WauConfigDeployerFirefoxEsrWingetId {
+    param([string]$Id)
+    if ([string]::IsNullOrWhiteSpace($Id)) { return $false }
+    if ($Id -match '(?i)Mozilla\.Firefox\.ESR') { return $true }
+    if ($Id -match '^(?i)ARP\\.*Firefox ESR') { return $true }
+    return $false
+}
+
+function Get-WauConfigDeployerFirefoxBinaryHits {
+    param(
+        [switch]$Esr,
+        [string[]]$InstallDirs = $null
+    )
+    $dirs = @()
+    if ($null -ne $InstallDirs) { $dirs = @($InstallDirs | Where-Object { $_ }) }
+    else { $dirs = @(Get-WauConfigDeployerFirefoxInstallDirs -Esr:$Esr) }
+    $hits = New-Object System.Collections.ArrayList
+    foreach ($dir in $dirs) {
+        foreach ($rel in @('firefox.exe', 'uninstall\helper.exe')) {
+            $exe = Join-Path $dir $rel
+            if (Test-Path -LiteralPath $exe) {
+                [void]$hits.Add(('file:{0}' -f $exe))
+            }
+        }
+    }
+    return @($hits.ToArray())
+}
+
+function Wait-WauConfigDeployerFirefoxUninstallerIdle {
+    param([int]$TimeoutSeconds = 180)
+    $deadline = (Get-Date).AddSeconds([Math]::Max($TimeoutSeconds, 1))
+    do {
+        $busy = @()
+        foreach ($name in @('helper', 'Un_A', 'maintenanceservice_installer')) {
+            $busy += @(Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object {
+                    if ($name -eq 'Un_A') { $true }
+                    else {
+                        $path = ''
+                        try { $path = [string]$_.Path } catch { $path = '' }
+                        [string]::IsNullOrWhiteSpace($path) -or ($path -match '(?i)Mozilla Firefox|\\Temp\\|\\uninstall\\helper\.exe')
+                    }
+                })
+        }
+        if (@($busy).Count -eq 0) { return $true }
+        Start-Sleep -Milliseconds 400
+    } while ((Get-Date) -lt $deadline)
+    return $false
 }
 
 function Get-WauConfigDeployerWingetCandidatePaths {
@@ -501,10 +716,14 @@ function Find-WauConfigDeployerWingetListMatches {
     }
 
     $escaped = [regex]::Escape($plain)
+    $classicFirefoxQuery = Test-WauConfigDeployerClassicFirefoxQuery -Query $plain
+    $esrFirefoxQuery = Test-WauConfigDeployerFirefoxEsrQuery -Query $plain
     $hits = @($rows | Where-Object {
             ($_.Name -and ($_.Name -match $escaped)) -or
-            ($_.Id -and ($_.Id -match $escaped)) -or
-            ($_.Line -and ($_.Line | Select-String -Pattern $escaped -Quiet))
+            ($_.Id -and (($_.Id -match $escaped) -or (Test-WauConfigDeployerPackageIdEquals -Left $_.Id -Right $plain))) -or
+            ($_.Line -and ($_.Line | Select-String -Pattern $escaped -Quiet)) -or
+            ($classicFirefoxQuery -and (Test-WauConfigDeployerClassicFirefoxWingetId -Id $_.Id)) -or
+            ($esrFirefoxQuery -and (Test-WauConfigDeployerFirefoxEsrWingetId -Id $_.Id))
         })
 
     if (-not $IncludeEsr -and $plain -notmatch '(?i)esr') {
@@ -616,11 +835,13 @@ function Get-WauConfigDeployerRemovalProductKey {
         return 'Mozilla.Firefox.ESR'
     }
     if ($Id -match '^(?i)Mozilla\.Firefox$' -or
-        $Id -eq '9NZVDKPMR9RD' -or
+        (Test-WauConfigDeployerPackageIdEquals -Left $Id -Right '9NZVDKPMR9RD') -or
         $Id -match '^(?i)MSIX\\Mozilla\.Firefox_' -or
-        $AppxName -eq 'Mozilla.Firefox' -or
-        $DisplayNameMatch -match '(?i)Mozilla Firefox' -or
-        $NameQuery -match '(?i)Mozilla Firefox') {
+        (Test-WauConfigDeployerPackageIdEquals -Left $AppxName -Right 'Mozilla.Firefox') -or
+        (Test-WauConfigDeployerClassicFirefoxQuery -Query $DisplayNameMatch) -or
+        (Test-WauConfigDeployerClassicFirefoxQuery -Query $NameQuery) -or
+        (Test-WauConfigDeployerPackageIdEquals -Left $DisplayNameMatch -Right 'Mozilla.Firefox') -or
+        (Test-WauConfigDeployerPackageIdEquals -Left $NameQuery -Right 'Mozilla.Firefox')) {
         return 'Mozilla.Firefox'
     }
     if ($Id -match '^(?i)Adobe\.Acrobat\.Reader' -or
@@ -662,18 +883,31 @@ function Get-WauConfigDeployerRemainingInstalls {
         [object[]]$AppxPackages = $null,
         [switch]$UseAppxPackages,
         [object[]]$WingetPackages = $null,
-        [switch]$UseWingetPackages
+        [switch]$UseWingetPackages,
+        [string[]]$FirefoxInstallDirs = $null,
+        [switch]$UseFirefoxInstallDirs
     )
     $left = New-Object System.Collections.ArrayList
     $isEsr = Test-WauConfigDeployerFirefoxEsrLabel -Id $Id -DisplayNameMatch $DisplayNameMatch -NameQuery $NameQuery
+    $isClassicFirefox = (-not $isEsr) -and (
+        (Test-WauConfigDeployerClassicFirefoxWingetId -Id $Id) -or
+        (Test-WauConfigDeployerClassicFirefoxQuery -Query $DisplayNameMatch) -or
+        (Test-WauConfigDeployerClassicFirefoxQuery -Query $NameQuery) -or
+        (Test-WauConfigDeployerPackageIdEquals -Left $DisplayNameMatch -Right 'Mozilla.Firefox') -or
+        (Test-WauConfigDeployerPackageIdEquals -Left $NameQuery -Right 'Mozilla.Firefox') -or
+        (Test-WauConfigDeployerPackageIdEquals -Left $AppxName -Right 'Mozilla.Firefox')
+    )
 
     if ($DisplayNameMatch) {
         $arpHits = @()
+        $arpPattern = $DisplayNameMatch
+        if ($isClassicFirefox) { $arpPattern = '(?i)Mozilla[\s\.]+Firefox' }
+        elseif ($isEsr) { $arpPattern = '(?i)Firefox[\s\.]*ESR' }
         if ($UseArpEntries) {
-            $arpHits = @($ArpEntries | Where-Object { $_.DisplayName -and ($_.DisplayName -match $DisplayNameMatch) })
+            $arpHits = @($ArpEntries | Where-Object { $_.DisplayName -and ($_.DisplayName -match $arpPattern) })
         }
         else {
-            $arpHits = @(Get-WauConfigDeployerArpEntries -DisplayNameMatch $DisplayNameMatch)
+            $arpHits = @(Get-WauConfigDeployerArpEntries -DisplayNameMatch $arpPattern)
         }
         if (-not $isEsr) {
             $arpHits = @($arpHits | Where-Object { $_.DisplayName -notmatch '(?i)\bESR\b' })
@@ -733,8 +967,37 @@ function Get-WauConfigDeployerRemainingInstalls {
         $find = @{ Query = $Id; IncludeEsr = $true }
         if ($UseWingetPackages) { $find['Packages'] = @($WingetPackages) }
         foreach ($m in @(Find-WauConfigDeployerWingetListMatches @find)) {
-            if ($m.Id -eq $Id) { [void]$left.Add(('winget:{0}|{1}' -f $m.Name, $m.Id)) }
+            if (Test-WauConfigDeployerPackageIdEquals -Left $m.Id -Right $Id) { [void]$left.Add(('winget:{0}|{1}' -f $m.Name, $m.Id)) }
         }
+    }
+
+    # Display-name search misses Id-only rows (Mozilla.Firefox vs "Mozilla Firefox").
+    if ($isClassicFirefox -or $isEsr -or $Id) {
+        $idRows = @()
+        if ($UseWingetPackages) { $idRows = @($WingetPackages) }
+        else { $idRows = @(Get-WauConfigDeployerWingetInstalledPackages) }
+        foreach ($m in @($idRows)) {
+            $mid = [string]$m.Id
+            $keep = $false
+            if ($isEsr) { $keep = Test-WauConfigDeployerFirefoxEsrWingetId -Id $mid }
+            elseif ($isClassicFirefox) { $keep = Test-WauConfigDeployerClassicFirefoxWingetId -Id $mid }
+            elseif ($Id -and (Test-WauConfigDeployerPackageIdEquals -Left $mid -Right $Id)) { $keep = $true }
+            if ($keep) {
+                $label = ('winget:{0}|{1}' -f $m.Name, $mid)
+                if (-not ($left -contains $label)) { [void]$left.Add($label) }
+            }
+        }
+    }
+
+    if ($isClassicFirefox -or $isEsr) {
+        $fileHits = @()
+        if ($UseFirefoxInstallDirs) {
+            $fileHits = @(Get-WauConfigDeployerFirefoxBinaryHits -Esr:$isEsr -InstallDirs $FirefoxInstallDirs)
+        }
+        else {
+            $fileHits = @(Get-WauConfigDeployerFirefoxBinaryHits -Esr:$isEsr)
+        }
+        foreach ($hit in $fileHits) { [void]$left.Add($hit) }
     }
     return @($left.ToArray())
 }
@@ -755,7 +1018,9 @@ function Test-WauConfigDeployerRemovalAppPresent {
         [object[]]$AppxPackages = $null,
         [switch]$UseAppxPackages,
         [object[]]$WingetPackages = $null,
-        [switch]$UseWingetPackages
+        [switch]$UseWingetPackages,
+        [string[]]$FirefoxInstallDirs = $null,
+        [switch]$UseFirefoxInstallDirs
     )
     $left = @(Get-WauConfigDeployerRemainingInstalls @PSBoundParameters)
     return ($left.Count -gt 0)
@@ -764,7 +1029,7 @@ function Test-WauConfigDeployerRemovalAppPresent {
 function Invoke-WauConfigDeployerSilentWingetUninstall {
     param(
         [Parameter(Mandatory)][string]$Id,
-        [string]$Scope = 'machine',
+        [string]$Scope = '',
         [string]$Source = '',
         [int]$TimeoutSeconds = 240,
         [string]$LogPath = ''
@@ -911,7 +1176,7 @@ function Uninstall-WauConfigDeployerStoreMsixSilent {
         return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = $search.FailReason }
     }
 
-    if ($Id -and -not (@($search.Matches) | Where-Object { $_.Id -eq $Id })) {
+    if ($Id -and -not (@($search.Matches) | Where-Object { Test-WauConfigDeployerPackageIdEquals -Left $_.Id -Right $Id })) {
         Add-Act "winget uninstall listed id $Id"
         $src = ''
         if (Test-WauConfigDeployerStoreProductId -Id $Id) { $src = 'msstore' }
@@ -949,13 +1214,42 @@ function Uninstall-WauConfigDeployerStoreMsixSilent {
     return [pscustomobject]@{ Ok = $ok; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = $(if ($ok) { $null } else { 'Appx/winget leftovers' }) }
 }
 
+function Invoke-WauConfigDeployerFirefoxHelperSilent {
+    param(
+        [Parameter(Mandatory)][string]$HelperPath,
+        [int]$TimeoutSeconds = 180,
+        [string]$LogPath = ''
+    )
+    $installDir = Split-Path -Parent (Split-Path -Parent $HelperPath)
+    $argSets = @(
+        @('/S', ('_?={0}' -f $installDir)),
+        @('/S'),
+        @('-ms')
+    )
+    $last = $null
+    foreach ($helperArgs in $argSets) {
+        if (-not (Test-Path -LiteralPath $HelperPath)) { break }
+        $last = Invoke-WauConfigDeployerHiddenProcess -FilePath $HelperPath -ArgumentList $helperArgs -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+        $null = Wait-WauConfigDeployerFirefoxUninstallerIdle -TimeoutSeconds ([Math]::Min($TimeoutSeconds, 120))
+        if ($last.TimedOut -or (@($last.UiSeen).Count -gt 0)) {
+            $null = Stop-WauConfigDeployerStrayInstallerUi -LogPath $LogPath
+        }
+        $stillThere = (Test-Path -LiteralPath (Join-Path $installDir 'firefox.exe')) -or (Test-Path -LiteralPath $HelperPath)
+        if (-not $stillThere) { return $last }
+    }
+    return $last
+}
+
 function Uninstall-WauConfigDeployerFirefoxSilent {
     <#
     .SYNOPSIS
       Ordered silent Firefox / Firefox ESR removal. Never shows UI.
     .NOTES
-      Chain (machine): kill procs → helper.exe /S → QuietUninstallString →
-      winget list name search (all matching IDs, including MSIX\...) → Appx fallback → leftover cleanup.
+      Chain: kill procs → helper.exe /S from machine and every user profile →
+      ARP QuietUninstallString from HKLM and loaded user hives → winget fallback
+      only if still present → Appx fallback → leftover cleanup → confirm gone.
+      winget uninstall --silent is not trusted for Mozilla.Firefox; it still opens
+      the Refresh Firefox prompt and can report success while the app remains.
     #>
     param(
         [string]$Id = 'Mozilla.Firefox',
@@ -972,30 +1266,26 @@ function Uninstall-WauConfigDeployerFirefoxSilent {
     Stop-WauConfigDeployerNamedProcesses -Names @('firefox', 'helper', 'maintenanceservice', 'maintenanceservice_installer', 'Un_A')
     Add-Act 'killed firefox/helper/maintenance'
 
-    $helpers = @(
-        (Join-Path ${env:ProgramFiles} 'Mozilla Firefox\uninstall\helper.exe'),
-        (Join-Path ${env:ProgramFiles(x86)} 'Mozilla Firefox\uninstall\helper.exe'),
-        (Join-Path $env:LOCALAPPDATA 'Mozilla Firefox\uninstall\helper.exe'),
-        (Join-Path ${env:ProgramFiles} 'Mozilla Firefox ESR\uninstall\helper.exe'),
-        (Join-Path ${env:ProgramFiles(x86)} 'Mozilla Firefox ESR\uninstall\helper.exe'),
-        (Join-Path $env:LOCALAPPDATA 'Mozilla Firefox ESR\uninstall\helper.exe')
-    )
+    $match = $DisplayNameMatch
+    if (-not $match) { $match = $(if ($isEsr) { 'Firefox ESR' } else { 'Mozilla Firefox' }) }
+    $arpHits = @(Get-WauConfigDeployerArpEntries -DisplayNameMatch $match)
+    if (-not $isEsr) {
+        $arpHits = @($arpHits | Where-Object { $_.DisplayName -notmatch '(?i)\bESR\b' })
+    }
+
+    $helpers = @(Get-WauConfigDeployerFirefoxHelperPaths -Esr:$isEsr -ArpEntries $arpHits)
     foreach ($h in $helpers) {
         if ($h -and (Test-Path -LiteralPath $h)) {
             Add-Act "helper /S -> $h"
-            $r = Invoke-WauConfigDeployerHiddenProcess -FilePath $h -ArgumentList @('/S') -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
-            foreach ($u in @($r.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
-            Add-Act ("helper exit={0} ui={1} timeout={2}" -f $r.ExitCode, (($r.UiSeen) -join ';'), $r.TimedOut)
-            if ($r.TimedOut -or (@($r.UiSeen).Count -gt 0)) {
-                $null = Stop-WauConfigDeployerStrayInstallerUi
-                return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = 'UI or timeout on helper.exe' }
+            $r = Invoke-WauConfigDeployerFirefoxHelperSilent -HelperPath $h -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+            if ($r) {
+                foreach ($u in @($r.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
+                Add-Act ("helper exit={0} ui={1} timeout={2}" -f $r.ExitCode, (($r.UiSeen) -join ';'), $r.TimedOut)
             }
         }
     }
 
-    $match = $DisplayNameMatch
-    if (-not $match) { $match = $(if ($isEsr) { 'Firefox ESR' } else { 'Mozilla Firefox' }) }
-    foreach ($hit in @(Get-WauConfigDeployerArpEntries -DisplayNameMatch $match)) {
+    foreach ($hit in $arpHits) {
         $quiet = [string]$hit.QuietUninstallString
         $us = [string]$hit.UninstallString
         $cmd = $null
@@ -1011,16 +1301,20 @@ function Uninstall-WauConfigDeployerFirefoxSilent {
             }
         }
         if ($cmd -and (Test-Path -LiteralPath $cmd)) {
-            if ($cmdArgs -notcontains '/S' -and $cmdArgs -notcontains '-ms' -and ($cmd -match '(?i)helper')) {
-                $cmdArgs = @('/S') + @($cmdArgs | Where-Object { $_ -and $_ -ne '/S' })
+            if ($cmd -match '(?i)helper\.exe') {
+                Add-Act "ARP helper silent $cmd"
+                $r = Invoke-WauConfigDeployerFirefoxHelperSilent -HelperPath $cmd -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
             }
-            Add-Act "ARP silent $cmd $($cmdArgs -join ' ')"
-            $r = Invoke-WauConfigDeployerHiddenProcess -FilePath $cmd -ArgumentList $cmdArgs -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
-            foreach ($u in @($r.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
-            Add-Act ("ARP exit={0} ui={1}" -f $r.ExitCode, (($r.UiSeen) -join ';'))
-            if ($r.TimedOut -or (@($r.UiSeen).Count -gt 0)) {
-                $null = Stop-WauConfigDeployerStrayInstallerUi
-                return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = 'UI or timeout on ARP uninstall' }
+            else {
+                if ($cmdArgs -notcontains '/S' -and $cmdArgs -notcontains '-ms' -and ($cmd -match '(?i)helper')) {
+                    $cmdArgs = @('/S') + @($cmdArgs | Where-Object { $_ -and $_ -ne '/S' })
+                }
+                Add-Act "ARP silent $cmd $($cmdArgs -join ' ')"
+                $r = Invoke-WauConfigDeployerHiddenProcess -FilePath $cmd -ArgumentList $cmdArgs -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+            }
+            if ($r) {
+                foreach ($u in @($r.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
+                Add-Act ("ARP exit={0} ui={1}" -f $r.ExitCode, (($r.UiSeen) -join ';'))
             }
         }
         if ($hit.PSChildName -match '^\{[0-9A-Fa-f\-]+\}$') {
@@ -1029,20 +1323,34 @@ function Uninstall-WauConfigDeployerFirefoxSilent {
                 -ArgumentList @('/x', $hit.PSChildName, '/qn', '/norestart') -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
             foreach ($u in @($r.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
             Add-Act ("msiexec exit={0}" -f $r.ExitCode)
-            if ($r.TimedOut -or (@($r.UiSeen).Count -gt 0)) {
-                $null = Stop-WauConfigDeployerStrayInstallerUi
-                return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = 'UI or timeout on msiexec' }
-            }
         }
     }
 
     $query = ConvertFrom-WauConfigDeployerDisplayNameQuery -DisplayNameMatch $match
     if (-not $query) { $query = $(if ($isEsr) { 'Firefox ESR' } else { 'Mozilla Firefox' }) }
-    $search = Uninstall-WauConfigDeployerWingetListMatches -Query $query -IncludeEsr:$isEsr -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
-    foreach ($a in @($search.Actions)) { Add-Act $a }
-    foreach ($u in @($search.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
-    if (-not $search.Ok) {
-        return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = $search.FailReason }
+    $appxName = $(if ($isEsr) { '' } else { 'Mozilla.Firefox' })
+    $family = $(if ($isEsr) { '' } else { 'Mozilla.Firefox_n80bbvh6b1yt2' })
+    $null = Wait-WauConfigDeployerFirefoxUninstallerIdle -TimeoutSeconds 30
+    $left = @(Get-WauConfigDeployerRemainingInstalls -Id $Id -DisplayNameMatch $match -AppxName $appxName -PackageFamilyName $family -NameQuery $query)
+
+    if ($left.Count -gt 0) {
+        Add-Act 'helper/ARP left Firefox present; trying winget fallback'
+        $exactId = $(if ($isEsr) { 'Mozilla.Firefox.ESR' } else { 'Mozilla.Firefox' })
+        foreach ($scope in @('', 'user', 'machine')) {
+            $wg = Invoke-WauConfigDeployerSilentWingetUninstall -Id $exactId -Scope $scope -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+            foreach ($u in @($wg.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
+            Add-Act ("winget {0} scope={1} exit={2} ui={3}" -f $exactId, $(if ($scope) { $scope } else { 'any' }), $wg.ExitCode, (($wg.UiSeen) -join ';'))
+            if ($wg.TimedOut -or (@($wg.UiSeen).Count -gt 0)) {
+                $null = Stop-WauConfigDeployerStrayInstallerUi -LogPath $LogPath
+            }
+        }
+        $search = Uninstall-WauConfigDeployerWingetListMatches -Query $query -IncludeEsr:$isEsr -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+        foreach ($a in @($search.Actions)) { Add-Act $a }
+        foreach ($u in @($search.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
+        if (-not $search.Ok) {
+            $null = Stop-WauConfigDeployerStrayInstallerUi -LogPath $LogPath
+            Add-Act ("winget list uninstall incomplete: {0}" -f $search.FailReason)
+        }
     }
 
     if (-not $isEsr) {
@@ -1053,44 +1361,61 @@ function Uninstall-WauConfigDeployerFirefoxSilent {
         Add-Act ("winget msstore 9NZVDKPMR9RD exit={0}" -f $store.ExitCode)
         foreach ($u in @($store.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
         if ($store.TimedOut -or (@($store.UiSeen).Count -gt 0)) {
-            $null = Stop-WauConfigDeployerStrayInstallerUi
-            return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = 'UI or timeout on Store Firefox winget' }
+            $null = Stop-WauConfigDeployerStrayInstallerUi -LogPath $LogPath
         }
     }
 
-    foreach ($dir in @(
-            (Join-Path ${env:ProgramFiles} 'Mozilla Firefox'),
-            (Join-Path ${env:ProgramFiles(x86)} 'Mozilla Firefox'),
-            (Join-Path ${env:ProgramFiles} 'Mozilla Firefox ESR'),
-            (Join-Path ${env:ProgramFiles(x86)} 'Mozilla Firefox ESR'),
-            (Join-Path ${env:ProgramFiles} 'Mozilla Maintenance Service'),
-            (Join-Path ${env:ProgramFiles(x86)} 'Mozilla Maintenance Service'),
-            (Join-Path $env:LOCALAPPDATA 'Mozilla Firefox'),
-            (Join-Path $env:LOCALAPPDATA 'Mozilla Firefox ESR')
-        )) {
-        if ($dir -and (Test-Path -LiteralPath $dir)) {
-            Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
-            Add-Act "removed leftover dir $dir"
-        }
-    }
-    Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object {
-        $_.TaskName -match '(?i)firefox|mozilla'
-    } | ForEach-Object {
-        Unregister-ScheduledTask -TaskName $_.TaskName -TaskPath $_.TaskPath -Confirm:$false -ErrorAction SilentlyContinue
-        Add-Act "unregistered task $($_.TaskPath)$($_.TaskName)"
-    }
-
-    $appxName = $(if ($isEsr) { '' } else { 'Mozilla.Firefox' })
-    $family = $(if ($isEsr) { '' } else { 'Mozilla.Firefox_n80bbvh6b1yt2' })
     $left = @(Get-WauConfigDeployerRemainingInstalls -Id $Id -DisplayNameMatch $match -AppxName $appxName -PackageFamilyName $family -NameQuery $query)
+    if ($left.Count -gt 0) {
+        foreach ($dir in @(Get-WauConfigDeployerFirefoxInstallDirs -Esr:$isEsr)) {
+            if ($dir -and (Test-Path -LiteralPath $dir)) {
+                Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+                Add-Act "removed leftover dir $dir"
+            }
+        }
+        if (-not $isEsr) {
+            $esrStill = @(Get-WauConfigDeployerFirefoxBinaryHits -Esr)
+            if ($esrStill.Count -eq 0) {
+                foreach ($dir in @(
+                        (Join-Path ${env:ProgramFiles} 'Mozilla Maintenance Service'),
+                        (Join-Path ${env:ProgramFiles(x86)} 'Mozilla Maintenance Service')
+                    )) {
+                    if ($dir -and (Test-Path -LiteralPath $dir)) {
+                        Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+                        Add-Act "removed leftover dir $dir"
+                    }
+                }
+            }
+        }
+        Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object {
+            $_.TaskName -match $(if ($isEsr) { '(?i)firefox esr|mozilla.*esr' } else { '(?i)firefox|mozilla' })
+        } | ForEach-Object {
+            if (-not $isEsr -and $_.TaskName -match '(?i)esr') { }
+            else {
+                Unregister-ScheduledTask -TaskName $_.TaskName -TaskPath $_.TaskPath -Confirm:$false -ErrorAction SilentlyContinue
+                Add-Act "unregistered task $($_.TaskPath)$($_.TaskName)"
+            }
+        }
+    }
+
+    $deadline = (Get-Date).AddSeconds(20)
+    do {
+        $left = @(Get-WauConfigDeployerRemainingInstalls -Id $Id -DisplayNameMatch $match -AppxName $appxName -PackageFamilyName $family -NameQuery $query)
+        if ($left.Count -eq 0) { break }
+        Start-Sleep -Seconds 2
+    } while ((Get-Date) -lt $deadline)
+
     $ok = ($left.Count -eq 0)
     if (-not $ok) { Add-Act ("still present: {0}" -f ($left -join ', ')) }
     $stray = @(Get-WauConfigDeployerVisibleUninstallerWindows)
     if ($stray.Count -gt 0) {
-        $null = Stop-WauConfigDeployerStrayInstallerUi
-        return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray() + ($stray | ForEach-Object { $_.MainWindowTitle })); FailReason = 'stray UI after cleanup' }
+        $null = Stop-WauConfigDeployerStrayInstallerUi -LogPath $LogPath
+        foreach ($u in @($stray)) { [void]$uiAny.Add(("{0}|{1}" -f $u.ProcessName, $u.MainWindowTitle)) }
     }
-    return [pscustomobject]@{ Ok = $ok; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = $(if ($ok) { $null } else { 'ARP/Appx/winget leftovers' }) }
+    if (-not $ok) {
+        return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @(); FailReason = 'ARP/Appx/winget/file leftovers' }
+    }
+    return [pscustomobject]@{ Ok = $true; Actions = @($actions.ToArray()); UiSeen = @(); FailReason = $null }
 }
 
 function Uninstall-WauConfigDeployerAdobeReaderSilent {

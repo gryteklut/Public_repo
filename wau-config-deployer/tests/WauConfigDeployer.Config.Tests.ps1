@@ -43,7 +43,7 @@ Describe 'WauConfigDeployer config parse' {
         @($cfg.excludedApps) | Should -Not -Contain 'RARLab.WinRAR'
         $cfg.updateMode | Should -Be 'all'
         $cfg.paused | Should -BeFalse
-        [int]$cfg.configVersion | Should -Be 12
+        [int]$cfg.configVersion | Should -Be 13
         $cfg.ContainsKey('removeApps') | Should -BeFalse
         $raw = Get-Content -LiteralPath (Join-Path $script:Root 'config/config.json') -Raw
         $raw | Should -Not -Match '"removeApps"'
@@ -93,6 +93,8 @@ Describe 'WauConfigDeployer config parse' {
         $cfg = Read-WauConfigDeployerConfig -Path (Join-Path $script:Root 'config/config.json')
         $cfg.removalNotify.title | Should -Be '{AppName}'
         $cfg.removalNotify.messageBefore | Should -Be 'Being removed from your computer'
+        $cfg.removalNotify.messageAfter | Should -Be 'Removed from your computer'
+        $cfg.removalNotify.messageFail | Should -Be 'Could not be removed from your computer'
     }
 
     It 'ignores a leftover removeApps key and still treats removal_list.json as the uninstall source' {
@@ -123,9 +125,9 @@ Describe 'WauConfigDeployer config parse' {
         $removalIds | Should -Contain 'RARLab.WinRAR'
     }
 
-    It 'sample packageVersion is 0.1.10' {
+    It 'sample packageVersion is 0.1.11' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.10'
+        [string]$ver.packageVersion | Should -Be '0.1.11'
     }
 }
 
