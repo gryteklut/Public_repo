@@ -4,7 +4,7 @@ Thin add-on for [Winget-AutoUpdate (WAU)](https://github.com/Romanitho/Winget-Au
 
 The thicker package in this repository (`winget-autoupdate-deploy/`) still exists. That package generates policy on every WAU run via `_WAU-mods.ps1`, major-lock helpers, and a combined install. This folder is the parallel **stock WAU + overlay** approach.
 
-**Package version:** see `version.json` (pins official **WAU 2.12.0** MSI + SHA256).
+**Package version:** see `version.json` (first install uses official **WAU 2.12.0** MSI + SHA256; WAU self-update is ON).
 
 ## What this overlay does
 
@@ -12,7 +12,7 @@ The thicker package in this repository (`winget-autoupdate-deploy/`) still exist
 2. Write WAU-native files:
    - `excluded_apps.txt` / `included_apps.txt` (`excluded_apps.txt` is `excludedApps` plus `seriesMaps.fromId` only; uninstall-list IDs stay updatable until the removal task)
    - `mods/<AppID>-arguments.txt` for version pins (`--version`)
-   - MSI properties for interval, time, logon, notifications, whitelist
+   - MSI properties for interval, time, logon, notifications, whitelist, and WAU self-update (`DISABLEWAUAUTOUPDATE=0`)
 3. Optionally retarget the existing WAU scheduled-task **trigger** to the configured patch weekday(s). Stock WAU Weekly / BiWeekly / Monthly uses Tuesday; the task **action** stays WAU's own script.
 4. Register a **separate** scheduled task `\WauOverlay\Remove-UnwantedApps` that runs `Remove-UnwantedApps.ps1` from `removal_list.json`. Removal is independent of WAU's update cycle. Sample `removalSchedule` is daily 11:00 plus logon (`atLogon`: true).
 
@@ -97,6 +97,7 @@ Parser and PSScriptAnalyzer are the minimum checks. Pester covers config parse, 
 
 ## Notes
 
-- WAU self-update is disabled at install (`DISABLEWAUAUTOUPDATE=1`) so overlay files and the weekday trigger stay in place. Re-enable only if you accept WAU restoring its default Tuesday task.
+- WAU self-update is enabled at install (`DISABLEWAUAUTOUPDATE=0`). `Apply-WauOverlay.ps1` also sets registry `WAU_DisableAutoUpdate=0` on machines that were previously installed with self-update off.
+- After a WAU self-update, the MSI may restore WAU's default Tuesday task. Re-run `Apply-WauOverlay.ps1` if the weekday trigger or other overlay settings reset. Overlay pin files in `mods` and list files are kept by WAU on upgrade. The uninstall addon under `ProgramData\WauOverlay` is unaffected.
 - Re-run `Apply-WauOverlay.ps1` after editing JSON.
 - First removal run can be started with `Remove-UnwantedApps.ps1`; the scheduled task repeats it on `removalSchedule`. Re-run `Register-RemovalTask.ps1` after changing that schedule. `atLogon`: true registers both the calendar trigger and an at-logon trigger.

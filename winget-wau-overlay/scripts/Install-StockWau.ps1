@@ -3,9 +3,10 @@
 .SYNOPSIS
   Install official Winget-AutoUpdate (WAU) from the upstream MSI, then apply overlay files.
 .DESCRIPTION
-  Downloads the pinned official WAU.msi (SHA256), stages excluded_apps.txt / included_apps.txt
-  next to the MSI (upstream install copies them), runs msiexec with documented properties,
-  then overlays lists, pin mods, and optional weekday adjustment. Does not modify WAU scripts.
+  Downloads the official WAU.msi pinned in version.json (SHA256), stages excluded_apps.txt / included_apps.txt
+  next to the MSI (upstream install copies them), runs msiexec with documented properties
+  (including DISABLEWAUAUTOUPDATE=0 so WAU self-update stays on), then overlays lists, pin mods,
+  and optional weekday adjustment. Does not modify WAU scripts.
   Run as SYSTEM / elevated.
 .NOTES
   Exit codes: 0 success, 1 failure, 2 config invalid

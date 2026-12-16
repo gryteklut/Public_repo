@@ -108,10 +108,18 @@ Describe 'WAU native file generation' {
         $props.UPDATESINTERVAL | Should -Be 'Weekly'
         $props.USEWHITELIST | Should -Be '0'
         $props.USERCONTEXT | Should -Be '1'
+        $props.DISABLEWAUAUTOUPDATE | Should -Be '0'
         $props.UPDATESATTIMEDELAY | Should -Be '02:00:00'
         (ConvertTo-WauOverlayTaskDuration -Value $intent.RandomDelay) | Should -Be 'PT2H'
         (ConvertTo-WauOverlayTaskDuration -Value '00:30:00') | Should -Be 'PT30M'
         (ConvertTo-WauOverlayTaskDuration -Value 'PT2H') | Should -Be 'PT2H'
+    }
+
+    It 'Apply-WauOverlay.ps1 enables WAU self-update in the registry' {
+        $scriptPath = Join-Path $script:Root 'scripts/Apply-WauOverlay.ps1'
+        $text = Get-Content -LiteralPath $scriptPath -Raw
+        $text | Should -Match "Name 'WAU_DisableAutoUpdate' -Value 0"
+        $text | Should -Match 'Set-WauOverlaySelfUpdateRegistry'
     }
 
     It 'maps selected mode to whitelist MSI property' {
@@ -128,6 +136,7 @@ Describe 'WAU native file generation' {
         $inc | Should -Contain 'Mozilla.Firefox'
         $props = Get-WauOverlayMsiPropertyMap -Config $cfg
         $props.USEWHITELIST | Should -Be '1'
+        $props.DISABLEWAUAUTOUPDATE | Should -Be '0'
         $props.UPDATESINTERVAL | Should -Be 'BiWeekly'
         $intent = Get-WauOverlayScheduleIntent -Config $cfg
         @($intent.Weekday) | Should -Contain 'Wednesday'
