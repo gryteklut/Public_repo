@@ -43,15 +43,24 @@ Describe 'WauOverlay config parse' {
         @($cfg.excludedApps) | Should -Not -Contain 'RARLab.WinRAR'
         $cfg.updateMode | Should -Be 'all'
         $cfg.paused | Should -BeFalse
-        [int]$cfg.configVersion | Should -Be 11
+        [int]$cfg.configVersion | Should -Be 12
         $cfg.ContainsKey('removeApps') | Should -BeFalse
         $raw = Get-Content -LiteralPath (Join-Path $script:Root 'config/config.json') -Raw
         $raw | Should -Not -Match '"removeApps"'
         $removal = Get-WauOverlayRemovalScheduleIntent -Config $cfg
-        $removal.Frequency | Should -Be 'daily'
+        $removal.Frequency | Should -Be 'weekly'
         $removal.LocalTime | Should -Be '11:00:00'
+        $removal.Weekday | Should -Be 'Sunday'
         $removal.AtLogon | Should -BeTrue
-        $removal.Daily | Should -BeTrue
+        $removal.Daily | Should -BeFalse
+        $update = Get-WauOverlayScheduleIntent -Config $cfg
+        $update.Frequency | Should -Be 'weekly'
+        $update.LocalTime | Should -Be '11:30:00'
+        @($update.Weekday) | Should -Contain 'Sunday'
+        $update.AtLogon | Should -BeTrue
+        $props = Get-WauOverlayMsiPropertyMap -Config $cfg
+        $props.UPDATESATLOGON | Should -Be '1'
+        $props.UPDATESATTIME | Should -Be '11:30:00'
     }
 
     It 'rejects updateMode=selected without includedApps' {
@@ -114,9 +123,9 @@ Describe 'WauOverlay config parse' {
         $removalIds | Should -Contain 'RARLab.WinRAR'
     }
 
-    It 'sample packageVersion is 0.1.8' {
+    It 'sample packageVersion is 0.1.9' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.8'
+        [string]$ver.packageVersion | Should -Be '0.1.9'
     }
 }
 
@@ -177,14 +186,17 @@ Describe 'WAU native file generation' {
         (Get-Content -LiteralPath $written[0] -Raw) | Should -Match '--version 3.0.21'
     }
 
-    It 'maps weekly Sunday schedule to WAU MSI Weekly + 11:00' {
+    It 'maps weekly Sunday schedule to WAU MSI Weekly + 11:30' {
         $cfg = Read-WauOverlayConfig -Path (Join-Path $script:Root 'config/config.json')
         $intent = Get-WauOverlayScheduleIntent -Config $cfg
         $intent.WauInterval | Should -Be 'Weekly'
-        $intent.LocalTime | Should -Be '11:00:00'
+        $intent.LocalTime | Should -Be '11:30:00'
         @($intent.Weekday) | Should -Contain 'Sunday'
         $props = Get-WauOverlayMsiPropertyMap -Config $cfg
         $props.UPDATESINTERVAL | Should -Be 'Weekly'
+        $props.UPDATESATTIME | Should -Be '11:30:00'
+        $props.UPDATESATLOGON | Should -Be '1'
+        $intent.AtLogon | Should -BeTrue
         $props.USEWHITELIST | Should -Be '0'
         $props.USERCONTEXT | Should -Be '1'
         $props.DISABLEWAUAUTOUPDATE | Should -Be '0'
@@ -199,6 +211,10 @@ Describe 'WAU native file generation' {
         $text = Get-Content -LiteralPath $scriptPath -Raw
         $text | Should -Match "Name 'WAU_DisableAutoUpdate' -Value 0"
         $text | Should -Match 'Set-WauOverlaySelfUpdateRegistry'
+        $text | Should -Match 'WAU_UpdatesAtLogon'
+        $text | Should -Match 'Set-WauOverlayLogonRegistry'
+        $text | Should -Match 'New-ScheduledTaskTrigger -AtLogOn'
+        $text | Should -Match 'StartWhenAvailable'
         $text | Should -Match 'removal_list\.json'
         $text | Should -Not -Match 'removeApps'
     }
@@ -245,6 +261,17 @@ Describe 'Removal schedule intent' {
         $intent.Weekday | Should -Be 'Sunday'
         $intent.AtLogon | Should -BeFalse
         $intent.Daily | Should -BeFalse
+    }
+
+    It 'maps weekly Sunday 11:00 plus atLogon from sample config' {
+        $cfg = Read-WauOverlayConfig -Path (Join-Path $script:Root 'config/config.json')
+        $intent = Get-WauOverlayRemovalScheduleIntent -Config $cfg
+        $intent.Frequency | Should -Be 'weekly'
+        $intent.LocalTime | Should -Be '11:00:00'
+        $intent.Weekday | Should -Be 'Sunday'
+        $intent.AtLogon | Should -BeTrue
+        $intent.Daily | Should -BeFalse
+        $intent.WeeksInterval | Should -Be 1
     }
 
     It 'maps daily 11:00 plus atLogon to calendar and logon triggers' {

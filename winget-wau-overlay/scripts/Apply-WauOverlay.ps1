@@ -8,6 +8,8 @@
   Optionally adjusts the existing WAU scheduled-task trigger for patch weekdays.
   Enables WAU self-update (WAU_DisableAutoUpdate=0) so machines previously
   installed with self-update off pick up the overlay default.
+  Writes WAU_UpdatesAtLogon from schedule.atLogon (sample true) so a missed
+  weekly Sunday run can catch up at the next logon. Weekly does not roll to Monday.
   Does not modify winget-upgrade.ps1 or other WAU engine files.
   Re-run after editing config.json / removal_list.json.
   Uninstalls are sourced only from removal_list.json.
@@ -72,11 +74,33 @@ function Set-WauOverlaySelfUpdateRegistry {
     }
 }
 
+function Set-WauOverlayLogonRegistry {
+    <#
+    .SYNOPSIS
+      Keep WAU at-logon in sync with schedule.atLogon.
+      UPDATESATLOGON maps to WAU_UpdatesAtLogon. Apply writes this so a later
+      WAU self-update recreates the logon trigger from registry.
+    #>
+    param([bool]$AtLogon, [string]$LogPath = '')
+    $regPath = 'HKLM:\SOFTWARE\Romanitho\Winget-AutoUpdate'
+    if (-not (Test-Path -LiteralPath $regPath)) { return }
+    $value = if ($AtLogon) { 1 } else { 0 }
+    try {
+        New-ItemProperty -LiteralPath $regPath -Name 'WAU_UpdatesAtLogon' -Value $value -PropertyType DWord -Force | Out-Null
+        Write-ApplyLog ("Set WAU_UpdatesAtLogon={0}" -f $value) 'INFO' $LogPath
+    }
+    catch {
+        Write-ApplyLog "Could not set WAU_UpdatesAtLogon: $($_.Exception.Message)" 'WARN' $LogPath
+    }
+}
+
 function Set-WauOverlayPatchWeekdays {
     <#
     .SYNOPSIS
       Keep the stock WAU task action; replace only the calendar trigger when weekdays are set.
       Stock WAU Weekly/BiWeekly/Monthly uses Tuesday. Overlay can retarget to configured patch days.
+      Weekly stays on the chosen weekday. A missed Sunday does not move to Monday.
+      When schedule.atLogon is true, the same task also starts at logon so a missed weekly run can catch up.
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param($Intent, [string]$LogPath)
@@ -141,7 +165,7 @@ function Set-WauOverlayPatchWeekdays {
 
     if ($PSCmdlet.ShouldProcess("$taskPath$taskName", "Set patch days $($days -join ',')")) {
         Set-ScheduledTask -TaskName $taskName -TaskPath $taskPath -Trigger $triggers.ToArray() -Settings $settings | Out-Null
-        Write-ApplyLog ("Retargeted WAU task to {0} {1} days={2} weeksInterval={3}" -f $Intent.Frequency, $Intent.LocalTime, ($days -join ','), $weeks) 'INFO' $LogPath
+        Write-ApplyLog ("Retargeted WAU task to {0} {1} days={2} weeksInterval={3} logon={4}" -f $Intent.Frequency, $Intent.LocalTime, ($days -join ','), $weeks, $keepLogon) 'INFO' $LogPath
     }
 }
 
@@ -247,6 +271,7 @@ try {
     Set-WauOverlaySelfUpdateRegistry -LogPath $logPath
 
     $intent = Get-WauOverlayScheduleIntent -Config $config
+    Set-WauOverlayLogonRegistry -AtLogon:([bool]$intent.AtLogon) -LogPath $logPath
     Set-WauOverlayPatchWeekdays -Intent $intent -LogPath $logPath
     Set-WauOverlayPausedState -Paused:([bool]$config.paused) -LogPath $logPath
 
