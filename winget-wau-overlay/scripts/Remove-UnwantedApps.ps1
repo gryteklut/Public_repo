@@ -4,6 +4,9 @@
   Uninstall apps listed in removal_list.json (independent of WAU).
 .DESCRIPTION
   Silent uninstall with optional English user toast (config.removalNotify).
+  Resolves winget.exe from the App Installer package so the SYSTEM task does not need a user alias.
+  Finds installed packages by display-name search on winget list and uninstalls every matching ID
+  (including MSIX\... Store packages). Appx/MSIX fallback covers packages winget still lists after ARP is gone.
   After removal, overlay excluded_apps.txt is rewritten from excludedApps and seriesMaps only.
   Removal-list IDs are not added to the WAU blocklist, so stock WAU can still update those
   apps until this task uninstalls them.
@@ -148,11 +151,28 @@ try {
             Write-RemovalLog "${id}: notify-before ignored: $($_.Exception.Message)" 'WARN' $logPath
         }
 
+        $appxName = ''
+        if ($entry.appxName) { $appxName = [string]$entry.appxName }
+        $pkgFamily = ''
+        if ($entry.packageFamilyName) { $pkgFamily = [string]$entry.packageFamilyName }
+        $nameQuery = ''
+        if ($entry.wingetNameQuery) { $nameQuery = [string]$entry.wingetNameQuery }
+        elseif ($displayMatch) { $nameQuery = ConvertFrom-WauOverlayDisplayNameQuery -DisplayNameMatch $displayMatch }
+
         $outcome = $null
         switch -Regex ($id) {
             '^Mozilla\.Firefox(\.ESR)?$' {
                 $fid = if ($id -match 'ESR') { 'Mozilla.Firefox.ESR' } else { 'Mozilla.Firefox' }
-                $outcome = Uninstall-WauOverlayFirefoxSilent -Id $fid -LogPath $logPath -TimeoutSeconds 240
+                $outcome = Uninstall-WauOverlayFirefoxSilent -Id $fid -DisplayNameMatch $displayMatch -LogPath $logPath -TimeoutSeconds 240
+            }
+            '^(9NZVDKPMR9RD|MSIX\\Mozilla\.Firefox_)' {
+                $outcome = Uninstall-WauOverlayStoreMsixSilent -Id $id `
+                    -DisplayNameMatch $(if ($displayMatch) { $displayMatch } else { 'Mozilla Firefox' }) `
+                    -AppxName $(if ($appxName) { $appxName } else { 'Mozilla.Firefox' }) `
+                    -PackageFamilyName $(if ($pkgFamily) { $pkgFamily } else { 'Mozilla.Firefox_n80bbvh6b1yt2' }) `
+                    -NameQuery $(if ($nameQuery) { $nameQuery } else { 'Mozilla Firefox' }) `
+                    -KillProcesses @('firefox') `
+                    -LogPath $logPath -TimeoutSeconds 240
             }
             '^Adobe\.Acrobat\.Reader' {
                 $outcome = Uninstall-WauOverlayAdobeReaderSilent -Id $id -LogPath $logPath -TimeoutSeconds 360
@@ -163,6 +183,7 @@ try {
                     -KillProcesses @('notepad++') `
                     -SilentUninstallRelPaths @('Notepad++\uninstall.exe') `
                     -SilentArgs @('/S') `
+                    -NameQuery 'Notepad++' `
                     -LogPath $logPath -TimeoutSeconds 180
             }
             '^7zip\.7zip$' {
@@ -171,15 +192,39 @@ try {
                     -KillProcesses @('7zFM', '7zG', '7z') `
                     -SilentUninstallRelPaths @('7-Zip\Uninstall.exe') `
                     -SilentArgs @('/S') `
+                    -NameQuery '7-Zip' `
+                    -LogPath $logPath -TimeoutSeconds 180
+            }
+            '^RARLab\.WinRAR$' {
+                $outcome = Uninstall-WauOverlayGenericSilent -Id $id `
+                    -DisplayNameMatch $(if ($displayMatch) { $displayMatch } else { 'WinRAR' }) `
+                    -KillProcesses @('WinRAR', 'Rar', 'UnRAR') `
+                    -SilentUninstallRelPaths @('WinRAR\uninstall.exe') `
+                    -SilentArgs @('/S') `
+                    -NameQuery 'WinRAR' `
                     -LogPath $logPath -TimeoutSeconds 180
             }
             default {
                 $kills = @()
                 if ($entry.killProcesses) { $kills = @($entry.killProcesses | Where-Object { $_ }) }
-                $outcome = Uninstall-WauOverlayGenericSilent -Id $id `
-                    -DisplayNameMatch $displayMatch `
-                    -KillProcesses $kills `
-                    -LogPath $logPath -TimeoutSeconds 240
+                if ((Test-WauOverlayMsixWingetId -Id $id) -or (Test-WauOverlayStoreProductId -Id $id) -or $appxName) {
+                    $outcome = Uninstall-WauOverlayStoreMsixSilent -Id $id `
+                        -DisplayNameMatch $displayMatch `
+                        -AppxName $appxName `
+                        -PackageFamilyName $pkgFamily `
+                        -NameQuery $nameQuery `
+                        -KillProcesses $kills `
+                        -LogPath $logPath -TimeoutSeconds 240
+                }
+                else {
+                    $outcome = Uninstall-WauOverlayGenericSilent -Id $id `
+                        -DisplayNameMatch $displayMatch `
+                        -KillProcesses $kills `
+                        -AppxName $appxName `
+                        -PackageFamilyName $pkgFamily `
+                        -NameQuery $nameQuery `
+                        -LogPath $logPath -TimeoutSeconds 240
+                }
             }
         }
 
@@ -193,9 +238,8 @@ try {
             continue
         }
 
-        $regLeft = @()
-        if ($displayMatch) { $regLeft = @(Get-WauOverlayArpEntries -DisplayNameMatch $displayMatch) }
-        if ($outcome.Ok -or $regLeft.Count -eq 0) {
+        $left = @(Get-WauOverlayRemainingInstalls -Id $id -DisplayNameMatch $displayMatch -AppxName $appxName -PackageFamilyName $pkgFamily -NameQuery $nameQuery)
+        if ($left.Count -eq 0) {
             Write-RemovalLog "$id removed OK (silent)" 'INFO' $logPath
             try {
                 if ($notify -and $notify.Enabled -and $notify.NotifyAfter -and
@@ -210,7 +254,7 @@ try {
         }
         else {
             $failures++
-            Write-RemovalLog "$id removal incomplete: $($outcome.FailReason)" 'ERROR' $logPath
+            Write-RemovalLog "$id removal incomplete: $($outcome.FailReason); still present: $($left -join ', ')" 'ERROR' $logPath
         }
     }
 

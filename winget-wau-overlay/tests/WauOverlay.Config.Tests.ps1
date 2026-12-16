@@ -46,6 +46,8 @@ Describe 'WauOverlay config parse' {
         $v.IsValid | Should -BeTrue
         $ids = @(Get-WauOverlayRemovalIds $list)
         $ids | Should -Contain 'Mozilla.Firefox'
+        $ids | Should -Contain '9NZVDKPMR9RD'
+        $ids | Should -Contain 'RARLab.WinRAR'
         $ids | Should -Contain '7zip.7zip'
         $cfg = Read-WauOverlayConfig -Path (Join-Path $script:Root 'config/config.json')
         $cfg.removalNotify.title | Should -Be '{AppName}'
@@ -61,6 +63,8 @@ Describe 'WAU native file generation' {
         $ids | Should -Contain 'Git.Git'
         $ids | Should -Contain 'DominikReichl.KeePass'
         $ids | Should -Not -Contain 'Mozilla.Firefox'
+        $ids | Should -Not -Contain '9NZVDKPMR9RD'
+        $ids | Should -Not -Contain 'RARLab.WinRAR'
         $ids | Should -Not -Contain 'Mozilla.Firefox.ESR'
         $ids | Should -Not -Contain 'Adobe.Acrobat.Reader.64-bit'
         $ids | Should -Not -Contain 'Notepad++.Notepad++'

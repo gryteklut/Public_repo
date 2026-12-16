@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "configVersion": 6,
+  "configVersion": 7,
   "ring": "pilot",
   "paused": false,
   "mode": "blocklist",
@@ -25,10 +25,12 @@
   ],
   "removeApps": [
     "Mozilla.Firefox",
+    "9NZVDKPMR9RD",
     "Mozilla.Firefox.ESR",
     "Adobe.Acrobat.Reader.64-bit",
     "Notepad++.Notepad++",
-    "7zip.7zip"
+    "7zip.7zip",
+    "RARLab.WinRAR"
   ],
   "schedule": {
     "frequency": "weekly",
