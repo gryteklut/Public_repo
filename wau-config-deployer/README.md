@@ -43,6 +43,14 @@ Sample policy:
 | `scripts/Remove-UnwantedApps.ps1` | Silent uninstall from `removal_list.json` only; skip if already gone (ARP/winget/Appx); silent `winget uninstall --id` (classic Firefox: `Mozilla.Firefox`); winget list name search (all matching IDs, including MSIX); Appx fallback; SYSTEM-safe winget path; English success or failure toast except Microsoft* / Windows* ids |
 | `scripts/Bootstrap-WauConfigDeployer.ps1` | RMM bootstrap: read `PackageZipUrl` from the top of the script, fetch/extract the package, install WAU, apply package files, register removal |
 
+## Notifications
+
+WAU update toasts follow `notificationLevel` (sample: `Full`). The removal task shows an English toast after a successful or failed uninstall. Both appear in the Windows notification center as **Application Update**.
+
+![Windows notification center with Application Update toasts: Adobe Express Photos removed, Autodesk Access and 7-Zip pending updates, and Notepad++ updated.](docs/wau-config-deployer-toasts.png)
+
+*Notification center: Adobe Express Photos removed, Autodesk Access and 7-Zip pending updates, Notepad++ updated.*
+
 ## Deploy
 
 Run elevated (SYSTEM or Administrator). Timeout ≥ 1800 s on first install (WAU MSI download).
