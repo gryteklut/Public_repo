@@ -19,6 +19,24 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+if ($env:OS -eq 'Windows_NT' -and [Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {
+    $nativePs = Join-Path $env:SystemRoot 'Sysnative\WindowsPowerShell\v1.0\powershell.exe'
+    if (Test-Path -LiteralPath $nativePs) {
+        $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath)
+        if (-not [string]::IsNullOrWhiteSpace($PackageRoot)) {
+            $argList += @('-PackageRoot', $PackageRoot)
+        }
+        if ($SkipWauInstall.IsPresent) { $argList += '-SkipWauInstall' }
+        foreach ($a in $argList) {
+            if ($null -eq $a -or ([string]$a).Length -eq 0) {
+                throw 'Sysnative relaunch ArgumentList contained an empty element.'
+            }
+        }
+        $child = Start-Process -FilePath $nativePs -ArgumentList $argList -Wait -PassThru -NoNewWindow
+        exit $child.ExitCode
+    }
+}
+
 $script:InvocationPath = $null
 if ($MyInvocation -and $MyInvocation.MyCommand -and $MyInvocation.MyCommand.Path) {
     $script:InvocationPath = [string]$MyInvocation.MyCommand.Path
@@ -68,43 +86,55 @@ try {
     if (-not $SkipWauInstall) {
         $ver = Get-Content -LiteralPath (Join-Path $root 'version.json') -Raw | ConvertFrom-Json
         $wau = $ver.wau
-        $policyRoot = (Get-WauConfigDeployerPathBag).PolicyRoot
-        New-WauConfigDeployerSecureDirectory -Path $policyRoot
-        New-WauConfigDeployerSecureDirectory -Path (Join-Path $policyRoot 'staging') -Empty
-        $stageDir = Join-Path $policyRoot ('staging\' + [guid]::NewGuid().ToString('N'))
-        New-Item -ItemType Directory -Path $stageDir | Out-Null
-        $msiPath = Join-Path $stageDir 'WAU.msi'
+        $installedWau = Get-WauConfigDeployerInstalledWauVersion
+        $skipMsi = Test-WauConfigDeployerWauVersionAtLeast -Installed $installedWau -Required ([string]$wau.version)
+        if ($skipMsi) {
+            Write-InstallLog "WAU $installedWau is already at or above package pin $($wau.version); skipping MSI"
+        }
+        else {
+            $policyRoot = (Get-WauConfigDeployerPathBag).PolicyRoot
+            New-WauConfigDeployerSecureDirectory -Path $policyRoot
+            New-WauConfigDeployerSecureDirectory -Path (Join-Path $policyRoot 'staging') -Empty
+            $stageDir = Join-Path $policyRoot ('staging\' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $stageDir | Out-Null
+            $msiPath = Join-Path $stageDir 'WAU.msi'
 
-        if ($PSCmdlet.ShouldProcess($wau.msiUrl, 'Download official WAU MSI')) {
-            Write-InstallLog "Downloading WAU $($wau.version) from $($wau.msiUrl)"
-            Invoke-WebRequest -Uri $wau.msiUrl -OutFile $msiPath -UseBasicParsing
-            $hash = (Get-FileHash -LiteralPath $msiPath -Algorithm SHA256).Hash.ToLowerInvariant()
-            $expected = ([string]$wau.msiSha256).ToLowerInvariant()
-            if ($hash -ne $expected) {
-                throw "WAU MSI SHA256 mismatch. Expected $expected, got $hash"
+            if ($PSCmdlet.ShouldProcess($wau.msiUrl, 'Download official WAU MSI')) {
+                Write-InstallLog "Downloading WAU $($wau.version) from $($wau.msiUrl)"
+                Invoke-WebRequest -Uri $wau.msiUrl -OutFile $msiPath -UseBasicParsing
+                $hash = (Get-FileHash -LiteralPath $msiPath -Algorithm SHA256).Hash.ToLowerInvariant()
+                $expected = ([string]$wau.msiSha256).ToLowerInvariant()
+                if ($hash -ne $expected) {
+                    throw "WAU MSI SHA256 mismatch. Expected $expected, got $hash"
+                }
+                Write-InstallLog "SHA256 OK: $hash"
             }
-            Write-InstallLog "SHA256 OK: $hash"
-        }
 
-        $excluded = @(Get-WauConfigDeployerExcludedIds -Config $config)
-        $included = @(Get-WauConfigDeployerIncludedIds -Config $config)
-        $null = Write-WauConfigDeployerListFile -Path (Join-Path $stageDir 'excluded_apps.txt') -Ids $excluded
-        if ($included.Count -gt 0) {
-            $null = Write-WauConfigDeployerListFile -Path (Join-Path $stageDir 'included_apps.txt') -Ids $included
-        }
-
-        $props = Get-WauConfigDeployerMsiPropertyMap -Config $config
-        $msiArgs = @('/i', "`"$msiPath`"", '/qn')
-        foreach ($k in $props.Keys) {
-            $msiArgs += ('{0}={1}' -f $k, $props[$k])
-        }
-        Write-InstallLog ("msiexec " + ($msiArgs -join ' '))
-        if ($PSCmdlet.ShouldProcess($msiPath, 'Install official WAU MSI')) {
-            $p = Start-Process -FilePath 'msiexec.exe' -ArgumentList $msiArgs -Wait -PassThru -WorkingDirectory $stageDir
-            if ($p.ExitCode -notin @(0, 3010)) {
-                throw "msiexec failed with exit code $($p.ExitCode)"
+            $excluded = @(Get-WauConfigDeployerExcludedIds -Config $config)
+            $included = @(Get-WauConfigDeployerIncludedIds -Config $config)
+            $null = Write-WauConfigDeployerListFile -Path (Join-Path $stageDir 'excluded_apps.txt') -Ids $excluded
+            if ($included.Count -gt 0) {
+                $null = Write-WauConfigDeployerListFile -Path (Join-Path $stageDir 'included_apps.txt') -Ids $included
             }
-            Write-InstallLog "msiexec exit $($p.ExitCode)"
+
+            $props = Get-WauConfigDeployerMsiPropertyMap -Config $config
+            $msiArgs = @('/i', "`"$msiPath`"", '/qn')
+            foreach ($k in $props.Keys) {
+                $msiArgs += ('{0}={1}' -f $k, $props[$k])
+            }
+            Write-InstallLog ("msiexec " + ($msiArgs -join ' '))
+            if ($PSCmdlet.ShouldProcess($msiPath, 'Install official WAU MSI')) {
+                $p = Start-Process -FilePath 'msiexec.exe' -ArgumentList $msiArgs -Wait -PassThru -WorkingDirectory $stageDir
+                if ($p.ExitCode -eq 1638) {
+                    Write-InstallLog 'msiexec exit 1638 (product already installed)'
+                }
+                elseif ($p.ExitCode -notin @(0, 3010)) {
+                    throw "msiexec failed with exit code $($p.ExitCode)"
+                }
+                else {
+                    Write-InstallLog "msiexec exit $($p.ExitCode)"
+                }
+            }
         }
     }
     else {
