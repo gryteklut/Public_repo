@@ -2,6 +2,7 @@
 <#
 .SYNOPSIS
   Best-effort user toast from SYSTEM (RMM) for removal notifications.
+  The removal task sends the after-uninstall toast only when the app was present and removal succeeded.
 .DESCRIPTION
   Prefer WAU's Winget-AutoUpdate-Notify task + config\notif.xml (same path as Start-NotifTask).
   Fallback: one-shot scheduled task in the interactive user session, then msg.exe.

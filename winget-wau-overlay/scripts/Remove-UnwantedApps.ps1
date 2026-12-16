@@ -3,7 +3,8 @@
 .SYNOPSIS
   Uninstall apps listed in removal_list.json (independent of WAU).
 .DESCRIPTION
-  Silent uninstall with optional English user toast (config.removalNotify).
+  Silent uninstall with an optional English user toast after a successful removal.
+  Skips silently when the app is already gone (ARP, winget list including MSIX, and Appx).
   Resolves winget.exe from the App Installer package so the SYSTEM task does not need a user alias.
   Finds installed packages by display-name search on winget list and uninstalls every matching ID
   (including MSIX\... Store packages). Appx/MSIX fallback covers packages winget still lists after ARP is gone.
@@ -119,12 +120,27 @@ try {
     }
 
     $failures = 0
+    $notifiedProducts = @{}
     foreach ($app in $apps) {
         $entry = ConvertTo-WauOverlayHashtable $app
         $id = [string]$entry.id
         if ([string]::IsNullOrWhiteSpace($id)) { continue }
         $displayMatch = ''
         if ($entry.displayNameMatch) { $displayMatch = [string]$entry.displayNameMatch }
+        $appxName = ''
+        if ($entry.appxName) { $appxName = [string]$entry.appxName }
+        $pkgFamily = ''
+        if ($entry.packageFamilyName) { $pkgFamily = [string]$entry.packageFamilyName }
+        $nameQuery = ''
+        if ($entry.wingetNameQuery) { $nameQuery = [string]$entry.wingetNameQuery }
+        elseif ($displayMatch) { $nameQuery = ConvertFrom-WauOverlayDisplayNameQuery -DisplayNameMatch $displayMatch }
+
+        $present = @(Get-WauOverlayRemainingInstalls -Id $id -DisplayNameMatch $displayMatch -AppxName $appxName -PackageFamilyName $pkgFamily -NameQuery $nameQuery)
+        if ($present.Count -eq 0) {
+            Write-RemovalLog "$id not installed (ARP/winget/Appx); skip" 'INFO' $logPath
+            continue
+        }
+
         $appName = $id
         if ($displayMatch) {
             try {
@@ -134,30 +150,18 @@ try {
             catch { }
         }
 
-        Write-RemovalLog "Processing $id (silent)" 'INFO' $logPath
+        Write-RemovalLog "Processing $id (silent); present: $($present -join ', ')" 'INFO' $logPath
         if (-not $PSCmdlet.ShouldProcess($id, 'Silent uninstall')) { continue }
 
         $notify = $null
         try {
             if (Get-Command Get-WauOverlayRemovalNotifySettings -ErrorAction SilentlyContinue) {
                 $notify = Get-WauOverlayRemovalNotifySettings -Config $cfg -AppEntry $entry -AppDisplayName $appName -AppId $id
-                if ($notify.Enabled) {
-                    $n = Send-WauOverlayRemovalNotify -Title $notify.Title -Message $notify.MessageBefore -MessageType 'warning' -TimeoutSeconds 6
-                    Write-RemovalLog "${id}: notify-before method=$($n.Method) ok=$($n.Ok) skipped=$($n.Skipped)" 'INFO' $logPath
-                }
             }
         }
         catch {
-            Write-RemovalLog "${id}: notify-before ignored: $($_.Exception.Message)" 'WARN' $logPath
+            Write-RemovalLog "${id}: notify settings ignored: $($_.Exception.Message)" 'WARN' $logPath
         }
-
-        $appxName = ''
-        if ($entry.appxName) { $appxName = [string]$entry.appxName }
-        $pkgFamily = ''
-        if ($entry.packageFamilyName) { $pkgFamily = [string]$entry.packageFamilyName }
-        $nameQuery = ''
-        if ($entry.wingetNameQuery) { $nameQuery = [string]$entry.wingetNameQuery }
-        elseif ($displayMatch) { $nameQuery = ConvertFrom-WauOverlayDisplayNameQuery -DisplayNameMatch $displayMatch }
 
         $outcome = $null
         switch -Regex ($id) {
@@ -241,11 +245,18 @@ try {
         $left = @(Get-WauOverlayRemainingInstalls -Id $id -DisplayNameMatch $displayMatch -AppxName $appxName -PackageFamilyName $pkgFamily -NameQuery $nameQuery)
         if ($left.Count -eq 0) {
             Write-RemovalLog "$id removed OK (silent)" 'INFO' $logPath
+            $product = Get-WauOverlayRemovalProductKey -Id $id -DisplayNameMatch $displayMatch -AppxName $appxName -NameQuery $nameQuery
             try {
                 if ($notify -and $notify.Enabled -and $notify.NotifyAfter -and
                     (Get-Command Send-WauOverlayRemovalNotify -ErrorAction SilentlyContinue)) {
-                    $n2 = Send-WauOverlayRemovalNotify -Title $notify.Title -Message $notify.MessageAfter -MessageType 'success' -TimeoutSeconds 5
-                    Write-RemovalLog "${id}: notify-after method=$($n2.Method) ok=$($n2.Ok)" 'INFO' $logPath
+                    if ($notifiedProducts.ContainsKey($product)) {
+                        Write-RemovalLog "${id}: notify-after skipped; product $product already notified" 'INFO' $logPath
+                    }
+                    else {
+                        $n2 = Send-WauOverlayRemovalNotify -Title $notify.Title -Message $notify.MessageAfter -MessageType 'success' -TimeoutSeconds 5
+                        $notifiedProducts[$product] = $true
+                        Write-RemovalLog "${id}: notify-after method=$($n2.Method) ok=$($n2.Ok)" 'INFO' $logPath
+                    }
                 }
             }
             catch {
