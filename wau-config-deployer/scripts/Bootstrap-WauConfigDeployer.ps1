@@ -50,13 +50,22 @@ $ErrorActionPreference = 'Stop'
 if ($env:OS -eq 'Windows_NT' -and [Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {
     $nativePs = Join-Path $env:SystemRoot 'Sysnative\WindowsPowerShell\v1.0\powershell.exe'
     if (Test-Path -LiteralPath $nativePs) {
-        $argList = @(
-            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath,
-            '-PackageZipUrl', $PackageZipUrl,
-            '-ExpectedSha256', $ExpectedSha256,
-            '-SkipHashCheck', ([bool]$SkipHashCheck),
-            '-PackageFolderName', $PackageFolderName
-        )
+        $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath)
+        if (-not [string]::IsNullOrWhiteSpace($PackageZipUrl)) {
+            $argList += @('-PackageZipUrl', $PackageZipUrl)
+        }
+        if (-not [string]::IsNullOrWhiteSpace($ExpectedSha256)) {
+            $argList += @('-ExpectedSha256', $ExpectedSha256)
+        }
+        $argList += @('-SkipHashCheck', ([string]$SkipHashCheck))
+        if (-not [string]::IsNullOrWhiteSpace($PackageFolderName)) {
+            $argList += @('-PackageFolderName', $PackageFolderName)
+        }
+        foreach ($a in $argList) {
+            if ($null -eq $a -or ([string]$a).Length -eq 0) {
+                throw 'Sysnative relaunch ArgumentList contained an empty element.'
+            }
+        }
         $child = Start-Process -FilePath $nativePs -ArgumentList $argList -Wait -PassThru -NoNewWindow
         exit $child.ExitCode
     }

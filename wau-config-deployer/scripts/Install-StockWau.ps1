@@ -27,6 +27,11 @@ if ($env:OS -eq 'Windows_NT' -and [Environment]::Is64BitOperatingSystem -and -no
             $argList += @('-PackageRoot', $PackageRoot)
         }
         if ($SkipWauInstall.IsPresent) { $argList += '-SkipWauInstall' }
+        foreach ($a in $argList) {
+            if ($null -eq $a -or ([string]$a).Length -eq 0) {
+                throw 'Sysnative relaunch ArgumentList contained an empty element.'
+            }
+        }
         $child = Start-Process -FilePath $nativePs -ArgumentList $argList -Wait -PassThru -NoNewWindow
         exit $child.ExitCode
     }

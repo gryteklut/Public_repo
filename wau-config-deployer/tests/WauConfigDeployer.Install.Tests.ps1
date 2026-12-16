@@ -38,4 +38,18 @@ Describe 'Bootstrap-WauConfigDeployer.ps1 64-bit host' {
         $text | Should -Match '-PackageZipUrl'
         $text | Should -Match '-SkipHashCheck'
     }
+
+    It 'omits empty ExpectedSha256 from Sysnative Start-Process ArgumentList' {
+        $path = Join-Path $script:Root 'scripts/Bootstrap-WauConfigDeployer.ps1'
+        $text = Get-Content -LiteralPath $path -Raw
+        $text | Should -Match 'if \(-not \[string\]::IsNullOrWhiteSpace\(\$ExpectedSha256\)\)'
+        $text | Should -Match '\$argList \+= @\(''-ExpectedSha256'', \$ExpectedSha256\)'
+        $text | Should -Match 'Sysnative relaunch ArgumentList contained an empty element'
+    }
+
+    It 'validates Install Sysnative ArgumentList before Start-Process' {
+        $path = Join-Path $script:Root 'scripts/Install-StockWau.ps1'
+        $text = Get-Content -LiteralPath $path -Raw
+        $text | Should -Match 'Sysnative relaunch ArgumentList contained an empty element'
+    }
 }
