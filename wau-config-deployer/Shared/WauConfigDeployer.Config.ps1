@@ -1,12 +1,12 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Parse WAU Config Deploy JSON and emit stock WAU config files (lists, pin mods, MSI properties).
+  Parse WAU Config Deployer JSON and emit stock WAU config files (lists, pin mods, MSI properties).
 .DESCRIPTION
   Safe to unit-test on Linux pwsh. Does not call WAU or rewrite WAU scripts.
 #>
 
-function ConvertTo-WauConfigDeployHashtable {
+function ConvertTo-WauConfigDeployerHashtable {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory, ValueFromPipeline)]
@@ -24,20 +24,20 @@ function ConvertTo-WauConfigDeployHashtable {
         if ($InputObject -is [pscustomobject]) {
             $h = @{}
             foreach ($p in $InputObject.PSObject.Properties) {
-                $h[$p.Name] = ConvertTo-WauConfigDeployHashtable $p.Value
+                $h[$p.Name] = ConvertTo-WauConfigDeployerHashtable $p.Value
             }
             return $h
         }
         if ($InputObject -is [System.Collections.IEnumerable] -and -not ($InputObject -is [string])) {
             $list = @()
-            foreach ($item in $InputObject) { $list += ,(ConvertTo-WauConfigDeployHashtable $item) }
+            foreach ($item in $InputObject) { $list += ,(ConvertTo-WauConfigDeployerHashtable $item) }
             return $list
         }
         return $InputObject
     }
 }
 
-function ConvertTo-WauConfigDeployStringList {
+function ConvertTo-WauConfigDeployerStringList {
     param($Value)
     if ($null -eq $Value) { return @() }
     if ($Value -is [string]) {
@@ -64,7 +64,7 @@ function ConvertTo-WauConfigDeployStringList {
     return @($out)
 }
 
-function Read-WauConfigDeployJsonFile {
+function Read-WauConfigDeployerJsonFile {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
@@ -83,16 +83,16 @@ function Read-WauConfigDeployJsonFile {
     catch {
         throw "JSON parse failed ($Path): $($_.Exception.Message)"
     }
-    return (ConvertTo-WauConfigDeployHashtable $obj)
+    return (ConvertTo-WauConfigDeployerHashtable $obj)
 }
 
-function Read-WauConfigDeployConfig {
+function Read-WauConfigDeployerConfig {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
         [string]$Path
     )
-    $config = Read-WauConfigDeployJsonFile -Path $Path
+    $config = Read-WauConfigDeployerJsonFile -Path $Path
     if ($null -eq $config) {
         throw "Config JSON did not deserialize to an object: $Path"
     }
@@ -136,7 +136,7 @@ function Read-WauConfigDeployConfig {
     return $config
 }
 
-function Test-WauConfigDeployConfig {
+function Test-WauConfigDeployerConfig {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
@@ -158,12 +158,12 @@ function Test-WauConfigDeployConfig {
         $errors.Add("updateMode must be 'all' or 'selected'")
     }
     if ("$($Config.updateMode)" -eq 'selected') {
-        $inc = @(ConvertTo-WauConfigDeployStringList $Config.includedApps)
+        $inc = @(ConvertTo-WauConfigDeployerStringList $Config.includedApps)
         if ($inc.Count -eq 0) {
             $errors.Add('updateMode=selected requires at least one includedApps entry')
         }
     }
-    $freq = Get-WauConfigDeployScheduleIntent -Config $Config
+    $freq = Get-WauConfigDeployerScheduleIntent -Config $Config
     if ($freq.Frequency -notin @('daily', 'bidaily', 'weekly', 'biweekly', 'monthly', 'never')) {
         $errors.Add("schedule.frequency must be daily, bidaily, weekly, biweekly, monthly, or never")
     }
@@ -173,7 +173,7 @@ function Test-WauConfigDeployConfig {
     }
 }
 
-function Get-WauConfigDeployWeekdayList {
+function Get-WauConfigDeployerWeekdayList {
     param($Weekday)
     $allowed = @('Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday')
     $raw = @()
@@ -200,10 +200,10 @@ function Get-WauConfigDeployWeekdayList {
     return @($out)
 }
 
-function ConvertTo-WauConfigDeployTimeSpan {
+function ConvertTo-WauConfigDeployerTimeSpan {
     <#
     .SYNOPSIS
-      Parse WAU Config Deploy delay values (HH:MM:SS, HH:MM, ISO-8601 PnDTnHnMnS) to TimeSpan.
+      Parse WAU Config Deployer delay values (HH:MM:SS, HH:MM, ISO-8601 PnDTnHnMnS) to TimeSpan.
     #>
     param([string]$Value)
     if ([string]::IsNullOrWhiteSpace($Value)) { return [TimeSpan]::Zero }
@@ -221,18 +221,18 @@ function ConvertTo-WauConfigDeployTimeSpan {
     return [TimeSpan]::Zero
 }
 
-function ConvertTo-WauConfigDeployTaskDuration {
+function ConvertTo-WauConfigDeployerTaskDuration {
     <#
     .SYNOPSIS
       Task Scheduler RandomDelay / duration must be ISO-8601 (for example PT2H), not HH:MM:SS.
     #>
     param([string]$Value)
-    $ts = ConvertTo-WauConfigDeployTimeSpan -Value $Value
+    $ts = ConvertTo-WauConfigDeployerTimeSpan -Value $Value
     if ($ts.TotalSeconds -le 0) { return 'PT0S' }
     return [System.Xml.XmlConvert]::ToString($ts)
 }
 
-function Get-WauConfigDeployScheduleIntent {
+function Get-WauConfigDeployerScheduleIntent {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
@@ -246,7 +246,7 @@ function Get-WauConfigDeployScheduleIntent {
     $monthlyWeek = 'Second'
 
     if ($Config.ContainsKey('schedule') -and $Config.schedule) {
-        $s = ConvertTo-WauConfigDeployHashtable $Config.schedule
+        $s = ConvertTo-WauConfigDeployerHashtable $Config.schedule
         if ($s.ContainsKey('frequency') -and $s.frequency) {
             $f = ([string]$s.frequency).ToLowerInvariant()
             switch -Regex ($f) {
@@ -263,7 +263,7 @@ function Get-WauConfigDeployScheduleIntent {
         if ($s.ContainsKey('atLogon')) {
             $atLogon = [bool]($s.atLogon -in @($true, 1, 'true', 'True'))
         }
-        if ($s.ContainsKey('weekday')) { $weekday = @(Get-WauConfigDeployWeekdayList $s.weekday) }
+        if ($s.ContainsKey('weekday')) { $weekday = @(Get-WauConfigDeployerWeekdayList $s.weekday) }
         if ($s.ContainsKey('monthlyWeek') -and $s.monthlyWeek) { $monthlyWeek = [string]$s.monthlyWeek }
     }
 
@@ -287,7 +287,7 @@ function Get-WauConfigDeployScheduleIntent {
     }
 }
 
-function Get-WauConfigDeployRemovalScheduleIntent {
+function Get-WauConfigDeployerRemovalScheduleIntent {
     <#
     .SYNOPSIS
       Read removalSchedule for the independent uninstall task.
@@ -307,7 +307,7 @@ function Get-WauConfigDeployRemovalScheduleIntent {
     $atLogon = $false
 
     if ($Config.ContainsKey('removalSchedule') -and $Config.removalSchedule) {
-        $rs = ConvertTo-WauConfigDeployHashtable $Config.removalSchedule
+        $rs = ConvertTo-WauConfigDeployerHashtable $Config.removalSchedule
         if ($rs.ContainsKey('frequency') -and $rs.frequency) {
             $frequency = ([string]$rs.frequency).ToLowerInvariant()
         }
@@ -315,7 +315,7 @@ function Get-WauConfigDeployRemovalScheduleIntent {
             $localTime = [string]$rs.localTime
         }
         if ($rs.ContainsKey('weekday') -and $rs.weekday) {
-            $weekday = @(Get-WauConfigDeployWeekdayList $rs.weekday)[0]
+            $weekday = @(Get-WauConfigDeployerWeekdayList $rs.weekday)[0]
         }
         if ($rs.ContainsKey('atLogon')) {
             $atLogon = [bool]($rs.atLogon -in @($true, 1, 'true', 'True'))
@@ -336,13 +336,13 @@ function Get-WauConfigDeployRemovalScheduleIntent {
     }
 }
 
-function Get-WauConfigDeployMsiPropertyMap {
+function Get-WauConfigDeployerMsiPropertyMap {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
         [hashtable]$Config
     )
-    $intent = Get-WauConfigDeployScheduleIntent -Config $Config
+    $intent = Get-WauConfigDeployerScheduleIntent -Config $Config
     $useWhite = if ("$($Config.updateMode)" -eq 'selected') { '1' } else { '0' }
     $level = [string]$Config.notificationLevel
     if ($level -notin @('Full', 'SuccessOnly', 'ErrorsOnly', 'None')) { $level = 'Full' }
@@ -358,7 +358,7 @@ function Get-WauConfigDeployMsiPropertyMap {
     }
 }
 
-function Get-WauConfigDeployRemovalIds {
+function Get-WauConfigDeployerRemovalIds {
     param($RemovalList)
     $ids = @()
     if ($null -eq $RemovalList) { return @() }
@@ -385,7 +385,7 @@ function Get-WauConfigDeployRemovalIds {
     return @($ids | Select-Object -Unique)
 }
 
-function Get-WauConfigDeployExcludedIds {
+function Get-WauConfigDeployerExcludedIds {
     <#
     .SYNOPSIS
       Build WAU excluded_apps.txt from the explicit exclude list plus seriesMaps fromId.
@@ -404,7 +404,7 @@ function Get-WauConfigDeployExcludedIds {
         if ([string]::IsNullOrWhiteSpace($Id)) { return }
         if (-not $ids.Contains($Id)) { [void]$ids.Add($Id) }
     }
-    foreach ($id in @(ConvertTo-WauConfigDeployStringList $Config.excludedApps)) { Add-Id $id }
+    foreach ($id in @(ConvertTo-WauConfigDeployerStringList $Config.excludedApps)) { Add-Id $id }
 
     foreach ($map in @($Config.seriesMaps)) {
         if ($null -eq $map) { continue }
@@ -420,17 +420,17 @@ function Get-WauConfigDeployExcludedIds {
     return @($ids)
 }
 
-function Get-WauConfigDeployIncludedIds {
+function Get-WauConfigDeployerIncludedIds {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
         [hashtable]$Config
     )
     if ("$($Config.updateMode)" -ne 'selected') { return @() }
-    return @(ConvertTo-WauConfigDeployStringList $Config.includedApps)
+    return @(ConvertTo-WauConfigDeployerStringList $Config.includedApps)
 }
 
-function Get-WauConfigDeployPinEntries {
+function Get-WauConfigDeployerPinEntries {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
@@ -457,7 +457,7 @@ function Get-WauConfigDeployPinEntries {
     return @($pins)
 }
 
-function Get-WauConfigDeployMajorLockEntries {
+function Get-WauConfigDeployerMajorLockEntries {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
@@ -489,7 +489,7 @@ function Get-WauConfigDeployMajorLockEntries {
     return @($locks)
 }
 
-function Write-WauConfigDeployListFile {
+function Write-WauConfigDeployerListFile {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
@@ -506,7 +506,7 @@ function Write-WauConfigDeployListFile {
     return $Path
 }
 
-function Write-WauConfigDeployPinMods {
+function Write-WauConfigDeployerPinMods {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
@@ -528,7 +528,7 @@ function Write-WauConfigDeployPinMods {
     return @($written)
 }
 
-function Test-WauConfigDeployRemovalList {
+function Test-WauConfigDeployerRemovalList {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]

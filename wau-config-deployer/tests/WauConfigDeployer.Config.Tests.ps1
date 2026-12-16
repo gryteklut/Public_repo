@@ -3,9 +3,9 @@
 
 BeforeAll {
     $root = Split-Path -Parent $PSScriptRoot
-    . (Join-Path $root 'Shared/WauConfigDeploy.Config.ps1')
+    . (Join-Path $root 'Shared/WauConfigDeployer.Config.ps1')
     $script:Root = $root
-    $script:TestRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("wau-config-deploy-test-" + [guid]::NewGuid().ToString('N'))
+    $script:TestRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("wau-config-deployer-test-" + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $script:TestRoot -Force | Out-Null
 }
 
@@ -15,10 +15,10 @@ AfterAll {
     }
 }
 
-Describe 'WauConfigDeploy config parse' {
+Describe 'WauConfigDeployer config parse' {
     It 'parses sample config.json' {
-        $cfg = Read-WauConfigDeployConfig -Path (Join-Path $script:Root 'config/config.json')
-        $v = Test-WauConfigDeployConfig -Config $cfg
+        $cfg = Read-WauConfigDeployerConfig -Path (Join-Path $script:Root 'config/config.json')
+        $v = Test-WauConfigDeployerConfig -Config $cfg
         $v.IsValid | Should -BeTrue
         $cfg.ring | Should -Be 'pilot'
         @($cfg.excludedApps) | Should -Contain 'Git.Git'
@@ -47,18 +47,18 @@ Describe 'WauConfigDeploy config parse' {
         $cfg.ContainsKey('removeApps') | Should -BeFalse
         $raw = Get-Content -LiteralPath (Join-Path $script:Root 'config/config.json') -Raw
         $raw | Should -Not -Match '"removeApps"'
-        $removal = Get-WauConfigDeployRemovalScheduleIntent -Config $cfg
+        $removal = Get-WauConfigDeployerRemovalScheduleIntent -Config $cfg
         $removal.Frequency | Should -Be 'weekly'
         $removal.LocalTime | Should -Be '11:00:00'
         $removal.Weekday | Should -Be 'Sunday'
         $removal.AtLogon | Should -BeTrue
         $removal.Daily | Should -BeFalse
-        $update = Get-WauConfigDeployScheduleIntent -Config $cfg
+        $update = Get-WauConfigDeployerScheduleIntent -Config $cfg
         $update.Frequency | Should -Be 'weekly'
         $update.LocalTime | Should -Be '11:30:00'
         @($update.Weekday) | Should -Contain 'Sunday'
         $update.AtLogon | Should -BeTrue
-        $props = Get-WauConfigDeployMsiPropertyMap -Config $cfg
+        $props = Get-WauConfigDeployerMsiPropertyMap -Config $cfg
         $props.UPDATESATLOGON | Should -Be '1'
         $props.UPDATESATTIME | Should -Be '11:30:00'
     }
@@ -72,16 +72,16 @@ Describe 'WauConfigDeploy config parse' {
             updateMode    = 'selected'
             includedApps  = @()
         }
-        $v = Test-WauConfigDeployConfig -Config $cfg
+        $v = Test-WauConfigDeployerConfig -Config $cfg
         $v.IsValid | Should -BeFalse
         ($v.Errors -join ' ') | Should -Match 'includedApps'
     }
 
     It 'parses removal_list.json toast schema' {
-        $list = Read-WauConfigDeployJsonFile -Path (Join-Path $script:Root 'config/removal_list.json')
-        $v = Test-WauConfigDeployRemovalList -RemovalList $list
+        $list = Read-WauConfigDeployerJsonFile -Path (Join-Path $script:Root 'config/removal_list.json')
+        $v = Test-WauConfigDeployerRemovalList -RemovalList $list
         $v.IsValid | Should -BeTrue
-        $ids = @(Get-WauConfigDeployRemovalIds $list)
+        $ids = @(Get-WauConfigDeployerRemovalIds $list)
         $ids | Should -Contain 'Mozilla.Firefox'
         $ids | Should -Contain '9NZVDKPMR9RD'
         $ids | Should -Contain 'RARLab.WinRAR'
@@ -90,7 +90,7 @@ Describe 'WauConfigDeploy config parse' {
         $ids | Should -Contain 'XPDP273C0XHQH2'
         $ids | Should -Contain 'Adobe.ExpressPhotos'
         $ids | Should -Not -Contain 'Microsoft.AppInstaller'
-        $cfg = Read-WauConfigDeployConfig -Path (Join-Path $script:Root 'config/config.json')
+        $cfg = Read-WauConfigDeployerConfig -Path (Join-Path $script:Root 'config/config.json')
         $cfg.removalNotify.title | Should -Be '{AppName}'
         $cfg.removalNotify.messageBefore | Should -Be 'Being removed from your computer'
     }
@@ -108,32 +108,32 @@ Describe 'WauConfigDeploy config parse' {
             schedule      = @{ frequency = 'weekly'; weekday = @('Sunday'); localTime = '11:00:00'; atLogon = $true }
         }
         $legacy | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $legacyPath -Encoding utf8
-        $cfg = Read-WauConfigDeployConfig -Path $legacyPath
-        $v = Test-WauConfigDeployConfig -Config $cfg
+        $cfg = Read-WauConfigDeployerConfig -Path $legacyPath
+        $v = Test-WauConfigDeployerConfig -Config $cfg
         $v.IsValid | Should -BeTrue
         $cfg.ContainsKey('removeApps') | Should -BeTrue
-        $ids = @(Get-WauConfigDeployExcludedIds -Config $cfg)
+        $ids = @(Get-WauConfigDeployerExcludedIds -Config $cfg)
         $ids | Should -Contain 'Git.Git'
         $ids | Should -Contain 'DominikReichl.KeePass'
         $ids | Should -Not -Contain 'Mozilla.Firefox'
         $ids | Should -Not -Contain 'RARLab.WinRAR'
-        $list = Read-WauConfigDeployJsonFile -Path (Join-Path $script:Root 'config/removal_list.json')
-        $removalIds = @(Get-WauConfigDeployRemovalIds $list)
+        $list = Read-WauConfigDeployerJsonFile -Path (Join-Path $script:Root 'config/removal_list.json')
+        $removalIds = @(Get-WauConfigDeployerRemovalIds $list)
         $removalIds | Should -Contain 'Mozilla.Firefox'
         $removalIds | Should -Contain 'RARLab.WinRAR'
     }
 
-    It 'sample packageVersion is 0.1.9' {
+    It 'sample packageVersion is 0.1.10' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.9'
+        [string]$ver.packageVersion | Should -Be '0.1.10'
     }
 }
 
 Describe 'WAU native file generation' {
     It 'builds excluded_apps from excludedApps and KeePass series fromId, without removal ids' {
-        $cfg = Read-WauConfigDeployConfig -Path (Join-Path $script:Root 'config/config.json')
-        $list = Read-WauConfigDeployJsonFile -Path (Join-Path $script:Root 'config/removal_list.json')
-        $ids = @(Get-WauConfigDeployExcludedIds -Config $cfg -RemovalList $list)
+        $cfg = Read-WauConfigDeployerConfig -Path (Join-Path $script:Root 'config/config.json')
+        $list = Read-WauConfigDeployerJsonFile -Path (Join-Path $script:Root 'config/removal_list.json')
+        $ids = @(Get-WauConfigDeployerExcludedIds -Config $cfg -RemovalList $list)
         $ids | Should -Contain 'Git.Git'
         $ids | Should -Contain 'DominikReichl.KeePass'
         $ids | Should -Contain 'Microsoft.Windows.Terminal'
@@ -156,7 +156,7 @@ Describe 'WAU native file generation' {
         $ids | Should -Not -Contain 'Adobe.ExpressPhotos'
         $ids | Should -Not -Contain 'Microsoft.AppInstaller'
         $path = Join-Path $script:TestRoot 'excluded_apps.txt'
-        $null = Write-WauConfigDeployListFile -Path $path -Ids $ids
+        $null = Write-WauConfigDeployerListFile -Path $path -Ids $ids
         $text = Get-Content -LiteralPath $path -Raw
         $text | Should -Match 'Git\.Git'
         $text | Should -Match 'DominikReichl\.KeePass'
@@ -178,21 +178,21 @@ Describe 'WAU native file generation' {
             pinnedApps    = @(@{ id = 'VideoLAN.VLC'; version = '3.0.21' })
             updateMode    = 'all'
         }
-        $pins = @(Get-WauConfigDeployPinEntries -Config $cfg)
+        $pins = @(Get-WauConfigDeployerPinEntries -Config $cfg)
         $pins.Count | Should -Be 1
         $mods = Join-Path $script:TestRoot 'mods'
-        $written = @(Write-WauConfigDeployPinMods -ModsDirectory $mods -Pins $pins)
+        $written = @(Write-WauConfigDeployerPinMods -ModsDirectory $mods -Pins $pins)
         $written.Count | Should -Be 1
         (Get-Content -LiteralPath $written[0] -Raw) | Should -Match '--version 3.0.21'
     }
 
     It 'maps weekly Sunday schedule to WAU MSI Weekly + 11:30' {
-        $cfg = Read-WauConfigDeployConfig -Path (Join-Path $script:Root 'config/config.json')
-        $intent = Get-WauConfigDeployScheduleIntent -Config $cfg
+        $cfg = Read-WauConfigDeployerConfig -Path (Join-Path $script:Root 'config/config.json')
+        $intent = Get-WauConfigDeployerScheduleIntent -Config $cfg
         $intent.WauInterval | Should -Be 'Weekly'
         $intent.LocalTime | Should -Be '11:30:00'
         @($intent.Weekday) | Should -Contain 'Sunday'
-        $props = Get-WauConfigDeployMsiPropertyMap -Config $cfg
+        $props = Get-WauConfigDeployerMsiPropertyMap -Config $cfg
         $props.UPDATESINTERVAL | Should -Be 'Weekly'
         $props.UPDATESATTIME | Should -Be '11:30:00'
         $props.UPDATESATLOGON | Should -Be '1'
@@ -201,18 +201,18 @@ Describe 'WAU native file generation' {
         $props.USERCONTEXT | Should -Be '1'
         $props.DISABLEWAUAUTOUPDATE | Should -Be '0'
         $props.UPDATESATTIMEDELAY | Should -Be '02:00:00'
-        (ConvertTo-WauConfigDeployTaskDuration -Value $intent.RandomDelay) | Should -Be 'PT2H'
-        (ConvertTo-WauConfigDeployTaskDuration -Value '00:30:00') | Should -Be 'PT30M'
-        (ConvertTo-WauConfigDeployTaskDuration -Value 'PT2H') | Should -Be 'PT2H'
+        (ConvertTo-WauConfigDeployerTaskDuration -Value $intent.RandomDelay) | Should -Be 'PT2H'
+        (ConvertTo-WauConfigDeployerTaskDuration -Value '00:30:00') | Should -Be 'PT30M'
+        (ConvertTo-WauConfigDeployerTaskDuration -Value 'PT2H') | Should -Be 'PT2H'
     }
 
-    It 'Apply-WauConfigDeploy.ps1 enables WAU self-update in the registry' {
-        $scriptPath = Join-Path $script:Root 'scripts/Apply-WauConfigDeploy.ps1'
+    It 'Apply-WauConfigDeployer.ps1 enables WAU self-update in the registry' {
+        $scriptPath = Join-Path $script:Root 'scripts/Apply-WauConfigDeployer.ps1'
         $text = Get-Content -LiteralPath $scriptPath -Raw
         $text | Should -Match "Name 'WAU_DisableAutoUpdate' -Value 0"
-        $text | Should -Match 'Set-WauConfigDeploySelfUpdateRegistry'
+        $text | Should -Match 'Set-WauConfigDeployerSelfUpdateRegistry'
         $text | Should -Match 'WAU_UpdatesAtLogon'
-        $text | Should -Match 'Set-WauConfigDeployLogonRegistry'
+        $text | Should -Match 'Set-WauConfigDeployerLogonRegistry'
         $text | Should -Match 'New-ScheduledTaskTrigger -AtLogOn'
         $text | Should -Match 'StartWhenAvailable'
         $text | Should -Match 'removal_list\.json'
@@ -226,8 +226,8 @@ Describe 'WAU native file generation' {
         $text | Should -Not -Match 'removeApps'
     }
 
-    It 'WauConfigDeploy.Config.ps1 does not normalize a removeApps list' {
-        $scriptPath = Join-Path $script:Root 'Shared/WauConfigDeploy.Config.ps1'
+    It 'WauConfigDeployer.Config.ps1 does not normalize a removeApps list' {
+        $scriptPath = Join-Path $script:Root 'Shared/WauConfigDeployer.Config.ps1'
         $text = Get-Content -LiteralPath $scriptPath -Raw
         $text | Should -Not -Match 'removeApps'
     }
@@ -242,20 +242,20 @@ Describe 'WAU native file generation' {
             notificationLevel = 'Full'
             schedule         = @{ frequency = 'biweekly'; weekday = @('Wednesday'); localTime = '11:00:00'; atLogon = $true }
         }
-        $inc = @(Get-WauConfigDeployIncludedIds -Config $cfg)
+        $inc = @(Get-WauConfigDeployerIncludedIds -Config $cfg)
         $inc | Should -Contain 'Mozilla.Firefox'
-        $props = Get-WauConfigDeployMsiPropertyMap -Config $cfg
+        $props = Get-WauConfigDeployerMsiPropertyMap -Config $cfg
         $props.USEWHITELIST | Should -Be '1'
         $props.DISABLEWAUAUTOUPDATE | Should -Be '0'
         $props.UPDATESINTERVAL | Should -Be 'BiWeekly'
-        $intent = Get-WauConfigDeployScheduleIntent -Config $cfg
+        $intent = Get-WauConfigDeployerScheduleIntent -Config $cfg
         @($intent.Weekday) | Should -Contain 'Wednesday'
     }
 }
 
 Describe 'Removal schedule intent' {
     It 'defaults to weekly Sunday 12:00 without a logon trigger' {
-        $intent = Get-WauConfigDeployRemovalScheduleIntent -Config @{ schemaVersion = 1 }
+        $intent = Get-WauConfigDeployerRemovalScheduleIntent -Config @{ schemaVersion = 1 }
         $intent.Frequency | Should -Be 'weekly'
         $intent.LocalTime | Should -Be '12:00:00'
         $intent.Weekday | Should -Be 'Sunday'
@@ -264,8 +264,8 @@ Describe 'Removal schedule intent' {
     }
 
     It 'maps weekly Sunday 11:00 plus atLogon from sample config' {
-        $cfg = Read-WauConfigDeployConfig -Path (Join-Path $script:Root 'config/config.json')
-        $intent = Get-WauConfigDeployRemovalScheduleIntent -Config $cfg
+        $cfg = Read-WauConfigDeployerConfig -Path (Join-Path $script:Root 'config/config.json')
+        $intent = Get-WauConfigDeployerRemovalScheduleIntent -Config $cfg
         $intent.Frequency | Should -Be 'weekly'
         $intent.LocalTime | Should -Be '11:00:00'
         $intent.Weekday | Should -Be 'Sunday'
@@ -282,7 +282,7 @@ Describe 'Removal schedule intent' {
                 atLogon   = $true
             }
         }
-        $intent = Get-WauConfigDeployRemovalScheduleIntent -Config $cfg
+        $intent = Get-WauConfigDeployerRemovalScheduleIntent -Config $cfg
         $intent.Frequency | Should -Be 'daily'
         $intent.LocalTime | Should -Be '11:00:00'
         $intent.AtLogon | Should -BeTrue
@@ -290,11 +290,11 @@ Describe 'Removal schedule intent' {
     }
 
     It 'treats string true atLogon as enabled and false as calendar-only' {
-        $on = Get-WauConfigDeployRemovalScheduleIntent -Config @{
+        $on = Get-WauConfigDeployerRemovalScheduleIntent -Config @{
             removalSchedule = @{ frequency = 'daily'; localTime = '11:00:00'; atLogon = 'true' }
         }
         $on.AtLogon | Should -BeTrue
-        $off = Get-WauConfigDeployRemovalScheduleIntent -Config @{
+        $off = Get-WauConfigDeployerRemovalScheduleIntent -Config @{
             removalSchedule = @{ frequency = 'daily'; localTime = '11:00:00'; atLogon = $false }
         }
         $off.AtLogon | Should -BeFalse
@@ -303,7 +303,7 @@ Describe 'Removal schedule intent' {
     It 'Register-RemovalTask.ps1 adds an at-logon trigger when intent.AtLogon is true' {
         $scriptPath = Join-Path $script:Root 'scripts/Register-RemovalTask.ps1'
         $text = Get-Content -LiteralPath $scriptPath -Raw
-        $text | Should -Match 'Get-WauConfigDeployRemovalScheduleIntent'
+        $text | Should -Match 'Get-WauConfigDeployerRemovalScheduleIntent'
         $text | Should -Match 'New-ScheduledTaskTrigger -AtLogOn'
         $text | Should -Match 'if \(\$atLogon\)'
         $text | Should -Match '-Trigger \$triggers\.ToArray\(\)'
@@ -312,7 +312,7 @@ Describe 'Removal schedule intent' {
 
 Describe 'Bootstrap operator settings' {
     It 'exposes PackageZipUrl and hash settings as top-of-script defaults' {
-        $scriptPath = Join-Path $script:Root 'scripts/Bootstrap-WauConfigDeploy.ps1'
+        $scriptPath = Join-Path $script:Root 'scripts/Bootstrap-WauConfigDeployer.ps1'
         $ast = [System.Management.Automation.Language.Parser]::ParseFile($scriptPath, [ref]$null, [ref]$null)
         $paramBlock = $ast.ParamBlock
         $paramBlock | Should -Not -BeNullOrEmpty
@@ -327,7 +327,7 @@ Describe 'Bootstrap operator settings' {
         $text | Should -Match "\[string\]\`$PackageZipUrl = 'https://github.com/gryteklut/Public_repo/archive/refs/heads/main.zip'"
         $text | Should -Match '\[bool\]\$SkipHashCheck = \$true'
         $text | Should -Match 'Install-StockWau\.ps1'
-        $text | Should -Not -Match 'raw\.githubusercontent\.com/.*/Bootstrap-WauConfigDeploy\.ps1'
+        $text | Should -Not -Match 'raw\.githubusercontent\.com/.*/Bootstrap-WauConfigDeployer\.ps1'
     }
 }
 

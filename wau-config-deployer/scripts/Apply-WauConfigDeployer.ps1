@@ -43,7 +43,7 @@ function Write-ApplyLog {
     }
 }
 
-function Set-WauConfigDeployWhitelistRegistry {
+function Set-WauConfigDeployerWhitelistRegistry {
     param([bool]$UseWhiteList)
     $regPath = 'HKLM:\SOFTWARE\Romanitho\Winget-AutoUpdate'
     if (-not (Test-Path -LiteralPath $regPath)) { return }
@@ -56,7 +56,7 @@ function Set-WauConfigDeployWhitelistRegistry {
     }
 }
 
-function Set-WauConfigDeploySelfUpdateRegistry {
+function Set-WauConfigDeployerSelfUpdateRegistry {
     <#
     .SYNOPSIS
       Keep WAU self-update on. DISABLEWAUAUTOUPDATE=0 maps to WAU_DisableAutoUpdate=0.
@@ -74,7 +74,7 @@ function Set-WauConfigDeploySelfUpdateRegistry {
     }
 }
 
-function Set-WauConfigDeployLogonRegistry {
+function Set-WauConfigDeployerLogonRegistry {
     <#
     .SYNOPSIS
       Keep WAU at-logon in sync with schedule.atLogon.
@@ -94,7 +94,7 @@ function Set-WauConfigDeployLogonRegistry {
     }
 }
 
-function Set-WauConfigDeployPatchWeekdays {
+function Set-WauConfigDeployerPatchWeekdays {
     <#
     .SYNOPSIS
       Keep the stock WAU task action; replace only the calendar trigger when weekdays are set.
@@ -141,8 +141,8 @@ function Set-WauConfigDeployPatchWeekdays {
     elseif ($Intent.Frequency -eq 'monthly') { $weeks = 4 }
 
     $triggers = New-Object System.Collections.Generic.List[object]
-    $delaySpan = ConvertTo-WauConfigDeployTimeSpan -Value $Intent.RandomDelay
-    $delayIso = ConvertTo-WauConfigDeployTaskDuration -Value $Intent.RandomDelay
+    $delaySpan = ConvertTo-WauConfigDeployerTimeSpan -Value $Intent.RandomDelay
+    $delayIso = ConvertTo-WauConfigDeployerTaskDuration -Value $Intent.RandomDelay
     if ($delaySpan.TotalSeconds -gt 0) {
         $weekly = New-ScheduledTaskTrigger -Weekly -DaysOfWeek $days -At $at -WeeksInterval $weeks -RandomDelay $delaySpan
         # Task Scheduler CIM requires ISO duration (PT2H). Never write HH:MM:SS.
@@ -169,7 +169,7 @@ function Set-WauConfigDeployPatchWeekdays {
     }
 }
 
-function Set-WauConfigDeployPausedState {
+function Set-WauConfigDeployerPausedState {
     param([bool]$Paused, [string]$LogPath)
     foreach ($name in @('Winget-AutoUpdate', 'Winget-AutoUpdate-UserContext')) {
         $task = Get-ScheduledTask -TaskName $name -TaskPath '\WAU\' -ErrorAction SilentlyContinue
@@ -190,17 +190,17 @@ try {
         $hintRoot = Split-Path -Parent $script:CapturedScriptRoot
     }
 
-    . (Join-Path (Join-Path $hintRoot 'Shared') 'WauConfigDeploy.Paths.ps1')
-    . (Join-Path (Join-Path $hintRoot 'Shared') 'WauConfigDeploy.Config.ps1')
+    . (Join-Path (Join-Path $hintRoot 'Shared') 'WauConfigDeployer.Paths.ps1')
+    . (Join-Path (Join-Path $hintRoot 'Shared') 'WauConfigDeployer.Config.ps1')
 
-    $root = Resolve-WauConfigDeployPackageRoot -PackageRoot $PackageRoot -ScriptRoot $script:CapturedScriptRoot -InvocationPath $script:InvocationPath -CommandPath $script:CommandPath
-    $paths = Get-WauConfigDeployPathBag
+    $root = Resolve-WauConfigDeployerPackageRoot -PackageRoot $PackageRoot -ScriptRoot $script:CapturedScriptRoot -InvocationPath $script:InvocationPath -CommandPath $script:CommandPath
+    $paths = Get-WauConfigDeployerPathBag
     New-Item -ItemType Directory -Path $paths.PolicyRoot -Force | Out-Null
     New-Item -ItemType Directory -Path $paths.LogDirectory -Force | Out-Null
     $logPath = Join-Path $paths.LogDirectory 'deploy.log'
 
-    $config = Read-WauConfigDeployConfig -Path (Join-Path $root 'config\config.json')
-    $validation = Test-WauConfigDeployConfig -Config $config
+    $config = Read-WauConfigDeployerConfig -Path (Join-Path $root 'config\config.json')
+    $validation = Test-WauConfigDeployerConfig -Config $config
     if (-not $validation.IsValid) {
         Write-ApplyLog ("Config invalid: " + ($validation.Errors -join '; ')) 'ERROR' $logPath
         exit 2
@@ -209,16 +209,16 @@ try {
     $removal = $null
     $removalSrc = Join-Path $root 'config\removal_list.json'
     if (Test-Path -LiteralPath $removalSrc) {
-        $removal = Read-WauConfigDeployJsonFile -Path $removalSrc
-        $rv = Test-WauConfigDeployRemovalList -RemovalList $removal
+        $removal = Read-WauConfigDeployerJsonFile -Path $removalSrc
+        $rv = Test-WauConfigDeployerRemovalList -RemovalList $removal
         if (-not $rv.IsValid) {
             Write-ApplyLog ("removal_list invalid: " + ($rv.Errors -join '; ')) 'ERROR' $logPath
             exit 2
         }
     }
 
-    $wauDir = if ($WauInstallDir) { $WauInstallDir } else { Resolve-WauConfigDeployWauInstallDir -Preferred $paths.WauInstallDir }
-    if (-not (Test-WauConfigDeployWauInstallDir -Path $wauDir)) {
+    $wauDir = if ($WauInstallDir) { $WauInstallDir } else { Resolve-WauConfigDeployerWauInstallDir -Preferred $paths.WauInstallDir }
+    if (-not (Test-WauConfigDeployerWauInstallDir -Path $wauDir)) {
         throw "Stock WAU is not installed (winget-upgrade.ps1 missing under $wauDir). Run Install-StockWau.ps1 first."
     }
     Write-ApplyLog "WAU install dir=$wauDir" 'INFO' $logPath
@@ -230,34 +230,34 @@ try {
     }
     New-Item -ItemType Directory -Path $paths.SharedDirectory -Force | Out-Null
     New-Item -ItemType Directory -Path $paths.ScriptsDirectory -Force | Out-Null
-    foreach ($name in @('WauConfigDeploy.Paths.ps1', 'WauConfigDeploy.Config.ps1', 'WauConfigDeploy.SilentUninstall.ps1', 'WauConfigDeploy.Notify.ps1')) {
+    foreach ($name in @('WauConfigDeployer.Paths.ps1', 'WauConfigDeployer.Config.ps1', 'WauConfigDeployer.SilentUninstall.ps1', 'WauConfigDeployer.Notify.ps1')) {
         Copy-Item -LiteralPath (Join-Path $root "Shared\$name") -Destination (Join-Path $paths.SharedDirectory $name) -Force
     }
     Copy-Item -LiteralPath (Join-Path $root 'scripts\Remove-UnwantedApps.ps1') -Destination (Join-Path $paths.ScriptsDirectory 'Remove-UnwantedApps.ps1') -Force
     Copy-Item -LiteralPath (Join-Path $root 'version.json') -Destination (Join-Path $paths.PolicyRoot 'version.json') -Force
 
-    $excluded = @(Get-WauConfigDeployExcludedIds -Config $config)
-    $included = @(Get-WauConfigDeployIncludedIds -Config $config)
+    $excluded = @(Get-WauConfigDeployerExcludedIds -Config $config)
+    $included = @(Get-WauConfigDeployerIncludedIds -Config $config)
     $excludedPath = Join-Path $wauDir 'excluded_apps.txt'
     $includedPath = Join-Path $wauDir 'included_apps.txt'
-    $null = Write-WauConfigDeployListFile -Path $excludedPath -Ids $excluded
+    $null = Write-WauConfigDeployerListFile -Path $excludedPath -Ids $excluded
     Write-ApplyLog ("Wrote {0} ({1} ids)" -f $excludedPath, $excluded.Count) 'INFO' $logPath
 
     if ("$($config.updateMode)" -eq 'selected') {
-        $null = Write-WauConfigDeployListFile -Path $includedPath -Ids $included
+        $null = Write-WauConfigDeployerListFile -Path $includedPath -Ids $included
         Write-ApplyLog ("Wrote {0} ({1} ids)" -f $includedPath, $included.Count) 'INFO' $logPath
-        Set-WauConfigDeployWhitelistRegistry -UseWhiteList $true
+        Set-WauConfigDeployerWhitelistRegistry -UseWhiteList $true
     }
     else {
         if (Test-Path -LiteralPath $includedPath) {
             Remove-Item -LiteralPath $includedPath -Force -ErrorAction SilentlyContinue
         }
-        Set-WauConfigDeployWhitelistRegistry -UseWhiteList $false
+        Set-WauConfigDeployerWhitelistRegistry -UseWhiteList $false
     }
 
     $modsDir = Join-Path $wauDir 'mods'
-    $pins = @(Get-WauConfigDeployPinEntries -Config $config)
-    $written = @(Write-WauConfigDeployPinMods -ModsDirectory $modsDir -Pins $pins)
+    $pins = @(Get-WauConfigDeployerPinEntries -Config $config)
+    $written = @(Write-WauConfigDeployerPinMods -ModsDirectory $modsDir -Pins $pins)
     Write-ApplyLog ("Wrote {0} pin argument mod(s)" -f $written.Count) 'INFO' $logPath
 
     $sampleMods = Join-Path $root 'config\mods'
@@ -268,14 +268,14 @@ try {
         }
     }
 
-    Set-WauConfigDeploySelfUpdateRegistry -LogPath $logPath
+    Set-WauConfigDeployerSelfUpdateRegistry -LogPath $logPath
 
-    $intent = Get-WauConfigDeployScheduleIntent -Config $config
-    Set-WauConfigDeployLogonRegistry -AtLogon:([bool]$intent.AtLogon) -LogPath $logPath
-    Set-WauConfigDeployPatchWeekdays -Intent $intent -LogPath $logPath
-    Set-WauConfigDeployPausedState -Paused:([bool]$config.paused) -LogPath $logPath
+    $intent = Get-WauConfigDeployerScheduleIntent -Config $config
+    Set-WauConfigDeployerLogonRegistry -AtLogon:([bool]$intent.AtLogon) -LogPath $logPath
+    Set-WauConfigDeployerPatchWeekdays -Intent $intent -LogPath $logPath
+    Set-WauConfigDeployerPausedState -Paused:([bool]$config.paused) -LogPath $logPath
 
-    Write-ApplyLog 'WAU Config Deploy applied' 'INFO' $logPath
+    Write-ApplyLog 'WAU Config Deployer applied' 'INFO' $logPath
     exit 0
 }
 catch {
