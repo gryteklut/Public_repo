@@ -82,3 +82,82 @@ Describe 'SYSTEM winget path candidates' {
         ($c -join "`n") | Should -Match 'DesktopAppInstaller|WindowsApps\\winget\.exe|WindowsApps/winget\.exe'
     }
 }
+
+Describe 'Removal presence and product keys' {
+    It 'treats empty ARP, Appx, and winget fixtures as not installed' {
+        Test-WauOverlayRemovalAppPresent -Id 'RARLab.WinRAR' -DisplayNameMatch 'WinRAR' -NameQuery 'WinRAR' `
+            -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages @() |
+            Should -BeFalse
+        Test-WauOverlayRemovalAppPresent -Id 'Mozilla.Firefox' -DisplayNameMatch 'Mozilla Firefox' -NameQuery 'Mozilla Firefox' `
+            -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages @() |
+            Should -BeFalse
+    }
+
+    It 'detects WinRAR from ARP or winget list' {
+        $arp = @([pscustomobject]@{ DisplayName = 'WinRAR 7.01 (64-bit)' })
+        Test-WauOverlayRemovalAppPresent -Id 'RARLab.WinRAR' -DisplayNameMatch 'WinRAR' -NameQuery 'WinRAR' `
+            -UseArpEntries -ArpEntries $arp -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages @() |
+            Should -BeTrue
+
+        $rows = @(ConvertFrom-WauOverlayWingetListText -Text $script:SampleList)
+        Test-WauOverlayRemovalAppPresent -Id 'RARLab.WinRAR' -DisplayNameMatch 'WinRAR' -NameQuery 'WinRAR' `
+            -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages $rows |
+            Should -BeTrue
+    }
+
+    It 'detects Store Firefox from MSIX winget id and Appx' {
+        $rows = @(ConvertFrom-WauOverlayWingetListText -Text $script:SampleList)
+        $left = @(Get-WauOverlayRemainingInstalls -Id '9NZVDKPMR9RD' -DisplayNameMatch 'Mozilla Firefox' `
+                -AppxName 'Mozilla.Firefox' -PackageFamilyName 'Mozilla.Firefox_n80bbvh6b1yt2' -NameQuery 'Mozilla Firefox' `
+                -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages $rows)
+        ($left -join ' ') | Should -Match 'MSIX\\Mozilla\.Firefox_'
+
+        $appx = @([pscustomobject]@{
+                Name              = 'Mozilla.Firefox'
+                PackageFamilyName = 'Mozilla.Firefox_n80bbvh6b1yt2'
+                PackageFullName   = 'Mozilla.Firefox_162.0.1.0_x64__n80bbvh6b1yt2'
+            })
+        Test-WauOverlayRemovalAppPresent -Id 'Mozilla.Firefox' -DisplayNameMatch 'Mozilla Firefox' -NameQuery 'Mozilla Firefox' `
+            -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages $appx -UseWingetPackages -WingetPackages @() |
+            Should -BeTrue
+    }
+
+    It 'does not treat Firefox ESR ARP as classic Mozilla Firefox' {
+        $arp = @([pscustomobject]@{ DisplayName = 'Mozilla Firefox ESR 128.7.0 (x64 en-US)' })
+        Test-WauOverlayRemovalAppPresent -Id 'Mozilla.Firefox' -DisplayNameMatch 'Mozilla Firefox' -NameQuery 'Mozilla Firefox' `
+            -UseArpEntries -ArpEntries $arp -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages @() |
+            Should -BeFalse
+        Test-WauOverlayRemovalAppPresent -Id 'Mozilla.Firefox.ESR' -DisplayNameMatch 'Firefox ESR' -NameQuery 'Firefox ESR' `
+            -UseArpEntries -ArpEntries $arp -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages @() |
+            Should -BeTrue
+    }
+
+    It 'maps classic, Store, and MSIX Firefox to one product and keeps ESR separate' {
+        Get-WauOverlayRemovalProductKey -Id 'Mozilla.Firefox' -DisplayNameMatch 'Mozilla Firefox' | Should -Be 'Mozilla.Firefox'
+        Get-WauOverlayRemovalProductKey -Id '9NZVDKPMR9RD' -AppxName 'Mozilla.Firefox' -DisplayNameMatch 'Mozilla Firefox' | Should -Be 'Mozilla.Firefox'
+        Get-WauOverlayRemovalProductKey -Id 'MSIX\Mozilla.Firefox_162.0.1.0_x64__n80bbvh6b1yt2' | Should -Be 'Mozilla.Firefox'
+        Get-WauOverlayRemovalProductKey -Id 'Mozilla.Firefox.ESR' -DisplayNameMatch 'Firefox ESR' | Should -Be 'Mozilla.Firefox.ESR'
+        Get-WauOverlayRemovalProductKey -Id 'RARLab.WinRAR' -DisplayNameMatch 'WinRAR' | Should -Be 'RARLab.WinRAR'
+    }
+}
+
+Describe 'Remove-UnwantedApps skip and toast policy' {
+    It 'skips absent apps before uninstall and toasts only after successful removal' {
+        $scriptPath = Join-Path $script:Root 'scripts/Remove-UnwantedApps.ps1'
+        $text = Get-Content -LiteralPath $scriptPath -Raw
+        $text | Should -Match 'not installed \(ARP/winget/Appx\); skip'
+        $text | Should -Match 'Get-WauOverlayRemainingInstalls'
+        $text | Should -Match 'MessageAfter'
+        $text | Should -Match 'already notified'
+        $text | Should -Not -Match 'notify-before'
+        $text | Should -Not -Match 'MessageBefore'
+        $skipIdx = $text.IndexOf('not installed (ARP/winget/Appx); skip')
+        $processIdx = $text.IndexOf('Processing $id (silent)')
+        $uninstallIdx = $text.IndexOf('Uninstall-WauOverlayFirefoxSilent')
+        $afterIdx = $text.IndexOf('MessageAfter')
+        $skipIdx | Should -BeGreaterThan 0
+        $processIdx | Should -BeGreaterThan $skipIdx
+        $uninstallIdx | Should -BeGreaterThan $processIdx
+        $afterIdx | Should -BeGreaterThan $uninstallIdx
+    }
+}

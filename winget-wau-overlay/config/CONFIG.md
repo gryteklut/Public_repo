@@ -32,8 +32,8 @@ The removal task searches `winget list` by display name (same idea as `winget li
 
 WinRAR is `RARLab.WinRAR` with `displayNameMatch` / `wingetNameQuery` `WinRAR`.
 
-The SYSTEM scheduled task resolves `winget.exe` from the machine App Installer package under `Program Files\WindowsApps\Microsoft.DesktopAppInstaller_*`, because the per-user WindowsApps alias is not on SYSTEM's PATH. Presence after uninstall checks ARP, Appx, and remaining winget list matches.
+The SYSTEM scheduled task resolves `winget.exe` from the machine App Installer package under `Program Files\WindowsApps\Microsoft.DesktopAppInstaller_*`, because the per-user WindowsApps alias is not on SYSTEM's PATH. Presence before and after uninstall checks ARP, Appx, and remaining winget list matches (including MSIX). If the app is already gone, the task skips that entry with no toast.
 
 ## `removalNotify`
 
-English toast defaults: title `{AppName}`, body `Being removed from your computer` / `Removed from your computer`. Per-app overrides: `notify`, `notifyTitle`, `notifyMessage` / `notificationMessage`, `notifyAfter`. Optional removal fields: `source`, `appxName`, `packageFamilyName`, `wingetNameQuery`.
+English toast defaults: title `{AppName}`, body `Removed from your computer` after a successful uninstall. The removal task does not send a pre-uninstall toast. `messageBefore` remains in config for compatibility and is unused. Per-app overrides: `notify`, `notifyTitle`, `notifyAfter`, `notifyMessageAfter`. Optional removal fields: `source`, `appxName`, `packageFamilyName`, `wingetNameQuery`. Classic Firefox, Store id `9NZVDKPMR9RD`, and MSIX Firefox share one success toast; Firefox ESR is a separate product.

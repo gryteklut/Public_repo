@@ -34,7 +34,7 @@ Samples match the existing thicker package policy:
 | `scripts/Install-StockWau.ps1` | Download official WAU MSI, install with documented properties, apply overlay, register removal task |
 | `scripts/Apply-WauOverlay.ps1` | Write WAU list/mod files and optional weekday trigger; copy overlay to `ProgramData\WauOverlay` |
 | `scripts/Register-RemovalTask.ps1` | Register or remove the independent uninstall task |
-| `scripts/Remove-UnwantedApps.ps1` | Silent uninstall from `removal_list.json`; winget list name search (all matching IDs, including MSIX); Appx fallback; SYSTEM-safe winget path; optional English toast |
+| `scripts/Remove-UnwantedApps.ps1` | Silent uninstall from `removal_list.json`; skip if already gone (ARP/winget/Appx); winget list name search (all matching IDs, including MSIX); Appx fallback; SYSTEM-safe winget path; English toast only after a successful removal |
 | `scripts/Bootstrap-StockWauOverlay.ps1` | RMM-style zip download, extract, run install |
 
 ## Deploy one-liner
@@ -93,7 +93,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Apply-WauOverl
 pwsh -NoProfile -File tests/Run-Tests.ps1
 ```
 
-Parser and PSScriptAnalyzer are the minimum checks. Pester covers config parse, list generation, pin mods, schedule mapping, and removal-task logon intent.
+Parser and PSScriptAnalyzer are the minimum checks. Pester covers config parse, list generation, pin mods, schedule mapping, removal-task logon intent, and skip-if-absent removal presence.
 
 ## Notes
 

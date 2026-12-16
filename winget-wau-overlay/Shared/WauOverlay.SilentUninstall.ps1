@@ -584,21 +584,83 @@ function Uninstall-WauOverlayAppxPackages {
     return @($actions.ToArray())
 }
 
+function Test-WauOverlayFirefoxEsrLabel {
+    param(
+        [string]$Id = '',
+        [string]$DisplayNameMatch = '',
+        [string]$NameQuery = ''
+    )
+    if ($Id -match '(?i)ESR') { return $true }
+    if ($DisplayNameMatch -match '(?i)esr') { return $true }
+    if ($NameQuery -match '(?i)esr') { return $true }
+    return $false
+}
+
+function Get-WauOverlayRemovalProductKey {
+    <#
+    .SYNOPSIS
+      Stable product key so classic / Store / MSIX Firefox share one toast after removal.
+      Firefox ESR stays a separate product.
+    #>
+    param(
+        [string]$Id = '',
+        [string]$DisplayNameMatch = '',
+        [string]$AppxName = '',
+        [string]$NameQuery = ''
+    )
+    if (Test-WauOverlayFirefoxEsrLabel -Id $Id -DisplayNameMatch $DisplayNameMatch -NameQuery $NameQuery) {
+        return 'Mozilla.Firefox.ESR'
+    }
+    if ($Id -match '^(?i)Mozilla\.Firefox$' -or
+        $Id -eq '9NZVDKPMR9RD' -or
+        $Id -match '^(?i)MSIX\\Mozilla\.Firefox_' -or
+        $AppxName -eq 'Mozilla.Firefox' -or
+        $DisplayNameMatch -match '(?i)Mozilla Firefox' -or
+        $NameQuery -match '(?i)Mozilla Firefox') {
+        return 'Mozilla.Firefox'
+    }
+    if (-not [string]::IsNullOrWhiteSpace($Id)) { return $Id }
+    $fallback = ConvertFrom-WauOverlayDisplayNameQuery -DisplayNameMatch $DisplayNameMatch
+    if ($fallback) { return $fallback }
+    return 'unknown'
+}
+
 function Get-WauOverlayRemainingInstalls {
     <#
     .SYNOPSIS
-      Presence check: ARP + Appx + remaining winget list name matches.
+      Presence check: ARP + Appx + remaining winget list name matches (including MSIX).
+    .DESCRIPTION
+      Optional -UseArpEntries / -UseAppxPackages / -UseWingetPackages skip live Windows
+      lookups so Pester can inject fixtures on Linux.
     #>
     param(
         [string]$Id = '',
         [string]$DisplayNameMatch = '',
         [string]$AppxName = '',
         [string]$PackageFamilyName = '',
-        [string]$NameQuery = ''
+        [string]$NameQuery = '',
+        [object[]]$ArpEntries = $null,
+        [switch]$UseArpEntries,
+        [object[]]$AppxPackages = $null,
+        [switch]$UseAppxPackages,
+        [object[]]$WingetPackages = $null,
+        [switch]$UseWingetPackages
     )
     $left = New-Object System.Collections.ArrayList
+    $isEsr = Test-WauOverlayFirefoxEsrLabel -Id $Id -DisplayNameMatch $DisplayNameMatch -NameQuery $NameQuery
+
     if ($DisplayNameMatch) {
-        foreach ($hit in @(Get-WauOverlayArpEntries -DisplayNameMatch $DisplayNameMatch)) {
+        $arpHits = @()
+        if ($UseArpEntries) {
+            $arpHits = @($ArpEntries | Where-Object { $_.DisplayName -and ($_.DisplayName -match $DisplayNameMatch) })
+        }
+        else {
+            $arpHits = @(Get-WauOverlayArpEntries -DisplayNameMatch $DisplayNameMatch)
+        }
+        if (-not $isEsr) {
+            $arpHits = @($arpHits | Where-Object { $_.DisplayName -notmatch '(?i)\bESR\b' })
+        }
+        foreach ($hit in $arpHits) {
             [void]$left.Add(('ARP:{0}' -f $hit.DisplayName))
         }
     }
@@ -611,24 +673,74 @@ function Get-WauOverlayRemainingInstalls {
         if (-not $appx) { $appx = $parsed.Name }
         if (-not $family) { $family = $parsed.PackageFamilyName }
     }
-    foreach ($pkg in @(Get-WauOverlayAppxPackages -Name $appx -PackageFamilyName $family -DisplayNameMatch $DisplayNameMatch)) {
+    $appxHits = @()
+    if ($UseAppxPackages) {
+        $plain = ConvertFrom-WauOverlayDisplayNameQuery -DisplayNameMatch $DisplayNameMatch
+        $appxHits = @($AppxPackages | Where-Object {
+                $n = [string]$_.Name
+                $fam = [string]$_.PackageFamilyName
+                ($appx -and ($n -eq $appx)) -or
+                ($family -and ($fam -eq $family)) -or
+                ($plain -and ($n -match [regex]::Escape($plain) -or $fam -match [regex]::Escape($plain))) -or
+                ($DisplayNameMatch -and $n -match $DisplayNameMatch)
+            })
+    }
+    else {
+        $appxHits = @(Get-WauOverlayAppxPackages -Name $appx -PackageFamilyName $family -DisplayNameMatch $DisplayNameMatch)
+    }
+    if ($isEsr) {
+        $appxHits = @($appxHits | Where-Object {
+                ([string]$_.Name -match '(?i)ESR') -or ([string]$_.PackageFamilyName -match '(?i)ESR')
+            })
+    }
+    else {
+        $appxHits = @($appxHits | Where-Object {
+                -not (([string]$_.Name -match '(?i)ESR') -or ([string]$_.PackageFamilyName -match '(?i)ESR'))
+            })
+    }
+    foreach ($pkg in $appxHits) {
         [void]$left.Add(('Appx:{0}' -f $pkg.PackageFullName))
     }
 
     $query = $NameQuery
     if (-not $query) { $query = ConvertFrom-WauOverlayDisplayNameQuery -DisplayNameMatch $DisplayNameMatch }
     if ($query) {
-        $includeEsr = ($Id -match '(?i)ESR') -or ($query -match '(?i)esr')
-        foreach ($m in @(Find-WauOverlayWingetListMatches -Query $query -IncludeEsr:$includeEsr)) {
+        $find = @{ Query = $query; IncludeEsr = $isEsr }
+        if ($UseWingetPackages) { $find['Packages'] = @($WingetPackages) }
+        foreach ($m in @(Find-WauOverlayWingetListMatches @find)) {
             [void]$left.Add(('winget:{0}|{1}' -f $m.Name, $m.Id))
         }
     }
     elseif ($Id) {
-        foreach ($m in @(Find-WauOverlayWingetListMatches -Query $Id -IncludeEsr)) {
+        $find = @{ Query = $Id; IncludeEsr = $true }
+        if ($UseWingetPackages) { $find['Packages'] = @($WingetPackages) }
+        foreach ($m in @(Find-WauOverlayWingetListMatches @find)) {
             if ($m.Id -eq $Id) { [void]$left.Add(('winget:{0}|{1}' -f $m.Name, $m.Id)) }
         }
     }
     return @($left.ToArray())
+}
+
+function Test-WauOverlayRemovalAppPresent {
+    <#
+    .SYNOPSIS
+      True when the app is still installed according to ARP, winget list (including MSIX), or Appx.
+    #>
+    param(
+        [string]$Id = '',
+        [string]$DisplayNameMatch = '',
+        [string]$AppxName = '',
+        [string]$PackageFamilyName = '',
+        [string]$NameQuery = '',
+        [object[]]$ArpEntries = $null,
+        [switch]$UseArpEntries,
+        [object[]]$AppxPackages = $null,
+        [switch]$UseAppxPackages,
+        [object[]]$WingetPackages = $null,
+        [switch]$UseWingetPackages
+    )
+    $left = @(Get-WauOverlayRemainingInstalls @PSBoundParameters)
+    return ($left.Count -gt 0)
 }
 
 function Invoke-WauOverlaySilentWingetUninstall {
