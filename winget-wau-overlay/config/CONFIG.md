@@ -33,6 +33,8 @@ The removal task searches `winget list` by display name (same idea as `winget li
 
 WinRAR is `RARLab.WinRAR` with `displayNameMatch` / `wingetNameQuery` `WinRAR`.
 
+Win32 Acrobat Reader is `Adobe.Acrobat.Reader.64-bit`. Store/MSIX Reader shows as `MSIX\AdobeAcrobatReaderCoreApp_…` (winget may truncate the id). The sample list uses Store product id `XPDP273C0XHQH2`, Appx name `AdobeAcrobatReaderCoreApp`, and `wingetNameQuery` `AdobeAcrobatReaderCoreAp` so both full and truncated MSIX ids match. Adobe Express Photos is `Adobe.ExpressPhotos` with Appx name `AdobeSystemsIncorporated.AdobePhotoshopExpress`. `Microsoft.AppInstaller` is not on the uninstall list.
+
 The SYSTEM scheduled task resolves `winget.exe` from the machine App Installer package under `Program Files\WindowsApps\Microsoft.DesktopAppInstaller_*`, because the per-user WindowsApps alias is not on SYSTEM's PATH. Presence before and after uninstall checks ARP, Appx, and remaining winget list matches (including MSIX). If the app is already gone, the task skips that entry with no toast.
 
 ## `removalNotify`

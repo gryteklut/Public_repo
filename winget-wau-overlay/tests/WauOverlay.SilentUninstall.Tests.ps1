@@ -13,6 +13,9 @@ Mozilla Firefox (x64 en-US)    Mozilla.Firefox                                  
 Mozilla Firefox ESR (x64 en-US) Mozilla.Firefox.ESR                                               128.7.0       winget
 WinRAR 7.01 (64-bit)           RARLab.WinRAR                                                      7.01.0        winget
 7-Zip 24.08 (x64)              7zip.7zip                                                          24.08         winget
+Adobe Acrobat (64-bit)         Adobe.Acrobat.Reader.64-bit                                        24.005.20320  winget
+Adobe Acrobat                  MSIX\AdobeAcrobatReaderCoreApp_24.005.20320.0_x64__33qsgwvbcw8mw     24.005.20320
+Adobe Express Photos           Adobe.ExpressPhotos                                                6.6.2         winget
 '@
 }
 
@@ -41,6 +44,16 @@ Describe 'MSIX / Store identity' {
         Test-WauOverlayMsixWingetId -Id 'MSIX\Mozilla.Firefox_162.0.1.0_x64__n80bbvh6b1yt2' | Should -BeTrue
         Test-WauOverlayStoreProductId -Id '9NZVDKPMR9RD' | Should -BeTrue
         Get-WauOverlayKnownStoreAppxName -Id '9NZVDKPMR9RD' | Should -Be 'Mozilla.Firefox'
+        Test-WauOverlayStoreProductId -Id 'XPDP273C0XHQH2' | Should -BeTrue
+        Get-WauOverlayKnownStoreAppxName -Id 'XPDP273C0XHQH2' | Should -Be 'AdobeAcrobatReaderCoreApp'
+        Get-WauOverlayKnownStoreAppxName -Id 'Adobe.ExpressPhotos' | Should -Be 'AdobeSystemsIncorporated.AdobePhotoshopExpress'
+    }
+
+    It 'parses truncated and full Adobe Reader MSIX winget ids' {
+        $full = ConvertFrom-WauOverlayMsixPackageId -Id 'MSIX\AdobeAcrobatReaderCoreApp_24.005.20320.0_x64__33qsgwvbcw8mw'
+        $full.Name | Should -Be 'AdobeAcrobatReaderCoreApp'
+        $full.PackageFamilyName | Should -Be 'AdobeAcrobatReaderCoreApp_33qsgwvbcw8mw'
+        Test-WauOverlayMsixWingetId -Id 'MSIX\AdobeAcrobatReaderCoreAp...' | Should -BeTrue
     }
 }
 
@@ -62,6 +75,31 @@ Describe 'winget list name search' {
         @($hits | ForEach-Object { $_.Id }) | Should -Contain 'MSIX\Mozilla.Firefox_162.0.1.0_x64__n80bbvh6b1yt2'
         @($hits | ForEach-Object { $_.Id }) | Should -Contain 'Mozilla.Firefox'
         $hits.Count | Should -BeGreaterThan 1
+    }
+
+    It 'matches Store/MSIX Acrobat Reader by AdobeAcrobatReaderCoreAp substring' {
+        $rows = @(ConvertFrom-WauOverlayWingetListText -Text $script:SampleList)
+        $hits = @(Find-WauOverlayWingetListMatches -Query 'AdobeAcrobatReaderCoreAp' -Packages $rows)
+        @($hits | ForEach-Object { $_.Id }) | Should -Contain 'MSIX\AdobeAcrobatReaderCoreApp_24.005.20320.0_x64__33qsgwvbcw8mw'
+        $truncated = @(ConvertFrom-WauOverlayWingetListText -Text @'
+Name                           Id                                                                 Version      Source
+------------------------------------------------------------------------------------------------------------------------
+Adobe Acrobat                  MSIX\AdobeAcrobatReaderCoreAp...                                    24.005.20320
+'@)
+        $truncHits = @(Find-WauOverlayWingetListMatches -Query 'AdobeAcrobatReaderCoreAp' -Packages $truncated)
+        $truncHits.Count | Should -Be 1
+        $truncHits[0].Id | Should -Match 'AdobeAcrobatReaderCoreAp'
+    }
+
+    It 'finds Adobe Express Photos by display name and keeps App Installer unmatched' {
+        $rows = @(ConvertFrom-WauOverlayWingetListText -Text $script:SampleList)
+        $hits = @(Find-WauOverlayWingetListMatches -Query 'Express Photos' -Packages $rows)
+        $hits.Count | Should -Be 1
+        $hits[0].Id | Should -Be 'Adobe.ExpressPhotos'
+        $appInstaller = @(Find-WauOverlayWingetListMatches -Query 'Express Photos' -Packages @(
+                [pscustomobject]@{ Name = 'App Installer'; Id = 'Microsoft.AppInstaller'; Version = '1.0'; Source = 'winget'; Line = 'App Installer Microsoft.AppInstaller' }
+            ))
+        $appInstaller.Count | Should -Be 0
     }
 
     It 'finds WinRAR by display name' {
@@ -138,6 +176,34 @@ Describe 'Removal presence and product keys' {
         Get-WauOverlayRemovalProductKey -Id 'MSIX\Mozilla.Firefox_162.0.1.0_x64__n80bbvh6b1yt2' | Should -Be 'Mozilla.Firefox'
         Get-WauOverlayRemovalProductKey -Id 'Mozilla.Firefox.ESR' -DisplayNameMatch 'Firefox ESR' | Should -Be 'Mozilla.Firefox.ESR'
         Get-WauOverlayRemovalProductKey -Id 'RARLab.WinRAR' -DisplayNameMatch 'WinRAR' | Should -Be 'RARLab.WinRAR'
+        Get-WauOverlayRemovalProductKey -Id 'Adobe.Acrobat.Reader.64-bit' | Should -Be 'Adobe.Acrobat.Reader.64-bit'
+        Get-WauOverlayRemovalProductKey -Id 'XPDP273C0XHQH2' -AppxName 'AdobeAcrobatReaderCoreApp' | Should -Be 'Adobe.Acrobat.Reader.64-bit'
+        Get-WauOverlayRemovalProductKey -Id 'MSIX\AdobeAcrobatReaderCoreApp_24.005.20320.0_x64__33qsgwvbcw8mw' | Should -Be 'Adobe.Acrobat.Reader.64-bit'
+        Get-WauOverlayRemovalProductKey -Id 'Adobe.ExpressPhotos' | Should -Be 'Adobe.ExpressPhotos'
+    }
+
+    It 'detects Store Acrobat Reader from truncated MSIX id and Appx' {
+        $truncated = @(ConvertFrom-WauOverlayWingetListText -Text @'
+Name                           Id                                                                 Version      Source
+------------------------------------------------------------------------------------------------------------------------
+Adobe Acrobat                  MSIX\AdobeAcrobatReaderCoreAp...                                    24.005.20320
+'@)
+        $left = @(Get-WauOverlayRemainingInstalls -Id 'XPDP273C0XHQH2' -DisplayNameMatch 'AdobeAcrobatReaderCoreApp' `
+                -AppxName 'AdobeAcrobatReaderCoreApp' -PackageFamilyName 'AdobeAcrobatReaderCoreApp_33qsgwvbcw8mw' `
+                -NameQuery 'AdobeAcrobatReaderCoreAp' `
+                -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages $truncated)
+        ($left -join ' ') | Should -Match 'AdobeAcrobatReaderCoreAp'
+
+        $appx = @([pscustomobject]@{
+                Name              = 'AdobeAcrobatReaderCoreApp'
+                PackageFamilyName = 'AdobeAcrobatReaderCoreApp_33qsgwvbcw8mw'
+                PackageFullName   = 'AdobeAcrobatReaderCoreApp_24.005.20320.0_x64__33qsgwvbcw8mw'
+            })
+        Test-WauOverlayRemovalAppPresent -Id 'XPDP273C0XHQH2' -DisplayNameMatch 'AdobeAcrobatReaderCoreApp' `
+            -AppxName 'AdobeAcrobatReaderCoreApp' -PackageFamilyName 'AdobeAcrobatReaderCoreApp_33qsgwvbcw8mw' `
+            -NameQuery 'AdobeAcrobatReaderCoreAp' `
+            -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages $appx -UseWingetPackages -WingetPackages @() |
+            Should -BeTrue
     }
 }
 

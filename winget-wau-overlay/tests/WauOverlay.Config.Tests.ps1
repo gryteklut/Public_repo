@@ -54,6 +54,10 @@ Describe 'WauOverlay config parse' {
         $ids | Should -Contain '9NZVDKPMR9RD'
         $ids | Should -Contain 'RARLab.WinRAR'
         $ids | Should -Contain '7zip.7zip'
+        $ids | Should -Contain 'Adobe.Acrobat.Reader.64-bit'
+        $ids | Should -Contain 'XPDP273C0XHQH2'
+        $ids | Should -Contain 'Adobe.ExpressPhotos'
+        $ids | Should -Not -Contain 'Microsoft.AppInstaller'
         $cfg = Read-WauOverlayConfig -Path (Join-Path $script:Root 'config/config.json')
         $cfg.removalNotify.title | Should -Be '{AppName}'
         $cfg.removalNotify.messageBefore | Should -Be 'Being removed from your computer'
@@ -74,6 +78,9 @@ Describe 'WAU native file generation' {
         $ids | Should -Not -Contain 'Adobe.Acrobat.Reader.64-bit'
         $ids | Should -Not -Contain 'Notepad++.Notepad++'
         $ids | Should -Not -Contain '7zip.7zip'
+        $ids | Should -Not -Contain 'XPDP273C0XHQH2'
+        $ids | Should -Not -Contain 'Adobe.ExpressPhotos'
+        $ids | Should -Not -Contain 'Microsoft.AppInstaller'
         $path = Join-Path $script:TestRoot 'excluded_apps.txt'
         $null = Write-WauOverlayListFile -Path $path -Ids $ids
         $text = Get-Content -LiteralPath $path -Raw

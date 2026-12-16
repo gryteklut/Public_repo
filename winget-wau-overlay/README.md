@@ -24,7 +24,7 @@ Samples match the existing thicker package policy:
 
 - Exclude `Git.Git` (silent Git upgrades can leave a broken install).
 - Weekly Sunday 11:00 + logon + up to 2 hours random delay.
-- Removal list: classic Firefox (`Mozilla.Firefox`), Store/MSIX Firefox (`9NZVDKPMR9RD` / Appx `Mozilla.Firefox` / winget `MSIX\Mozilla.Firefox_…`), Firefox ESR, Acrobat Reader, Notepad++, 7-Zip, WinRAR (`RARLab.WinRAR`), with toast schema (`removalNotify`). Those IDs are uninstalled by the separate removal task; they are not added to `excluded_apps.txt`.
+- Removal list: classic Firefox (`Mozilla.Firefox`), Store/MSIX Firefox (`9NZVDKPMR9RD` / Appx `Mozilla.Firefox` / winget `MSIX\Mozilla.Firefox_…`), Firefox ESR, Acrobat Reader (`Adobe.Acrobat.Reader.64-bit`), Store/MSIX Acrobat Reader (`XPDP273C0XHQH2` / Appx `AdobeAcrobatReaderCoreApp` / winget `MSIX\AdobeAcrobatReaderCoreApp_…`), Adobe Express Photos (`Adobe.ExpressPhotos`), Notepad++, 7-Zip (`7zip.7zip`), WinRAR (`RARLab.WinRAR`), with toast schema (`removalNotify`). Those IDs are uninstalled by the separate removal task; they are not added to `excluded_apps.txt`. Microsoft.AppInstaller stays off this list.
 - KeePass 2.x id excluded via `seriesMaps` so 1.x stays on `DominikReichl.KeePass.Classic`.
 
 ## Scripts
