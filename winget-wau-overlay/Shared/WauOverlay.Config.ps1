@@ -200,6 +200,38 @@ function Get-WauOverlayWeekdayList {
     return @($out)
 }
 
+function ConvertTo-WauOverlayTimeSpan {
+    <#
+    .SYNOPSIS
+      Parse overlay delay values (HH:MM:SS, HH:MM, ISO-8601 PnDTnHnMnS) to TimeSpan.
+    #>
+    param([string]$Value)
+    if ([string]::IsNullOrWhiteSpace($Value)) { return [TimeSpan]::Zero }
+    $v = $Value.Trim()
+    if ($v -match '^(?i)P') {
+        try { return [System.Xml.XmlConvert]::ToTimeSpan($v.ToUpperInvariant()) } catch { return [TimeSpan]::Zero }
+    }
+    try { return [TimeSpan]::Parse($v) } catch { }
+    if ($v -match '^(\d{1,2}):(\d{2})(?::(\d{2}))?$') {
+        $h = [int]$Matches[1]
+        $m = [int]$Matches[2]
+        $s = if ($Matches[3]) { [int]$Matches[3] } else { 0 }
+        return (New-TimeSpan -Hours $h -Minutes $m -Seconds $s)
+    }
+    return [TimeSpan]::Zero
+}
+
+function ConvertTo-WauOverlayTaskDuration {
+    <#
+    .SYNOPSIS
+      Task Scheduler RandomDelay / duration must be ISO-8601 (for example PT2H), not HH:MM:SS.
+    #>
+    param([string]$Value)
+    $ts = ConvertTo-WauOverlayTimeSpan -Value $Value
+    if ($ts.TotalSeconds -le 0) { return 'PT0S' }
+    return [System.Xml.XmlConvert]::ToString($ts)
+}
+
 function Get-WauOverlayScheduleIntent {
     [CmdletBinding()]
     param(

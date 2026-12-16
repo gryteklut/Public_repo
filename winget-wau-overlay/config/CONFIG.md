@@ -12,7 +12,7 @@ The apply script generates stock WAU files:
 | `pinnedApps` `{id, version}` | `mods/<id>-arguments.txt` with `--version` |
 | `schedule.frequency` | MSI `UPDATESINTERVAL` Daily / BiDaily / Weekly / BiWeekly / Monthly / Never |
 | `schedule.localTime` | MSI `UPDATESATTIME` |
-| `schedule.randomDelayMax` | MSI `UPDATESATTIMEDELAY` |
+| `schedule.randomDelayMax` | MSI `UPDATESATTIMEDELAY` (`HH:MM:SS`). When overlay retargets the WAU task, RandomDelay is written as ISO-8601 (`PT2H`) |
 | `schedule.atLogon` | MSI `UPDATESATLOGON` |
 | `schedule.weekday` | After install, overlay retargets the existing WAU task trigger (stock Weekly default is Tuesday) |
 | `paused`: `true` | Disables `\WAU\Winget-AutoUpdate` tasks (does not wrap WAU) |

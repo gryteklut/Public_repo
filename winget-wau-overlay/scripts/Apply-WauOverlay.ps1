@@ -94,9 +94,17 @@ function Set-WauOverlayPatchWeekdays {
     elseif ($Intent.Frequency -eq 'monthly') { $weeks = 4 }
 
     $triggers = New-Object System.Collections.Generic.List[object]
-    $weekly = New-ScheduledTaskTrigger -Weekly -DaysOfWeek $days -At $at -WeeksInterval $weeks
-    if ($Intent.RandomDelay -and $Intent.RandomDelay -ne '00:00:00' -and $Intent.RandomDelay -ne '00:00') {
-        try { $weekly.RandomDelay = $Intent.RandomDelay } catch { }
+    $delaySpan = ConvertTo-WauOverlayTimeSpan -Value $Intent.RandomDelay
+    $delayIso = ConvertTo-WauOverlayTaskDuration -Value $Intent.RandomDelay
+    if ($delaySpan.TotalSeconds -gt 0) {
+        $weekly = New-ScheduledTaskTrigger -Weekly -DaysOfWeek $days -At $at -WeeksInterval $weeks -RandomDelay $delaySpan
+        # Task Scheduler CIM requires ISO duration (PT2H). Never write HH:MM:SS.
+        try { $weekly.RandomDelay = $delayIso } catch {
+            Write-ApplyLog "Could not set RandomDelay=$delayIso : $($_.Exception.Message)" 'WARN' $LogPath
+        }
+    }
+    else {
+        $weekly = New-ScheduledTaskTrigger -Weekly -DaysOfWeek $days -At $at -WeeksInterval $weeks
     }
     [void]$triggers.Add($weekly)
     if ($keepLogon) { [void]$triggers.Add((New-ScheduledTaskTrigger -AtLogOn)) }

@@ -93,6 +93,10 @@ Describe 'WAU native file generation' {
         $props.UPDATESINTERVAL | Should -Be 'Weekly'
         $props.USEWHITELIST | Should -Be '0'
         $props.USERCONTEXT | Should -Be '1'
+        $props.UPDATESATTIMEDELAY | Should -Be '02:00:00'
+        (ConvertTo-WauOverlayTaskDuration -Value $intent.RandomDelay) | Should -Be 'PT2H'
+        (ConvertTo-WauOverlayTaskDuration -Value '00:30:00') | Should -Be 'PT30M'
+        (ConvertTo-WauOverlayTaskDuration -Value 'PT2H') | Should -Be 'PT2H'
     }
 
     It 'maps selected mode to whitelist MSI property' {
