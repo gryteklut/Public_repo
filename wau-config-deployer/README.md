@@ -39,7 +39,7 @@ Sample policy:
 | `scripts/Install-StockWau.ps1` | Download official WAU MSI, install with documented properties, apply package files, register removal task |
 | `scripts/Apply-WauConfigDeployer.ps1` | Write WAU list/mod files and optional weekday trigger; copy package files to `ProgramData\WauConfigDeployer` |
 | `scripts/Register-RemovalTask.ps1` | Register or remove the independent uninstall task |
-| `scripts/Remove-UnwantedApps.ps1` | Silent uninstall from `removal_list.json` only; skip if already gone (ARP/winget/Appx); per-user Firefox helper; winget list name search (all matching IDs, including MSIX); Appx fallback; SYSTEM-safe winget path; English success or failure toast except Microsoft* / Windows* ids |
+| `scripts/Remove-UnwantedApps.ps1` | Silent uninstall from `removal_list.json` only; skip if already gone (ARP/winget/Appx); silent `winget uninstall --id` (classic Firefox: `Mozilla.Firefox`); winget list name search (all matching IDs, including MSIX); Appx fallback; SYSTEM-safe winget path; English success or failure toast except Microsoft* / Windows* ids |
 | `scripts/Bootstrap-WauConfigDeployer.ps1` | RMM bootstrap: read `PackageZipUrl` from the top of the script, fetch/extract the package, install WAU, apply package files, register removal |
 
 ## Deploy

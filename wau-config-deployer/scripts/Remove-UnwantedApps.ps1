@@ -167,10 +167,6 @@ try {
 
         $outcome = $null
         switch -Regex ($id) {
-            '^(?i)Mozilla\.Firefox(\.ESR)?$' {
-                $fid = if ($id -match '(?i)ESR') { 'Mozilla.Firefox.ESR' } else { 'Mozilla.Firefox' }
-                $outcome = Uninstall-WauConfigDeployerFirefoxSilent -Id $fid -DisplayNameMatch $displayMatch -LogPath $logPath -TimeoutSeconds 240
-            }
             '^(9NZVDKPMR9RD|MSIX\\Mozilla\.Firefox_)' {
                 $outcome = Uninstall-WauConfigDeployerStoreMsixSilent -Id $id `
                     -DisplayNameMatch $(if ($displayMatch) { $displayMatch } else { 'Mozilla Firefox' }) `

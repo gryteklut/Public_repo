@@ -75,12 +75,9 @@ Describe 'winget list name search' {
             [pscustomobject]@{ Name = 'mozilla.firefox'; Id = 'mozilla.firefox'; Version = '162.0'; Source = 'winget'; Line = 'mozilla.firefox mozilla.firefox' },
             [pscustomobject]@{ Name = 'Mozilla Firefox'; Id = 'Mozilla.Firefox'; Version = '162.0'; Source = 'winget'; Line = 'Mozilla Firefox Mozilla.Firefox' }
         )
-        $hits = @(Find-WauConfigDeployerWingetListMatches -Query 'Mozilla Firefox' -Packages $rows)
-        @($hits | ForEach-Object { $_.Id }) | Should -Contain 'mozilla.firefox'
-        @($hits | ForEach-Object { $_.Id }) | Should -Contain 'Mozilla.Firefox'
         $idHits = @(Find-WauConfigDeployerWingetListMatches -Query 'Mozilla.Firefox' -Packages $rows)
         @($idHits | ForEach-Object { $_.Id }) | Should -Contain 'mozilla.firefox'
-        Test-WauConfigDeployerClassicFirefoxWingetId -Id 'mozilla.firefox' | Should -BeTrue
+        @($idHits | ForEach-Object { $_.Id }) | Should -Contain 'Mozilla.Firefox'
         Test-WauConfigDeployerPackageIdEquals -Left 'Mozilla.Firefox' -Right 'mozilla.firefox' | Should -BeTrue
     }
 
@@ -142,8 +139,7 @@ Describe 'Removal presence and product keys' {
             -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages @() |
             Should -BeFalse
         Test-WauConfigDeployerRemovalAppPresent -Id 'Mozilla.Firefox' -DisplayNameMatch 'Mozilla Firefox' -NameQuery 'Mozilla Firefox' `
-            -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages @() `
-            -UseFirefoxInstallDirs -FirefoxInstallDirs @() |
+            -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages @() |
             Should -BeFalse
     }
 
@@ -163,8 +159,7 @@ Describe 'Removal presence and product keys' {
         $rows = @(ConvertFrom-WauConfigDeployerWingetListText -Text $script:SampleList)
         $left = @(Get-WauConfigDeployerRemainingInstalls -Id '9NZVDKPMR9RD' -DisplayNameMatch 'Mozilla Firefox' `
                 -AppxName 'Mozilla.Firefox' -PackageFamilyName 'Mozilla.Firefox_n80bbvh6b1yt2' -NameQuery 'Mozilla Firefox' `
-                -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages $rows `
-                -UseFirefoxInstallDirs -FirefoxInstallDirs @())
+                -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages $rows)
         ($left -join ' ') | Should -Match 'MSIX\\Mozilla\.Firefox_'
 
         $appx = @([pscustomobject]@{
@@ -173,61 +168,32 @@ Describe 'Removal presence and product keys' {
                 PackageFullName   = 'Mozilla.Firefox_162.0.1.0_x64__n80bbvh6b1yt2'
             })
         Test-WauConfigDeployerRemovalAppPresent -Id 'Mozilla.Firefox' -DisplayNameMatch 'Mozilla Firefox' -NameQuery 'Mozilla Firefox' `
-            -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages $appx -UseWingetPackages -WingetPackages @() `
-            -UseFirefoxInstallDirs -FirefoxInstallDirs @() |
+            -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages $appx -UseWingetPackages -WingetPackages @() |
             Should -BeTrue
     }
 
     It 'detects Mozilla.Firefox by winget id when the display name is missing' {
         $rows = @([pscustomobject]@{ Name = ''; Id = 'Mozilla.Firefox'; Version = '162.0'; Source = 'winget'; Line = 'Mozilla.Firefox' })
         $left = @(Get-WauConfigDeployerRemainingInstalls -Id 'Mozilla.Firefox' -DisplayNameMatch 'Mozilla Firefox' -NameQuery 'Mozilla Firefox' `
-                -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages $rows `
-                -UseFirefoxInstallDirs -FirefoxInstallDirs @())
+                -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages $rows)
         ($left -join ' ') | Should -Match 'Mozilla\.Firefox'
-        Test-WauConfigDeployerClassicFirefoxWingetId -Id 'Mozilla.Firefox' | Should -BeTrue
-        Test-WauConfigDeployerClassicFirefoxWingetId -Id 'mozilla.firefox' | Should -BeTrue
-        Test-WauConfigDeployerClassicFirefoxWingetId -Id 'Mozilla.Firefox.ESR' | Should -BeFalse
-        Test-WauConfigDeployerClassicFirefoxWingetId -Id 'Mozilla.Firefox.de' | Should -BeTrue
 
         $lower = @([pscustomobject]@{ Name = 'mozilla.firefox'; Id = 'mozilla.firefox'; Version = '162.0'; Source = 'winget'; Line = 'mozilla.firefox' })
         $leftLower = @(Get-WauConfigDeployerRemainingInstalls -Id 'Mozilla.Firefox' -DisplayNameMatch 'Mozilla Firefox' -NameQuery 'Mozilla Firefox' `
-                -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages $lower `
-                -UseFirefoxInstallDirs -FirefoxInstallDirs @())
+                -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages $lower)
         ($leftLower -join ' ') | Should -Match 'mozilla\.firefox'
         Test-WauConfigDeployerRemovalAppPresent -Id 'Mozilla.Firefox' -DisplayNameMatch 'Mozilla Firefox' -NameQuery 'Mozilla Firefox' `
-            -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages $lower `
-            -UseFirefoxInstallDirs -FirefoxInstallDirs @() |
+            -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages $lower |
             Should -BeTrue
-    }
-
-    It 'treats leftover firefox.exe as still installed' {
-        $dir = Join-Path $TestDrive 'Mozilla Firefox'
-        New-Item -ItemType Directory -Path $dir -Force | Out-Null
-        Set-Content -LiteralPath (Join-Path $dir 'firefox.exe') -Value 'stub'
-        Test-WauConfigDeployerRemovalAppPresent -Id 'Mozilla.Firefox' -DisplayNameMatch 'Mozilla Firefox' -NameQuery 'Mozilla Firefox' `
-            -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages @() `
-            -UseFirefoxInstallDirs -FirefoxInstallDirs @($dir) |
-            Should -BeTrue
-    }
-
-    It 'finds per-user Firefox helper paths under each profile LocalAppData' {
-        $dirs = @(Get-WauConfigDeployerFirefoxInstallDirs -UserProfileRoots @('C:\Users\Kim') -ProgramRoots @('C:\Program Files'))
-        $dirs | Should -Contain 'C:\Program Files\Mozilla Firefox'
-        $dirs | Should -Contain 'C:\Users\Kim\AppData\Local\Mozilla Firefox'
-        $helpers = @(Get-WauConfigDeployerFirefoxHelperPaths -UserProfileRoots @('C:\Users\Kim') -ProgramRoots @('C:\Program Files'))
-        $helpers | Should -Contain 'C:\Users\Kim\AppData\Local\Mozilla Firefox\uninstall\helper.exe'
-        $helpers | Should -Contain 'C:\Program Files\Mozilla Firefox\uninstall\helper.exe'
     }
 
     It 'does not treat Firefox ESR ARP as classic Mozilla Firefox' {
         $arp = @([pscustomobject]@{ DisplayName = 'Mozilla Firefox ESR 128.7.0 (x64 en-US)' })
         Test-WauConfigDeployerRemovalAppPresent -Id 'Mozilla.Firefox' -DisplayNameMatch 'Mozilla Firefox' -NameQuery 'Mozilla Firefox' `
-            -UseArpEntries -ArpEntries $arp -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages @() `
-            -UseFirefoxInstallDirs -FirefoxInstallDirs @() |
+            -UseArpEntries -ArpEntries $arp -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages @() |
             Should -BeFalse
         Test-WauConfigDeployerRemovalAppPresent -Id 'Mozilla.Firefox.ESR' -DisplayNameMatch 'Firefox ESR' -NameQuery 'Firefox ESR' `
-            -UseArpEntries -ArpEntries $arp -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages @() `
-            -UseFirefoxInstallDirs -FirefoxInstallDirs @() |
+            -UseArpEntries -ArpEntries $arp -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages @() |
             Should -BeTrue
     }
 
@@ -282,7 +248,11 @@ Describe 'Remove-UnwantedApps skip and toast policy' {
         $text | Should -Not -Match 'MessageBefore'
         $skipIdx = $text.IndexOf('not installed (ARP/winget/Appx); skip')
         $processIdx = $text.IndexOf('Processing $id (silent)')
-        $uninstallIdx = $text.IndexOf('Uninstall-WauConfigDeployerFirefoxSilent')
+        $uninstallIdx = $text.IndexOf('Uninstall-WauConfigDeployerGenericSilent')
+        $text | Should -Not -Match 'Uninstall-WauConfigDeployerFirefoxSilent'
+        $silent = Get-Content -LiteralPath (Join-Path $script:Root 'Shared/WauConfigDeployer.SilentUninstall.ps1') -Raw
+        $silent | Should -Match 'winget uninstall --id \$Id --exact --silent'
+        $silent | Should -Not -Match 'helper\.exe /S'
         $afterIdx = $text.IndexOf('MessageAfter')
         $failIdx = $text.IndexOf('MessageFail')
         $skipIdx | Should -BeGreaterThan 0
