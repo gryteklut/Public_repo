@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "Apps to uninstall and keep off the device. Removal is a separate scheduled task, not part of WAU. These IDs are not written to WAU excluded_apps.txt, so stock WAU can still update them until this task uninstalls them. Removal searches winget list by display name and uninstalls every matching ID, including Store/MSIX ids such as MSIX\\Mozilla.Firefox_<version>_x64__n80bbvh6b1yt2. Optional per-app notify / notifyMessage / notificationMessage override config.removalNotify (title defaults to {AppName}). Optional appxName, packageFamilyName, source, and wingetNameQuery.",
+  "description": "Apps to uninstall and keep off the device. Removal is a separate scheduled task, not part of WAU. These IDs are not written to WAU excluded_apps.txt, so stock WAU can still update them until this task uninstalls them. Removal searches winget list by display name or id substring and uninstalls every matching ID, including Store/MSIX ids such as MSIX\\Mozilla.Firefox_<version>_x64__n80bbvh6b1yt2 and MSIX\\AdobeAcrobatReaderCoreApp_<version>_x64__<publisher>. Optional per-app notify / notifyMessage / notificationMessage override config.removalNotify (title defaults to {AppName}). Optional appxName, packageFamilyName, source, and wingetNameQuery.",
   "apps": [
     {
       "id": "Mozilla.Firefox",
@@ -35,6 +35,28 @@
       "wingetNameQuery": "Adobe Acrobat",
       "scope": "machine",
       "killProcesses": ["AcroRd32", "Acrobat"],
+      "notify": true
+    },
+    {
+      "id": "XPDP273C0XHQH2",
+      "source": "msstore",
+      "appxName": "AdobeAcrobatReaderCoreApp",
+      "packageFamilyName": "AdobeAcrobatReaderCoreApp_33qsgwvbcw8mw",
+      "displayNameMatch": "AdobeAcrobatReaderCoreApp",
+      "wingetNameQuery": "AdobeAcrobatReaderCoreAp",
+      "scope": "user",
+      "killProcesses": ["AcroRd32", "Acrobat"],
+      "notify": true
+    },
+    {
+      "id": "Adobe.ExpressPhotos",
+      "source": "winget",
+      "appxName": "AdobeSystemsIncorporated.AdobePhotoshopExpress",
+      "packageFamilyName": "AdobeSystemsIncorporated.AdobePhotoshopExpress_mtcwf2zmmt10c",
+      "displayNameMatch": "Express Photos|Photoshop Express",
+      "wingetNameQuery": "Express Photos",
+      "scope": "user",
+      "killProcesses": [],
       "notify": true
     },
     {

@@ -181,6 +181,15 @@ try {
             '^Adobe\.Acrobat\.Reader' {
                 $outcome = Uninstall-WauOverlayAdobeReaderSilent -Id $id -LogPath $logPath -TimeoutSeconds 360
             }
+            '^(?i)(XPDP273C0XHQH2|MSIX\\AdobeAcrobatReaderCoreApp)' {
+                $outcome = Uninstall-WauOverlayStoreMsixSilent -Id $id `
+                    -DisplayNameMatch $(if ($displayMatch) { $displayMatch } else { 'AdobeAcrobatReaderCoreApp' }) `
+                    -AppxName $(if ($appxName) { $appxName } else { 'AdobeAcrobatReaderCoreApp' }) `
+                    -PackageFamilyName $(if ($pkgFamily) { $pkgFamily } else { 'AdobeAcrobatReaderCoreApp_33qsgwvbcw8mw' }) `
+                    -NameQuery $(if ($nameQuery) { $nameQuery } else { 'AdobeAcrobatReaderCoreAp' }) `
+                    -KillProcesses @('AcroRd32', 'Acrobat') `
+                    -LogPath $logPath -TimeoutSeconds 240
+            }
             '^Notepad\+\+\.Notepad\+\+$' {
                 $outcome = Uninstall-WauOverlayGenericSilent -Id $id `
                     -DisplayNameMatch 'Notepad\+\+' `

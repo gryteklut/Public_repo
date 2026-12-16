@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "configVersion": 8,
+  "configVersion": 9,
   "ring": "pilot",
   "paused": false,
   "mode": "blocklist",
@@ -28,6 +28,8 @@
     "9NZVDKPMR9RD",
     "Mozilla.Firefox.ESR",
     "Adobe.Acrobat.Reader.64-bit",
+    "XPDP273C0XHQH2",
+    "Adobe.ExpressPhotos",
     "Notepad++.Notepad++",
     "7zip.7zip",
     "RARLab.WinRAR"

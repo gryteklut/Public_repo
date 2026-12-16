@@ -272,7 +272,8 @@ function Get-WauOverlayWingetPath {
 function Test-WauOverlayStoreProductId {
     param([string]$Id)
     if ([string]::IsNullOrWhiteSpace($Id)) { return $false }
-    return ($Id -match '^9[A-Z0-9]{11}$')
+    # Microsoft Store product ids are 12 characters (9…) or 14 characters (X…).
+    return ($Id -match '^(?i)([9][A-Z0-9]{11}|X[A-Z0-9]{13})$')
 }
 
 function Test-WauOverlayMsixWingetId {
@@ -309,6 +310,9 @@ function Get-WauOverlayKnownStoreAppxName {
     switch -Regex ($Id) {
         '^9NZVDKPMR9RD$' { return 'Mozilla.Firefox' }
         '^(?i)Mozilla\.Firefox$' { return 'Mozilla.Firefox' }
+        '^(?i)XPDP273C0XHQH2$' { return 'AdobeAcrobatReaderCoreApp' }
+        '^(?i)Adobe\.ExpressPhotos$' { return 'AdobeSystemsIncorporated.AdobePhotoshopExpress' }
+        '^(?i)9WZDNCRFJ27N$' { return 'AdobeSystemsIncorporated.AdobePhotoshopExpress' }
         default {
             $parsed = ConvertFrom-WauOverlayMsixPackageId -Id $Id
             if ($parsed) { return [string]$parsed.Name }
@@ -566,7 +570,7 @@ function Uninstall-WauOverlayAppxPackages {
     if (Get-Command Get-AppxProvisionedPackage -ErrorAction SilentlyContinue) {
         try {
             $prov = @(Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | Where-Object {
-                    ($Name -and $_.DisplayName -eq $Name) -or
+                    ($Name -and ($_.DisplayName -eq $Name -or $_.PackageName -like "$Name*")) -or
                     ($PackageFamilyName -and $_.PackageName -like "$PackageFamilyName*")
                 })
             foreach ($p in $prov) {
@@ -618,6 +622,20 @@ function Get-WauOverlayRemovalProductKey {
         $DisplayNameMatch -match '(?i)Mozilla Firefox' -or
         $NameQuery -match '(?i)Mozilla Firefox') {
         return 'Mozilla.Firefox'
+    }
+    if ($Id -match '^(?i)Adobe\.Acrobat\.Reader' -or
+        $Id -match '^(?i)XPDP273C0XHQH2$' -or
+        $Id -match '^(?i)MSIX\\AdobeAcrobatReaderCoreApp' -or
+        $AppxName -eq 'AdobeAcrobatReaderCoreApp' -or
+        $DisplayNameMatch -match '(?i)AdobeAcrobatReaderCoreApp' -or
+        $NameQuery -match '(?i)AdobeAcrobatReaderCoreAp') {
+        return 'Adobe.Acrobat.Reader.64-bit'
+    }
+    if ($Id -match '^(?i)Adobe\.ExpressPhotos$' -or
+        $Id -match '^(?i)9WZDNCRFJ27N$' -or
+        $Id -match '^(?i)MSIX\\AdobeSystemsIncorporated\.AdobePhotoshopExpress' -or
+        $AppxName -eq 'AdobeSystemsIncorporated.AdobePhotoshopExpress') {
+        return 'Adobe.ExpressPhotos'
     }
     if (-not [string]::IsNullOrWhiteSpace($Id)) { return $Id }
     $fallback = ConvertFrom-WauOverlayDisplayNameQuery -DisplayNameMatch $DisplayNameMatch
@@ -1114,6 +1132,23 @@ function Uninstall-WauOverlayAdobeReaderSilent {
         return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = $search.FailReason }
     }
 
+    $coreSearch = Uninstall-WauOverlayWingetListMatches -Query 'AdobeAcrobatReaderCoreAp' -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+    foreach ($a in @($coreSearch.Actions)) { Add-Act $a }
+    foreach ($u in @($coreSearch.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
+    if (-not $coreSearch.Ok) {
+        return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = $coreSearch.FailReason }
+    }
+    $storeReader = Invoke-WauOverlaySilentWingetUninstall -Id 'XPDP273C0XHQH2' -Source 'msstore' -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+    Add-Act ("winget msstore XPDP273C0XHQH2 exit={0}" -f $storeReader.ExitCode)
+    foreach ($u in @($storeReader.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
+    if ($storeReader.TimedOut -or (@($storeReader.UiSeen).Count -gt 0)) {
+        $null = Stop-WauOverlayStrayInstallerUi
+        return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = 'UI/timeout Store Adobe Reader' }
+    }
+    foreach ($a in @(Uninstall-WauOverlayAppxPackages -Name 'AdobeAcrobatReaderCoreApp' -DisplayNameMatch 'AdobeAcrobatReaderCoreApp')) {
+        Add-Act $a
+    }
+
     if ($Id -match '64-bit') {
         $wg32 = Invoke-WauOverlaySilentWingetUninstall -Id 'Adobe.Acrobat.Reader.32-bit' -TimeoutSeconds 120 -LogPath $LogPath
         Add-Act ("winget 32-bit exit={0}" -f $wg32.ExitCode)
@@ -1151,7 +1186,9 @@ function Uninstall-WauOverlayAdobeReaderSilent {
         Add-Act "unregistered $($_.TaskPath)$($_.TaskName)"
     }
 
-    $left = @(Get-WauOverlayRemainingInstalls -Id $Id -DisplayNameMatch 'Adobe Acrobat' -NameQuery 'Adobe Acrobat')
+    $left = @(Get-WauOverlayRemainingInstalls -Id $Id -DisplayNameMatch 'Adobe Acrobat' -AppxName 'AdobeAcrobatReaderCoreApp' -NameQuery 'Adobe Acrobat')
+    $left += @(Get-WauOverlayRemainingInstalls -Id 'XPDP273C0XHQH2' -DisplayNameMatch 'AdobeAcrobatReaderCoreApp' -AppxName 'AdobeAcrobatReaderCoreApp' -NameQuery 'AdobeAcrobatReaderCoreAp')
+    $left = @($left | Select-Object -Unique)
     $ok = ($left.Count -eq 0)
     $stray = @(Get-WauOverlayVisibleUninstallerWindows)
     if ($stray.Count -gt 0) {
