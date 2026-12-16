@@ -287,6 +287,55 @@ function Get-WauOverlayScheduleIntent {
     }
 }
 
+function Get-WauOverlayRemovalScheduleIntent {
+    <#
+    .SYNOPSIS
+      Read removalSchedule for the independent uninstall task.
+    .DESCRIPTION
+      Calendar trigger always comes from frequency / localTime / weekday.
+      When removalSchedule.atLogon is true, Register-RemovalTask also adds an at-logon trigger.
+      Missing atLogon keeps the previous calendar-only behaviour.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [hashtable]$Config
+    )
+    $frequency = 'weekly'
+    $localTime = '12:00:00'
+    $weekday = 'Sunday'
+    $atLogon = $false
+
+    if ($Config.ContainsKey('removalSchedule') -and $Config.removalSchedule) {
+        $rs = ConvertTo-WauOverlayHashtable $Config.removalSchedule
+        if ($rs.ContainsKey('frequency') -and $rs.frequency) {
+            $frequency = ([string]$rs.frequency).ToLowerInvariant()
+        }
+        if ($rs.ContainsKey('localTime') -and $rs.localTime) {
+            $localTime = [string]$rs.localTime
+        }
+        if ($rs.ContainsKey('weekday') -and $rs.weekday) {
+            $weekday = @(Get-WauOverlayWeekdayList $rs.weekday)[0]
+        }
+        if ($rs.ContainsKey('atLogon')) {
+            $atLogon = [bool]($rs.atLogon -in @($true, 1, 'true', 'True'))
+        }
+    }
+
+    $weeksInterval = 1
+    if ($frequency -eq 'biweekly') { $weeksInterval = 2 }
+    elseif ($frequency -eq 'monthly') { $weeksInterval = 4 }
+
+    return [pscustomobject]@{
+        Frequency     = $frequency
+        LocalTime     = $localTime
+        Weekday       = $weekday
+        WeeksInterval = $weeksInterval
+        AtLogon       = $atLogon
+        Daily         = ($frequency -eq 'daily')
+    }
+}
+
 function Get-WauOverlayMsiPropertyMap {
     [CmdletBinding()]
     param(

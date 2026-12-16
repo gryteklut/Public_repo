@@ -4,7 +4,8 @@
   Register a scheduled task that uninstalls apps from removal_list.json.
 .DESCRIPTION
   Independent of WAU's update cycle. Default: weekly Sunday 12:00 local + StartWhenAvailable.
-  Override with config.removalSchedule. Does not modify WAU tasks or scripts.
+  Override with config.removalSchedule. When removalSchedule.atLogon is true, the task
+  also starts at logon (sample: daily 11:00 plus logon). Does not modify WAU tasks or scripts.
 .NOTES
   Exit codes: 0 success, 1 failure
 #>
@@ -61,19 +62,16 @@ try {
         throw "Remove-UnwantedApps.ps1 not found"
     }
 
-    $weekday = 'Sunday'
-    $localTime = '12:00:00'
-    $frequency = 'weekly'
+    $cfg = @{ }
     $cfgPath = if (Test-Path -LiteralPath $paths.ConfigPath) { $paths.ConfigPath } else { Join-Path $root 'config\config.json' }
     if (Test-Path -LiteralPath $cfgPath) {
         $cfg = Read-WauOverlayConfig -Path $cfgPath
-        if ($cfg.ContainsKey('removalSchedule') -and $cfg.removalSchedule) {
-            $rs = ConvertTo-WauOverlayHashtable $cfg.removalSchedule
-            if ($rs.weekday) { $weekday = @(Get-WauOverlayWeekdayList $rs.weekday)[0] }
-            if ($rs.localTime) { $localTime = [string]$rs.localTime }
-            if ($rs.frequency) { $frequency = ([string]$rs.frequency).ToLowerInvariant() }
-        }
     }
+    $intent = Get-WauOverlayRemovalScheduleIntent -Config $cfg
+    $weekday = [string]$intent.Weekday
+    $localTime = [string]$intent.LocalTime
+    $frequency = [string]$intent.Frequency
+    $atLogon = [bool]$intent.AtLogon
 
     if (-not $PSCmdlet.ShouldProcess($full, 'Register independent removal task')) {
         exit 0
@@ -84,22 +82,29 @@ try {
     $at = $localTime
     try { $at = [DateTime]::Parse($localTime) } catch { }
 
+    $triggers = New-Object System.Collections.Generic.List[object]
     if ($frequency -eq 'daily') {
-        $trigger = New-ScheduledTaskTrigger -Daily -At $at
+        [void]$triggers.Add((New-ScheduledTaskTrigger -Daily -At $at))
     }
     else {
-        $weeks = if ($frequency -eq 'biweekly') { 2 } elseif ($frequency -eq 'monthly') { 4 } else { 1 }
-        $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek $weekday -At $at -WeeksInterval $weeks
+        $weeks = [int]$intent.WeeksInterval
+        [void]$triggers.Add((New-ScheduledTaskTrigger -Weekly -DaysOfWeek $weekday -At $at -WeeksInterval $weeks))
+    }
+    if ($atLogon) {
+        [void]$triggers.Add((New-ScheduledTaskTrigger -AtLogOn))
     }
 
     $principal = New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -RunLevel Highest
     $settings = New-ScheduledTaskSettingsSet -Compatibility Win8 -StartWhenAvailable `
         -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
-        -ExecutionTimeLimit (New-TimeSpan -Hours 2)
+        -ExecutionTimeLimit (New-TimeSpan -Hours 2) `
+        -MultipleInstances IgnoreNew
 
-    $inputObject = New-ScheduledTask -Action $action -Trigger $trigger -Principal $principal -Settings $settings
+    $inputObject = New-ScheduledTask -Action $action -Trigger $triggers.ToArray() -Principal $principal -Settings $settings
     Register-ScheduledTask -TaskName $taskName -TaskPath $taskPath -InputObject $inputObject -Force | Out-Null
-    Write-RegLog "Registered $full (SYSTEM, $frequency $weekday $localTime) -> $removeScript"
+    $when = if ($frequency -eq 'daily') { "daily $localTime" } else { "$frequency $weekday $localTime" }
+    if ($atLogon) { $when = "$when + logon" }
+    Write-RegLog "Registered $full (SYSTEM, $when) -> $removeScript"
     exit 0
 }
 catch {

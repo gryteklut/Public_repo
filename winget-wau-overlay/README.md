@@ -14,7 +14,7 @@ The thicker package in this repository (`winget-autoupdate-deploy/`) still exist
    - `mods/<AppID>-arguments.txt` for version pins (`--version`)
    - MSI properties for interval, time, logon, notifications, whitelist
 3. Optionally retarget the existing WAU scheduled-task **trigger** to the configured patch weekday(s). Stock WAU Weekly / BiWeekly / Monthly uses Tuesday; the task **action** stays WAU's own script.
-4. Register a **separate** scheduled task `\WauOverlay\Remove-UnwantedApps` that runs `Remove-UnwantedApps.ps1` from `removal_list.json`. Removal is independent of WAU's update cycle.
+4. Register a **separate** scheduled task `\WauOverlay\Remove-UnwantedApps` that runs `Remove-UnwantedApps.ps1` from `removal_list.json`. Removal is independent of WAU's update cycle. Sample `removalSchedule` is daily 11:00 plus logon (`atLogon`: true).
 
 ## What operators edit
 
@@ -93,10 +93,10 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Apply-WauOverl
 pwsh -NoProfile -File tests/Run-Tests.ps1
 ```
 
-Parser and PSScriptAnalyzer are the minimum checks. Pester covers config parse, list generation, pin mods, and schedule mapping.
+Parser and PSScriptAnalyzer are the minimum checks. Pester covers config parse, list generation, pin mods, schedule mapping, and removal-task logon intent.
 
 ## Notes
 
 - WAU self-update is disabled at install (`DISABLEWAUAUTOUPDATE=1`) so overlay files and the weekday trigger stay in place. Re-enable only if you accept WAU restoring its default Tuesday task.
 - Re-run `Apply-WauOverlay.ps1` after editing JSON.
-- First removal run can be started with `Remove-UnwantedApps.ps1`; the scheduled task repeats it on `removalSchedule`.
+- First removal run can be started with `Remove-UnwantedApps.ps1`; the scheduled task repeats it on `removalSchedule`. Re-run `Register-RemovalTask.ps1` after changing that schedule. `atLogon`: true registers both the calendar trigger and an at-logon trigger.

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "configVersion": 7,
+  "configVersion": 8,
   "ring": "pilot",
   "paused": false,
   "mode": "blocklist",
@@ -41,9 +41,10 @@
     "atLogon": true
   },
   "removalSchedule": {
-    "frequency": "weekly",
+    "frequency": "daily",
     "weekday": ["Sunday"],
-    "localTime": "12:00:00"
+    "localTime": "11:00:00",
+    "atLogon": true
   },
   "notificationLevel": "Full",
   "removalNotify": {

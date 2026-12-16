@@ -1,6 +1,6 @@
 # Overlay config
 
-Edit `config/config.json` (and optionally `config/removal_list.json`). Then run `scripts/Apply-WauOverlay.ps1`. There is no GUI in this fork; edit the JSON by hand.
+Edit `config/config.json` (and optionally `config/removal_list.json`). Then run `scripts/Apply-WauOverlay.ps1`. After changing `removalSchedule`, also run `scripts/Register-RemovalTask.ps1`. There is no GUI in this fork; edit the JSON by hand.
 
 The apply script generates stock WAU files:
 
@@ -16,7 +16,7 @@ The apply script generates stock WAU files:
 | `schedule.atLogon` | MSI `UPDATESATLOGON` |
 | `schedule.weekday` | After install, overlay retargets the existing WAU task trigger (stock Weekly default is Tuesday) |
 | `paused`: `true` | Disables `\WAU\Winget-AutoUpdate` tasks (does not wrap WAU) |
-| `removal_list.json` + `removalSchedule` | Separate task `\WauOverlay\Remove-UnwantedApps` |
+| `removal_list.json` + `removalSchedule` | Separate task `\WauOverlay\Remove-UnwantedApps`. `frequency` / `localTime` set the calendar trigger. `atLogon`: `true` also starts the task at logon. Sample: daily 11:00 plus logon. |
 
 ## Major locks
 
