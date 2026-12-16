@@ -1,8 +1,10 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Shared helpers for Windows end-to-end tests of winget-autoupdate-deploy.
+  Shared helpers for Windows end-to-end tests of winget-patching.
 #>
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '', Justification = 'E2E helper progress output')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseApprovedVerbs', '', Justification = 'Test helper naming')]
 
 $ErrorActionPreference = 'Stop'
 

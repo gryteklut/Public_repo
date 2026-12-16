@@ -37,7 +37,8 @@ Describe 'WingetPatching config' {
         $v = Test-WingetPatchingConfig -Config $cfg
         $v.IsValid | Should -BeTrue
         $cfg.ring | Should -Be 'pilot'
-        @( $cfg.excludedApps ).Count | Should -Be 0
+        # Default policy excludes Git.Git (WAU silent upgrade risk on agent VMs).
+        @( $cfg.excludedApps ) | Should -Contain 'Git.Git'
         (Get-WingetPatchingPaused -Config $cfg) | Should -BeFalse
         $cfg.updateMode | Should -Be 'all'
         @($cfg.includedApps).Count | Should -Be 0
@@ -81,8 +82,22 @@ Describe 'WingetPatching config' {
         ($v.Errors -join ' ') | Should -Match 'paused'
     }
 
-    It 'generates empty exclude list with header comments' {
+    It 'generates exclude list header and default Git.Git entry from sample config' {
         $cfg = Read-WingetPatchingConfig -Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'config/config.json')
+        $content = Get-WingetPatchingExcludedAppsContent -Config $cfg
+        $content | Should -Match 'GENERATED'
+        $content | Should -Match 'Team edits config.json only'
+        $content | Should -Match 'Git\.Git'
+        ($content -split "`n" | Where-Object { $_ -match '^\s*[^#\s]' }).Count | Should -BeGreaterOrEqual 1
+    }
+
+    It 'generates empty exclude list with header comments when excludedApps is empty' {
+        $cfg = @{
+            schemaVersion = 1
+            configVersion = 1
+            paused        = $false
+            excludedApps  = @()
+        }
         $content = Get-WingetPatchingExcludedAppsContent -Config $cfg
         $content | Should -Match 'GENERATED'
         $content | Should -Match 'empty = update everything'

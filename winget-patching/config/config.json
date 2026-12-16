@@ -32,7 +32,9 @@
     "7zip.7zip"
   ],
   "schedule": {
-    "weekday": "Sunday",
+    "frequency": "weekly",
+    "monthlyWeek": "Second",
+    "weekday": ["Sunday"],
     "localTime": "11:00:00",
     "randomDelayMax": "02:00:00",
     "atLogon": true

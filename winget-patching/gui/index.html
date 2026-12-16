@@ -1,0 +1,2229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Winget Patching — Configuration</title>
+  <style>
+    :root {
+      --xaf-bg: #f0f0f0;
+      --xaf-panel: #ffffff;
+      --xaf-nav: #f7f7f7;
+      --xaf-border: #c6c6c6;
+      --xaf-border-soft: #e0e0e0;
+      --xaf-text: #444444;
+      --xaf-muted: #777777;
+      --xaf-caption: #1e1e1e;
+      --xaf-accent: #2b579a;
+      --xaf-accent-hot: #0078d4;
+      --xaf-sel: #cce8ff;
+      --xaf-sel-border: #26a0da;
+      --xaf-row-alt: #fafafa;
+      --xaf-row-hover: #f0f7fc;
+      --xaf-warn: #9a6700;
+      --xaf-warn-bg: #fff8e6;
+      --xaf-danger: #a4262c;
+      --xaf-danger-bg: #fde7e9;
+      --xaf-ok: #107c10;
+      --xaf-ok-bg: #dff6dd;
+      --xaf-status: #ededed;
+      --xaf-toolbar: #fafafa;
+      --xaf-header: #ffffff;
+      --font: "Segoe UI", "Segoe UI Semibold", Tahoma, Geneva, sans-serif;
+      --mono: Consolas, "Courier New", monospace;
+      --nav-w: 240px;
+      --toolbar-h: 44px;
+      --title-h: 36px;
+      --status-h: 26px;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: var(--font);
+      font-size: 13px;
+      color: var(--xaf-text);
+      background: var(--xaf-bg);
+      line-height: 1.35;
+      overflow: hidden;
+    }
+    button, .btn, input, select, textarea { font: inherit; color: inherit; }
+    button, .btn {
+      appearance: none;
+      border: 1px solid var(--xaf-border);
+      background: linear-gradient(#fff, #f3f3f3);
+      padding: 4px 12px;
+      cursor: pointer;
+      border-radius: 2px;
+      white-space: nowrap;
+    }
+    button:hover, .btn:hover { background: linear-gradient(#fff, #e8f3fc); border-color: #7eb4ea; }
+    button:active, .btn:active { background: #dceefb; }
+    button:disabled { opacity: 0.5; cursor: default; }
+    button.primary {
+      background: linear-gradient(#3a86c8, #2b579a);
+      border-color: #2b579a;
+      color: #fff;
+    }
+    button.primary:hover { filter: brightness(1.06); }
+    button.danger {
+      color: var(--xaf-danger);
+      border-color: #e0b4b4;
+      background: linear-gradient(#fff, #fde7e9);
+    }
+    button.ghost, .btn.ghost {
+      background: transparent;
+      border-color: transparent;
+    }
+    button.ghost:hover, .btn.ghost:hover {
+      background: #e8f3fc;
+      border-color: #7eb4ea;
+    }
+    button.active-tab {
+      background: #fff;
+      border-bottom-color: #fff;
+      color: var(--xaf-accent);
+      font-weight: 600;
+    }
+    .file-btn { display: inline-flex; align-items: center; gap: 6px; }
+    .file-btn input { display: none; }
+    .hidden { display: none !important; }
+
+    /* Shell */
+    .app-shell {
+      display: grid;
+      grid-template-rows: var(--title-h) var(--toolbar-h) 1fr var(--status-h);
+      height: 100vh;
+      min-height: 480px;
+    }
+    .app-titlebar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 12px;
+      background: var(--xaf-header);
+      border-bottom: 1px solid var(--xaf-border);
+      color: var(--xaf-caption);
+    }
+    .app-titlebar .app-mark {
+      width: 18px; height: 18px;
+      border: 1px solid var(--xaf-accent);
+      background: linear-gradient(135deg, #5b9bd5, #2b579a);
+      border-radius: 2px;
+      flex: 0 0 auto;
+    }
+    .app-titlebar h1 {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+    }
+    .app-titlebar .subtitle {
+      color: var(--xaf-muted);
+      font-size: 12px;
+      margin-left: 4px;
+    }
+
+    .ribbon {
+      display: flex;
+      align-items: stretch;
+      gap: 0;
+      background: var(--xaf-toolbar);
+      border-bottom: 1px solid var(--xaf-border);
+      padding: 0 6px;
+      overflow-x: auto;
+    }
+    .ribbon-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 10px;
+      border-right: 1px solid var(--xaf-border-soft);
+    }
+    .ribbon-group:last-child { border-right: 0; }
+    .ribbon-group .group-label {
+      display: none;
+    }
+    .ribbon button, .ribbon .btn {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      min-width: 64px;
+      height: 34px;
+      padding: 2px 8px;
+      font-size: 11px;
+      background: transparent;
+      border-color: transparent;
+    }
+    .ribbon button:hover, .ribbon .btn:hover {
+      background: #e8f3fc;
+      border-color: #7eb4ea;
+    }
+    .ribbon .ico {
+      width: 16px; height: 16px;
+      display: inline-block;
+      background-repeat: no-repeat;
+      background-position: center;
+      background-size: 14px 14px;
+      opacity: 0.9;
+    }
+    .ico-save { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%232b579a' d='M2 2h9l3 3v9H2V2zm2 1v4h7V3H4zm0 6v4h8V9H4z'/%3E%3C/svg%3E"); }
+    .ico-export { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%232b579a' d='M8 2v7l2.5-2.5 1 1L8 12 4.5 7.5l1-1L8 9V2zM3 13h10v1H3z'/%3E%3C/svg%3E"); }
+    .ico-import { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%232b579a' d='M8 12V5l2.5 2.5 1-1L8 2 4.5 6.5l1 1L8 5v7zM3 13h10v1H3z'/%3E%3C/svg%3E"); }
+    .ico-script { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%232b579a' d='M3 2h7l3 3v9H3V2zm7 1v2h2l-2-2zM5 7h6v1H5V7zm0 2h6v1H5V9zm0 2h4v1H5v-1z'/%3E%3C/svg%3E"); }
+    .ico-check { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23107c10' d='M6.5 11.5 3 8l1-1 2.5 2.5L12 4l1 1-6.5 6.5z'/%3E%3C/svg%3E"); }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: var(--nav-w) 1fr;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    /* Navigation */
+    .nav-panel {
+      background: var(--xaf-nav);
+      border-right: 1px solid var(--xaf-border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: auto;
+    }
+    .nav-panel .nav-title {
+      padding: 8px 12px 4px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--xaf-muted);
+    }
+    .nav-group { padding: 2px 0 8px; }
+    .nav-group-label {
+      padding: 6px 12px 2px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--xaf-caption);
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      text-align: left;
+      padding: 6px 12px 6px 18px;
+      border: 0;
+      border-left: 3px solid transparent;
+      background: transparent;
+      border-radius: 0;
+      color: var(--xaf-text);
+      font-size: 13px;
+    }
+    .nav-item:hover { background: #eef6fc; border-color: transparent; }
+    .nav-item.active {
+      background: var(--xaf-sel);
+      border-left-color: var(--xaf-sel-border);
+      color: var(--xaf-caption);
+      font-weight: 600;
+    }
+    .nav-item .bullet {
+      width: 8px; height: 8px;
+      border: 1px solid var(--xaf-accent-hot);
+      background: #fff;
+      border-radius: 1px;
+      flex: 0 0 auto;
+    }
+    .nav-item.active .bullet { background: var(--xaf-accent-hot); }
+    .ring-nav {
+      padding: 0 8px 8px;
+      border-top: 1px solid var(--xaf-border-soft);
+      margin-top: 4px;
+    }
+    .ring-list { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
+    .ring-btn {
+      text-align: left;
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 8px;
+      border-radius: 2px;
+      background: #fff;
+      border: 1px solid var(--xaf-border-soft);
+    }
+    .ring-btn.active {
+      background: var(--xaf-sel);
+      border-color: var(--xaf-sel-border);
+      font-weight: 600;
+    }
+    .ring-btn .meta { font-size: 11px; color: var(--xaf-muted); font-weight: 400; }
+    .add-row { display: flex; flex-wrap: wrap; gap: 4px; }
+    .add-row input { flex: 1 1 100px; min-width: 0; }
+
+    /* Content */
+    .content-area {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      background: var(--xaf-bg);
+    }
+    .breadcrumb {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      background: var(--xaf-panel);
+      border-bottom: 1px solid var(--xaf-border);
+      font-size: 13px;
+      color: var(--xaf-caption);
+      flex: 0 0 auto;
+    }
+    .breadcrumb .crumb-root { color: var(--xaf-accent-hot); }
+    .breadcrumb .sep { color: var(--xaf-muted); }
+    .breadcrumb h2 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .breadcrumb .hint {
+      margin-left: auto;
+      color: var(--xaf-muted);
+      font-size: 12px;
+      font-weight: 400;
+      max-width: 55%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .view-host {
+      flex: 1 1 auto;
+      overflow: auto;
+      padding: 12px;
+      min-height: 0;
+    }
+    .view { display: none; }
+    .view.active { display: block; }
+
+    /* DetailView cards / layout groups */
+    .layout-group {
+      background: var(--xaf-panel);
+      border: 1px solid var(--xaf-border);
+      margin-bottom: 12px;
+    }
+    .layout-group > .group-caption {
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--xaf-accent);
+      border-bottom: 1px solid var(--xaf-border-soft);
+      background: linear-gradient(#fafafa, #f3f3f3);
+    }
+    .layout-group > .group-body { padding: 10px 12px 12px; }
+    .layout-group .hint {
+      margin: 0 0 10px;
+      color: var(--xaf-muted);
+      font-size: 12px;
+    }
+    .layout-item {
+      display: grid;
+      grid-template-columns: 150px 1fr;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .layout-item:last-child { margin-bottom: 0; }
+    .layout-item > .caption {
+      color: var(--xaf-muted);
+      text-align: right;
+      font-size: 12px;
+      padding-right: 4px;
+    }
+    .layout-item > .editor { min-width: 0; }
+    .grid-2 {
+      display: grid;
+      gap: 8px 16px;
+      grid-template-columns: 1fr;
+    }
+    @media (min-width: 900px) {
+      .grid-2 { grid-template-columns: 1fr 1fr; }
+    }
+    label.field { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+    label.field > span { color: var(--xaf-muted); }
+    input[type="text"], input[type="number"], input[type="time"], select, textarea {
+      border: 1px solid var(--xaf-border);
+      border-radius: 2px;
+      padding: 4px 6px;
+      background: #fff;
+      width: 100%;
+    }
+    input:focus, select:focus, textarea:focus, button:focus-visible {
+      outline: 1px solid var(--xaf-accent-hot);
+      outline-offset: 0;
+      border-color: var(--xaf-accent-hot);
+    }
+    textarea { min-height: 72px; font-family: var(--mono); font-size: 12px; resize: vertical; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+    .switch .track {
+      width: 34px; height: 18px; border-radius: 9px;
+      background: #c8c8c8; position: relative; transition: background 0.12s;
+      border: 1px solid #b0b0b0;
+    }
+    .switch .track::after {
+      content: "";
+      position: absolute; top: 1px; left: 1px;
+      width: 14px; height: 14px; border-radius: 50%;
+      background: #fff; transition: transform 0.12s;
+      box-shadow: 0 1px 1px rgba(0,0,0,0.2);
+    }
+    .switch input:checked + .track { background: var(--xaf-accent-hot); border-color: #006cbe; }
+    .switch input:checked + .track::after { transform: translateX(16px); }
+
+    /* ListView grid */
+    .list-toolbar {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      margin-bottom: 6px;
+      flex-wrap: wrap;
+    }
+    .list-toolbar .spacer { flex: 1 1 auto; }
+    .grid-wrap {
+      border: 1px solid var(--xaf-border);
+      background: #fff;
+      overflow: auto;
+      max-height: min(420px, 55vh);
+    }
+    table.xaf-grid {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      font-size: 12px;
+    }
+    table.xaf-grid th, table.xaf-grid td {
+      border-bottom: 1px solid var(--xaf-border-soft);
+      border-right: 1px solid var(--xaf-border-soft);
+      padding: 4px 8px;
+      text-align: left;
+      vertical-align: middle;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    table.xaf-grid th:last-child, table.xaf-grid td:last-child { border-right: 0; }
+    table.xaf-grid thead th {
+      background: linear-gradient(#f7f7f7, #ececec);
+      color: var(--xaf-caption);
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+    table.xaf-grid thead th.sorted-asc::after { content: " ▲"; font-size: 9px; color: var(--xaf-accent-hot); }
+    table.xaf-grid thead th.sorted-desc::after { content: " ▼"; font-size: 9px; color: var(--xaf-accent-hot); }
+    table.xaf-grid tr.filter-row td {
+      background: #f5f9fc;
+      padding: 3px 4px;
+      position: sticky;
+      top: 24px;
+      z-index: 1;
+    }
+    table.xaf-grid tr.filter-row input {
+      width: 100%;
+      border: 1px solid var(--xaf-border);
+      padding: 2px 4px;
+      border-radius: 0;
+      font-size: 11px;
+    }
+    table.xaf-grid tbody tr { cursor: pointer; }
+    table.xaf-grid tbody tr:nth-child(even) { background: var(--xaf-row-alt); }
+    table.xaf-grid tbody tr:hover { background: var(--xaf-row-hover); }
+    table.xaf-grid tbody tr.selected {
+      background: var(--xaf-sel) !important;
+      outline: 1px solid var(--xaf-sel-border);
+      outline-offset: -1px;
+    }
+    table.xaf-grid .col-actions { width: 72px; text-align: center; }
+    table.xaf-grid .empty-cell {
+      text-align: center;
+      color: var(--xaf-muted);
+      padding: 16px 8px;
+      white-space: normal;
+    }
+    .list { display: none; } /* legacy container kept for IDs; grids render into sibling */
+    .list-host { /* wraps grid for each list id */ }
+    .pill {
+      display: inline-block;
+      font-size: 11px;
+      padding: 1px 6px;
+      border: 1px solid #b5d3ea;
+      background: #e8f3fc;
+      color: var(--xaf-accent);
+      border-radius: 2px;
+    }
+    code {
+      font-family: var(--mono);
+      font-size: 12px;
+      background: #f5f5f5;
+      border: 1px solid var(--xaf-border-soft);
+      padding: 0 4px;
+    }
+
+    /* Tabs (DetailView) */
+    .tabs {
+      display: flex;
+      gap: 0;
+      margin: 0 0 -1px;
+      padding: 0 8px;
+      border-bottom: 1px solid var(--xaf-border);
+      background: transparent;
+    }
+    .tabs button {
+      border-radius: 2px 2px 0 0;
+      border: 1px solid transparent;
+      border-bottom: 0;
+      background: transparent;
+      padding: 6px 14px;
+      margin-bottom: 0;
+    }
+    .tabs button:hover { background: #eef6fc; }
+    .tabs button.active {
+      background: #fff;
+      border-color: var(--xaf-border);
+      border-bottom: 1px solid #fff;
+      color: var(--xaf-accent);
+      font-weight: 600;
+      position: relative;
+      z-index: 1;
+    }
+    .tab-body {
+      border: 1px solid var(--xaf-border);
+      background: #fff;
+      padding: 12px;
+    }
+    pre.diff, pre.preview {
+      margin: 0;
+      padding: 10px;
+      background: #1e1e1e;
+      color: #d4d4d4;
+      border: 1px solid #333;
+      overflow: auto;
+      max-height: 360px;
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.4;
+      border-radius: 0;
+    }
+    .diff-add { color: #6a9955; }
+    .diff-del { color: #f14c4c; }
+    .diff-ctx { color: #9cdcfe; }
+    .alert {
+      border: 1px solid var(--xaf-border);
+      padding: 8px 10px;
+      font-size: 12px;
+      margin: 0 0 10px;
+      background: #fff;
+    }
+    .alert.ok { background: var(--xaf-ok-bg); color: var(--xaf-ok); border-color: #9fd89f; }
+    .alert.warn { background: var(--xaf-warn-bg); color: var(--xaf-warn); border-color: #f0d28a; }
+    .alert.err { background: var(--xaf-danger-bg); color: var(--xaf-danger); border-color: #f1aeb5; }
+
+    .status-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 10px;
+      background: var(--xaf-status);
+      border-top: 1px solid var(--xaf-border);
+      font-size: 11px;
+      color: var(--xaf-muted);
+    }
+    .status-bar .status-msg { flex: 1 1 auto; color: var(--xaf-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .status-bar .status-chip {
+      border-left: 1px solid var(--xaf-border);
+      padding-left: 10px;
+      white-space: nowrap;
+    }
+
+    @media (max-width: 800px) {
+      .workspace { grid-template-columns: 1fr; }
+      .nav-panel { max-height: 200px; border-right: 0; border-bottom: 1px solid var(--xaf-border); }
+      .layout-item { grid-template-columns: 1fr; }
+      .layout-item > .caption { text-align: left; }
+      .breadcrumb .hint { display: none; }
+      body { overflow: auto; }
+      .app-shell { height: auto; min-height: 100vh; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <div class="app-titlebar">
+      <span class="app-mark" aria-hidden="true"></span>
+      <h1>Winget Patching</h1>
+      <span class="subtitle">Configuration Manager</span>
+    </div>
+
+    <div class="ribbon" role="toolbar" aria-label="Actions">
+      <div class="ribbon-group">
+        <button type="button" id="btnSave" title="Validate and refresh preview">
+          <span class="ico ico-save"></span>Save
+        </button>
+        <button type="button" id="btnExportActive" title="Download active ring files">
+          <span class="ico ico-export"></span>Export
+        </button>
+        <label class="btn file-btn" title="Load config.json">
+          <span class="ico ico-import"></span>Import
+          <input type="file" id="importConfig" accept=".json,application/json" />
+        </label>
+        <label class="btn file-btn" title="Load removal_list.json" style="min-width:auto;padding:2px 6px;font-size:11px">
+          Import removal
+          <input type="file" id="importRemoval" accept=".json,application/json" />
+        </label>
+      </div>
+      <div class="ribbon-group">
+        <button type="button" id="btnGenerateInstaller" title="Preview and focus installer script">
+          <span class="ico ico-script"></span>Generate installer
+        </button>
+        <button type="button" id="btnValidate" title="Validate all rings">
+          <span class="ico ico-check"></span>Validate
+        </button>
+        <button type="button" id="btnPreview" class="hidden">Preview / export</button>
+        <button type="button" id="btnExportAll" title="Download all rings">Export all</button>
+        <button type="button" id="btnBumpVersion" title="Increment configVersion">Bump version</button>
+      </div>
+    </div>
+
+    <div class="workspace">
+      <nav class="nav-panel" aria-label="Navigation">
+        <div class="nav-title">Navigation</div>
+        <div class="nav-group">
+          <div class="nav-group-label">Configuration</div>
+          <button type="button" class="nav-item active" data-view="updates"><span class="bullet"></span>Updates</button>
+          <button type="button" class="nav-item" data-view="exclusions"><span class="bullet"></span>Exclusions</button>
+          <button type="button" class="nav-item" data-view="uninstalls"><span class="bullet"></span>Uninstalls</button>
+          <button type="button" class="nav-item" data-view="schedule"><span class="bullet"></span>Schedule</button>
+          <button type="button" class="nav-item" data-view="policy"><span class="bullet"></span>Policy</button>
+        </div>
+        <div class="nav-group">
+          <div class="nav-group-label">Rings</div>
+          <button type="button" class="nav-item" data-view="rings"><span class="bullet"></span>Rings</button>
+          <div class="ring-nav">
+            <div class="ring-list" id="ringList"></div>
+            <div class="add-row">
+              <input type="text" id="newRingName" placeholder="New ring" />
+              <button type="button" id="btnAddRing">Add</button>
+            </div>
+          </div>
+        </div>
+        <div class="nav-group">
+          <div class="nav-group-label">Deploy</div>
+          <button type="button" class="nav-item" data-view="storage"><span class="bullet"></span>Storage</button>
+          <button type="button" class="nav-item" data-view="export"><span class="bullet"></span>Deploy / Export</button>
+        </div>
+      </nav>
+
+      <main class="content-area">
+        <div class="breadcrumb">
+          <span class="crumb-root">Winget Patching</span>
+          <span class="sep">›</span>
+          <h2 id="viewTitle">Updates</h2>
+          <span class="hint" id="viewHint">Choose update mode and optional allowlist.</span>
+        </div>
+
+        <div class="view-host">
+          <!-- Updates -->
+          <section class="view active" id="view-updates" data-title="Updates" data-hint="All installed apps (except exclusions), or only a selected list of winget IDs.">
+            <div class="layout-group">
+              <div class="group-caption">Update mode</div>
+              <div class="group-body">
+                <div class="row" style="margin-bottom:10px;gap:16px">
+                  <label class="row" style="gap:6px;cursor:pointer"><input type="radio" name="updateMode" value="all" checked /> All apps</label>
+                  <label class="row" style="gap:6px;cursor:pointer"><input type="radio" name="updateMode" value="selected" /> Selected apps only</label>
+                </div>
+                <div id="includedSection" class="hidden">
+                  <div class="list-toolbar">
+                    <strong>Included apps</strong>
+                    <span class="spacer"></span>
+                    <input type="text" id="includedInput" placeholder="Winget ID, e.g. Microsoft.VisualStudioCode" style="flex:1 1 220px;max-width:360px" />
+                    <button type="button" id="btnAddIncluded">Add</button>
+                    <button type="button" id="btnDelIncluded" class="danger">Delete selected</button>
+                  </div>
+                  <div id="includedList" class="list"></div>
+                  <div id="includedListGrid" class="list-host"></div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Exclusions -->
+          <section class="view" id="view-exclusions" data-title="Exclusions" data-hint="Apps that should not be updated (winget ID).">
+            <div class="layout-group">
+              <div class="group-caption">Excluded apps</div>
+              <div class="group-body">
+                <div class="list-toolbar">
+                  <input type="text" id="excludedInput" placeholder="Winget ID" style="flex:1 1 220px;max-width:360px" />
+                  <button type="button" id="btnAddExcluded">Add</button>
+                  <button type="button" id="btnDelExcluded" class="danger">Delete selected</button>
+                </div>
+                <div id="excludedList" class="list"></div>
+                <div id="excludedListGrid" class="list-host"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Uninstalls -->
+          <section class="view" id="view-uninstalls" data-title="Uninstalls" data-hint="Compatible with removal_list.json. These apps are uninstalled and kept out of WAU.">
+            <div class="layout-group">
+              <div class="group-caption">Removal list</div>
+              <div class="group-body">
+                <div class="list-toolbar">
+                  <input type="text" id="removalId" placeholder="Winget ID" style="flex:1 1 140px;max-width:200px" />
+                  <input type="text" id="removalName" placeholder="Display name" style="flex:1 1 140px;max-width:200px" />
+                  <input type="text" id="removalNotify" placeholder="Toast body (English)" style="flex:1 1 200px" />
+                  <button type="button" id="btnAddRemoval">Add</button>
+                  <button type="button" id="btnDelRemoval" class="danger">Delete selected</button>
+                </div>
+                <div id="removalList" class="list"></div>
+                <div id="removalListGrid" class="list-host"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Schedule -->
+          <section class="view" id="view-schedule" data-title="Schedule" data-hint="How often and on which days WAU runs upgrades for the active ring.">
+            <div class="layout-group">
+              <div class="group-caption">Maintenance window</div>
+              <div class="group-body">
+                <div class="grid-2">
+                  <div class="layout-item">
+                    <div class="caption">Frequency</div>
+                    <div class="editor">
+                      <select id="scheduleFrequency">
+                        <option value="weekly">Weekly (every week)</option>
+                        <option value="biweekly">Biweekly (every 2 weeks)</option>
+                        <option value="monthly">Monthly (nth weekday)</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="layout-item" id="monthlyWeekRow">
+                    <div class="caption">Week of month</div>
+                    <div class="editor">
+                      <select id="monthlyWeek">
+                        <option value="First">First</option>
+                        <option value="Second" selected>Second</option>
+                        <option value="Third">Third</option>
+                        <option value="Fourth">Fourth</option>
+                        <option value="Last">Last</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="layout-item" style="grid-column:1 / -1">
+                    <div class="caption">Patch days</div>
+                    <div class="editor">
+                      <div class="row" id="weekdayGroup" style="gap:12px">
+                        <label class="row" style="gap:4px;cursor:pointer"><input type="checkbox" name="weekday" value="Sunday" /> Sunday</label>
+                        <label class="row" style="gap:4px;cursor:pointer"><input type="checkbox" name="weekday" value="Monday" /> Monday</label>
+                        <label class="row" style="gap:4px;cursor:pointer"><input type="checkbox" name="weekday" value="Tuesday" /> Tuesday</label>
+                        <label class="row" style="gap:4px;cursor:pointer"><input type="checkbox" name="weekday" value="Wednesday" /> Wednesday</label>
+                        <label class="row" style="gap:4px;cursor:pointer"><input type="checkbox" name="weekday" value="Thursday" /> Thursday</label>
+                        <label class="row" style="gap:4px;cursor:pointer"><input type="checkbox" name="weekday" value="Friday" /> Friday</label>
+                        <label class="row" style="gap:4px;cursor:pointer"><input type="checkbox" name="weekday" value="Saturday" /> Saturday</label>
+                      </div>
+                      <p class="hint" style="margin:6px 0 0">Select one or more days. Monthly uses the week-of-month above (e.g. Second Tuesday).</p>
+                    </div>
+                  </div>
+                  <div class="layout-item">
+                    <div class="caption">Local time</div>
+                    <div class="editor"><input type="time" id="localTime" step="1" /></div>
+                  </div>
+                  <div class="layout-item">
+                    <div class="caption">Max random delay</div>
+                    <div class="editor"><input type="text" id="randomDelayMax" placeholder="02:00:00" /></div>
+                  </div>
+                  <div class="layout-item">
+                    <div class="caption">At logon</div>
+                    <div class="editor">
+                      <select id="atLogon"><option value="true">Yes</option><option value="false">No</option></select>
+                    </div>
+                  </div>
+                  <div class="layout-item">
+                    <div class="caption">Notification level</div>
+                    <div class="editor">
+                      <select id="notificationLevel"><option>Full</option><option>SuccessOnly</option><option>None</option></select>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Policy -->
+          <section class="view" id="view-policy" data-title="Policy" data-hint="Pause, major locks, series maps, and pinned apps.">
+            <div class="layout-group">
+              <div class="group-caption">General</div>
+              <div class="group-body">
+                <div class="row" style="gap:20px">
+                  <label class="switch"><input type="checkbox" id="paused" /><span class="track"></span><span>Pause (skip upgrades)</span></label>
+                  <label class="switch"><input type="checkbox" id="lockMajorVersion" /><span class="track"></span><span>Lock major for all installed apps</span></label>
+                </div>
+              </div>
+            </div>
+            <div class="tabs" id="policyTabs">
+              <button type="button" class="active" data-policy-tab="locks">Major locks</button>
+              <button type="button" data-policy-tab="series">Series maps</button>
+              <button type="button" data-policy-tab="pins">Pinned apps</button>
+            </div>
+            <div class="tab-body">
+              <div id="policy-locks">
+                <div class="list-toolbar">
+                  <input type="text" id="majorLockId" placeholder="Winget ID" style="flex:1 1 160px;max-width:240px" />
+                  <input type="number" id="majorLockMax" placeholder="maxMajor" min="0" style="width:110px" />
+                  <button type="button" id="btnAddMajorLock">Add</button>
+                  <button type="button" id="btnDelMajorLock" class="danger">Delete selected</button>
+                </div>
+                <div id="majorLockList" class="list"></div>
+                <div id="majorLockListGrid" class="list-host"></div>
+              </div>
+              <div id="policy-series" class="hidden">
+                <div class="list-toolbar">
+                  <input type="text" id="seriesFrom" placeholder="fromId" style="flex:1 1 120px;max-width:160px" />
+                  <input type="text" id="seriesTo" placeholder="toId" style="flex:1 1 120px;max-width:160px" />
+                  <input type="number" id="seriesWhen" placeholder="whenMajor" min="0" value="1" style="width:100px" />
+                  <input type="text" id="seriesName" placeholder="displayNameMatch" style="flex:1 1 140px" />
+                  <button type="button" id="btnAddSeries">Add</button>
+                  <button type="button" id="btnDelSeries" class="danger">Delete selected</button>
+                </div>
+                <div id="seriesMapList" class="list"></div>
+                <div id="seriesMapListGrid" class="list-host"></div>
+              </div>
+              <div id="policy-pins" class="hidden">
+                <div class="list-toolbar">
+                  <input type="text" id="pinId" placeholder="Winget ID" style="flex:1 1 160px;max-width:240px" />
+                  <input type="text" id="pinVersion" placeholder="Version" style="width:140px" />
+                  <button type="button" id="btnAddPin">Add</button>
+                  <button type="button" id="btnDelPin" class="danger">Delete selected</button>
+                </div>
+                <div id="pinnedList" class="list"></div>
+                <div id="pinnedListGrid" class="list-host"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Rings detail -->
+          <section class="view" id="view-rings" data-title="Rings" data-hint="Name and identity for the selected ring.">
+            <div class="layout-group">
+              <div class="group-caption">Active ring</div>
+              <div class="group-body">
+                <div class="grid-2">
+                  <div class="layout-item">
+                    <div class="caption">Display name</div>
+                    <div class="editor"><input type="text" id="ringDisplayName" /></div>
+                  </div>
+                  <div class="layout-item">
+                    <div class="caption">Ring id</div>
+                    <div class="editor"><input type="text" id="ringId" /></div>
+                  </div>
+                  <div class="layout-item">
+                    <div class="caption">configVersion</div>
+                    <div class="editor"><input type="number" id="configVersion" min="1" step="1" /></div>
+                  </div>
+                  <div class="layout-item">
+                    <div class="caption">schemaVersion</div>
+                    <div class="editor"><input type="number" id="schemaVersion" min="1" step="1" /></div>
+                  </div>
+                </div>
+                <p class="hint" style="margin-top:10px">Each ring has its own policy. Export creates files per ring. Select a ring in the navigation panel.</p>
+              </div>
+            </div>
+          </section>
+
+          <!-- Storage -->
+          <section class="view" id="view-storage" data-title="Storage" data-hint="Required for the installer: host the package zip and per-ring config/removal JSON, then paste the URLs here.">
+            <div class="layout-group">
+              <div class="group-caption">Hosted artifacts (required for installer)</div>
+              <div class="group-body">
+                <p class="hint">The generated installer script downloads these itself (package zip + config.json + removal_list.json), then installs. Upload the files first, then fill the URLs.</p>
+                <div class="grid-2">
+                  <label class="field"><span>Base URL for config (required)</span><input type="text" id="baseUrl" placeholder="https://raw.githubusercontent.com/gryteklut/Public_repo/main/winget-patching/config" /></label>
+                  <label class="field"><span>Package zip URL (required)</span><input type="text" id="packageUrl" placeholder="https://github.com/gryteklut/Public_repo/archive/refs/heads/main.zip" /></label>
+                  <label class="field"><span>SHA256 for config.json (optional)</span><input type="text" id="configSha256" placeholder="empty = skip check" /></label>
+                  <label class="field"><span>SHA256 for package (optional)</span><input type="text" id="packageSha256" placeholder="empty = skip zip hash check" /></label>
+                  <label class="field"><span>SHA256 for removal_list.json (optional)</span><input type="text" id="removalSha256" placeholder="empty = skip check" /></label>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Export -->
+          <section class="view" id="view-export" data-title="Deploy / Export" data-hint="Validate, preview, and download files for the active ring or all rings.">
+            <div class="layout-group" id="exportCard">
+              <div class="group-caption">Validation and export</div>
+              <div class="group-body">
+                <div id="validationOut"></div>
+                <div class="tabs">
+                  <button type="button" class="active" data-tab="config">config.json</button>
+                  <button type="button" data-tab="removal">removal_list.json</button>
+                  <button type="button" data-tab="rmm">RMM-script</button>
+                  <button type="button" data-tab="diff">Diff vs loaded</button>
+                </div>
+                <pre class="preview" id="previewOut"></pre>
+                <div class="row" style="margin-top:10px">
+                  <button type="button" id="btnExportActive2" class="primary">Download active ring</button>
+                  <button type="button" id="btnExportAll2">Download all rings</button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+
+    <footer class="status-bar">
+      <span class="status-msg" id="statusMsg">Ready</span>
+      <span class="status-chip" id="statusRing">Ring: pilot</span>
+      <span class="status-chip" id="statusCount">0 apps</span>
+      <span class="status-chip">Standalone HTML — no backend</span>
+    </footer>
+  </div>
+
+  <script>
+  (function () {
+    'use strict';
+
+    // Body text only — toast title is {AppName} via config.removalNotify
+    var DEFAULT_NOTIFY_BODY = 'Being removed from your computer';
+    var DEFAULT_REMOVAL = [
+      { id: 'Mozilla.Firefox', displayNameMatch: 'Mozilla Firefox', scope: 'machine', killProcesses: ['firefox'], notify: true, notificationMessage: DEFAULT_NOTIFY_BODY },
+      { id: 'Mozilla.Firefox.ESR', displayNameMatch: 'Firefox ESR', scope: 'machine', killProcesses: ['firefox'], notify: true, notificationMessage: DEFAULT_NOTIFY_BODY },
+      { id: 'Adobe.Acrobat.Reader.64-bit', displayNameMatch: 'Adobe Acrobat', scope: 'machine', killProcesses: ['AcroRd32', 'Acrobat'], notify: true, notificationMessage: DEFAULT_NOTIFY_BODY },
+      { id: 'Notepad++.Notepad++', displayNameMatch: 'Notepad\\\\+\\\\+', scope: 'machine', killProcesses: ['notepad++'], notify: true, notificationMessage: DEFAULT_NOTIFY_BODY },
+      { id: '7zip.7zip', displayNameMatch: '7-Zip', scope: 'machine', killProcesses: ['7zFM', '7zG', '7z'], notify: true, notificationMessage: DEFAULT_NOTIFY_BODY }
+    ];
+
+    function defaultConfig(ring) {
+      return {
+        schemaVersion: 1,
+        configVersion: 5,
+        ring: ring || 'pilot',
+        paused: false,
+        mode: 'blocklist',
+        updateMode: 'all',
+        includedApps: [],
+        excludedApps: ['Git.Git'],
+        pinnedApps: [],
+        lockMajorVersion: false,
+        majorLockedApps: [
+          'DominikReichl.KeePass',
+          { id: 'DominikReichl.KeePass.Classic', maxMajor: 1 }
+        ],
+        seriesMaps: [
+          {
+            fromId: 'DominikReichl.KeePass',
+            toId: 'DominikReichl.KeePass.Classic',
+            whenMajor: 1,
+            displayNameMatch: 'KeePass'
+          }
+        ],
+        removeApps: DEFAULT_REMOVAL.map(function (a) { return a.id; }),
+        schedule: {
+          frequency: 'weekly',
+          monthlyWeek: 'Second',
+          weekday: ['Sunday'],
+          localTime: '11:00:00',
+          randomDelayMax: '02:00:00',
+          atLogon: true
+        },
+        notificationLevel: 'Full',
+        configUrl: '',
+        removalNotify: {
+          enabled: true,
+          title: '{AppName}',
+          messageBefore: 'Being removed from your computer',
+          messageAfter: 'Removed from your computer',
+          notifyAfter: true
+        }
+      };
+    }
+
+    function defaultRemoval() {
+      return {
+        schemaVersion: 1,
+        description: 'Apps to uninstall and keep off the device. Also merged into WAU excluded_apps so they are not updated or reinstalled.',
+        apps: DEFAULT_REMOVAL.map(function (a) {
+          return {
+            id: a.id,
+            displayNameMatch: a.displayNameMatch.replace(/\\\\\\\\/g, '\\\\'),
+            scope: a.scope,
+            killProcesses: a.killProcesses.slice(),
+            notify: a.notify !== false,
+            notificationMessage: a.notificationMessage || DEFAULT_NOTIFY_BODY
+          };
+        })
+      };
+    }
+
+    function slugify(name) {
+      return String(name || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9æøå]+/gi, '-')
+        .replace(/^-+|-+$/g, '')
+        .replace(/æ/g, 'ae').replace(/ø/g, 'o').replace(/å/g, 'a') || 'ring';
+    }
+
+    function deepClone(o) {
+      return JSON.parse(JSON.stringify(o));
+    }
+
+    var WEEKDAY_ORDER = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+
+    function normalizeWeekdays(value) {
+      var list = [];
+      if (Array.isArray(value)) {
+        list = value.slice();
+      } else if (typeof value === 'string' && value.trim()) {
+        list = value.split(/[,;]/).map(function (s) { return s.trim(); }).filter(Boolean);
+      }
+      var seen = {};
+      var out = [];
+      list.forEach(function (day) {
+        var match = WEEKDAY_ORDER.find(function (w) { return w.toLowerCase() === String(day).toLowerCase(); });
+        if (match && !seen[match]) {
+          seen[match] = true;
+          out.push(match);
+        }
+      });
+      out.sort(function (a, b) { return WEEKDAY_ORDER.indexOf(a) - WEEKDAY_ORDER.indexOf(b); });
+      return out.length ? out : ['Sunday'];
+    }
+
+    function normalizeFrequency(value) {
+      var v = String(value || 'weekly').toLowerCase();
+      if (v === 'biweekly' || v === 'fortnightly' || v === 'every2weeks') return 'biweekly';
+      if (v === 'monthly' || v === 'month') return 'monthly';
+      return 'weekly';
+    }
+
+    function normalizeMonthlyWeek(value) {
+      var allowed = ['First', 'Second', 'Third', 'Fourth', 'Last'];
+      var match = allowed.find(function (w) { return w.toLowerCase() === String(value || '').toLowerCase(); });
+      return match || 'Second';
+    }
+
+    function updateScheduleFrequencyUi() {
+      var freq = normalizeFrequency($('scheduleFrequency').value);
+      $('monthlyWeekRow').classList.toggle('hidden', freq !== 'monthly');
+    }
+
+    function getSelectedWeekdays() {
+      return Array.prototype.slice.call(document.querySelectorAll('input[name="weekday"]:checked'))
+        .map(function (el) { return el.value; });
+    }
+
+    function setSelectedWeekdays(days) {
+      var selected = normalizeWeekdays(days);
+      document.querySelectorAll('input[name="weekday"]').forEach(function (el) {
+        el.checked = selected.indexOf(el.value) >= 0;
+      });
+    }
+
+    function normalizeConfig(raw) {
+      var incoming = raw || {};
+      var c = Object.assign(defaultConfig(incoming.ring || 'pilot'), incoming);
+      if (!Object.prototype.hasOwnProperty.call(incoming, 'updateMode') || !incoming.updateMode) {
+        c.updateMode = (c.mode === 'allowlist') ? 'selected' : 'all';
+      }
+      if (!Array.isArray(c.includedApps)) c.includedApps = c.includedApps ? [c.includedApps] : [];
+      if (!Array.isArray(c.excludedApps)) c.excludedApps = c.excludedApps ? [c.excludedApps] : [];
+      if (!Array.isArray(c.pinnedApps)) c.pinnedApps = [];
+      if (!Array.isArray(c.majorLockedApps)) c.majorLockedApps = [];
+      if (!Array.isArray(c.seriesMaps)) c.seriesMaps = [];
+      if (!Array.isArray(c.removeApps)) c.removeApps = [];
+      if (!c.schedule || typeof c.schedule !== 'object') {
+        c.schedule = defaultConfig().schedule;
+      } else {
+        c.schedule = Object.assign({}, defaultConfig().schedule, c.schedule);
+        c.schedule.weekday = normalizeWeekdays(c.schedule.weekday);
+        c.schedule.frequency = normalizeFrequency(c.schedule.frequency);
+        c.schedule.monthlyWeek = normalizeMonthlyWeek(c.schedule.monthlyWeek);
+      }
+      c.paused = !!c.paused;
+      c.lockMajorVersion = !!c.lockMajorVersion;
+      c.mode = c.updateMode === 'selected' ? 'allowlist' : 'blocklist';
+      if (!c.removalNotify || typeof c.removalNotify !== 'object') {
+        c.removalNotify = defaultConfig(c.ring).removalNotify;
+      } else {
+        var dn = defaultConfig(c.ring).removalNotify;
+        c.removalNotify = {
+          enabled: c.removalNotify.enabled !== false,
+          title: c.removalNotify.title || dn.title,
+          messageBefore: c.removalNotify.messageBefore || dn.messageBefore,
+          messageAfter: c.removalNotify.messageAfter || dn.messageAfter,
+          notifyAfter: c.removalNotify.notifyAfter !== false
+        };
+      }
+      return c;
+    }
+
+    function normalizeRemoval(raw, removeApps) {
+      var r = raw && typeof raw === 'object' ? deepClone(raw) : defaultRemoval();
+      if (!Array.isArray(r.apps)) r.apps = [];
+      if ((!r.apps || r.apps.length === 0) && Array.isArray(removeApps) && removeApps.length) {
+        r.apps = removeApps.map(function (id) {
+          if (typeof id === 'string') {
+            return {
+              id: id,
+              displayNameMatch: '',
+              scope: 'machine',
+              killProcesses: [],
+              notify: true,
+              notificationMessage: DEFAULT_NOTIFY_BODY
+            };
+          }
+          return {
+            id: id.id,
+            displayNameMatch: id.displayNameMatch || '',
+            scope: id.scope || 'machine',
+            killProcesses: id.killProcesses || [],
+            notify: id.notify !== false,
+            notificationMessage: id.notificationMessage || DEFAULT_NOTIFY_BODY
+          };
+        });
+      }
+      r.schemaVersion = r.schemaVersion || 1;
+      return r;
+    }
+
+    var state = {
+      rings: [
+        { id: 'pilot', name: 'Pilot', config: defaultConfig('pilot'), removal: defaultRemoval(), baseline: null },
+        { id: 'all', name: 'All', config: defaultConfig('all'), removal: defaultRemoval(), baseline: null }
+      ],
+      activeRingId: 'pilot',
+      storage: {
+        baseUrl: '',
+        packageUrl: '',
+        configSha256: '',
+        packageSha256: '',
+        removalSha256: ''
+      },
+      previewTab: 'config',
+      currentView: 'updates',
+      gridMeta: {}
+    };
+
+    // Fix Notepad++ displayNameMatch in default (JSON needs \\+\\+)
+    state.rings.forEach(function (ring) {
+      ring.removal.apps.forEach(function (a) {
+        if (a.id === 'Notepad++.Notepad++') a.displayNameMatch = 'Notepad\\+\\+';
+      });
+    });
+
+    function activeRing() {
+      return state.rings.find(function (r) { return r.id === state.activeRingId; }) || state.rings[0];
+    }
+
+    function $(id) { return document.getElementById(id); }
+
+    function setStatus(msg) {
+      var el = $('statusMsg');
+      if (el) el.textContent = msg || 'Ready';
+    }
+
+    function updateStatusBar() {
+      var ring = activeRing();
+      $('statusRing').textContent = 'Ring: ' + (ring ? ring.id : '—');
+      var n = ring && ring.removal && ring.removal.apps ? ring.removal.apps.length : 0;
+      $('statusCount').textContent = n + ' uninstall' + (n === 1 ? '' : 's');
+    }
+
+    function showView(viewId) {
+      state.currentView = viewId;
+      document.querySelectorAll('.view').forEach(function (v) {
+        v.classList.toggle('active', v.id === 'view-' + viewId);
+      });
+      document.querySelectorAll('.nav-item[data-view]').forEach(function (btn) {
+        btn.classList.toggle('active', btn.getAttribute('data-view') === viewId);
+      });
+      var view = $('view-' + viewId);
+      if (view) {
+        $('viewTitle').textContent = view.getAttribute('data-title') || viewId;
+        $('viewHint').textContent = view.getAttribute('data-hint') || '';
+      }
+      setStatus('View: ' + (view ? view.getAttribute('data-title') : viewId));
+    }
+
+    function setRadioUpdateMode(mode) {
+      document.querySelectorAll('input[name="updateMode"]').forEach(function (el) {
+        el.checked = el.value === mode;
+      });
+      $('includedSection').classList.toggle('hidden', mode !== 'selected');
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, function (ch) {
+        return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch];
+      });
+    }
+
+    function ensureGridMeta(key, defaultSort) {
+      if (!state.gridMeta[key]) {
+        state.gridMeta[key] = { sortCol: defaultSort || 0, sortDir: 'asc', filter: {}, selected: -1 };
+      }
+      return state.gridMeta[key];
+    }
+
+    function renderGrid(opts) {
+      var host = $(opts.hostId);
+      if (!host) return;
+      var meta = ensureGridMeta(opts.key, 0);
+      var columns = opts.columns;
+      var rows = (opts.rows || []).map(function (r, i) {
+        return { raw: r, idx: i, cells: opts.cellValues(r, i) };
+      });
+
+      // filter
+      rows = rows.filter(function (row) {
+        return columns.every(function (col, ci) {
+          var f = (meta.filter[ci] || '').toLowerCase();
+          if (!f) return true;
+          return String(row.cells[ci] || '').toLowerCase().indexOf(f) >= 0;
+        });
+      });
+
+      // sort
+      var sc = meta.sortCol;
+      var dir = meta.sortDir === 'desc' ? -1 : 1;
+      rows.sort(function (a, b) {
+        var av = String(a.cells[sc] || '').toLowerCase();
+        var bv = String(b.cells[sc] || '').toLowerCase();
+        if (av < bv) return -1 * dir;
+        if (av > bv) return 1 * dir;
+        return 0;
+      });
+
+      if (meta.selected >= opts.rows.length) meta.selected = -1;
+
+      var html = '<div class="grid-wrap"><table class="xaf-grid"><thead><tr>';
+      columns.forEach(function (col, ci) {
+        var cls = '';
+        if (meta.sortCol === ci) cls = meta.sortDir === 'desc' ? 'sorted-desc' : 'sorted-asc';
+        html += '<th data-col="' + ci + '" class="' + cls + '" style="' + (col.width ? 'width:' + col.width : '') + '">' +
+          escapeHtml(col.title) + '</th>';
+      });
+      html += '<th class="col-actions">Actions</th></tr>';
+      html += '<tr class="filter-row">';
+      columns.forEach(function (col, ci) {
+        html += '<td><input type="text" data-filter="' + ci + '" value="' + escapeHtml(meta.filter[ci] || '') +
+          '" placeholder="Filter" /></td>';
+      });
+      html += '<td></td></tr></thead><tbody>';
+
+      if (!rows.length) {
+        html += '<tr><td class="empty-cell" colspan="' + (columns.length + 1) + '">No entries yet.</td></tr>';
+      } else {
+        rows.forEach(function (row) {
+          var sel = meta.selected === row.idx ? ' selected' : '';
+          html += '<tr class="' + sel + '" data-idx="' + row.idx + '">';
+          row.cells.forEach(function (cell) {
+            html += '<td title="' + escapeHtml(String(cell)) + '">' + escapeHtml(String(cell)) + '</td>';
+          });
+          html += '<td class="col-actions"><button type="button" class="danger grid-del" data-idx="' + row.idx + '">Delete</button></td>';
+          html += '</tr>';
+        });
+      }
+      html += '</tbody></table></div>';
+      host.innerHTML = html;
+
+      host.querySelectorAll('thead th[data-col]').forEach(function (th) {
+        th.addEventListener('click', function () {
+          var col = parseInt(th.getAttribute('data-col'), 10);
+          if (meta.sortCol === col) meta.sortDir = meta.sortDir === 'asc' ? 'desc' : 'asc';
+          else { meta.sortCol = col; meta.sortDir = 'asc'; }
+          renderGrid(opts);
+        });
+      });
+      host.querySelectorAll('input[data-filter]').forEach(function (inp) {
+        inp.addEventListener('input', function () {
+          meta.filter[parseInt(inp.getAttribute('data-filter'), 10)] = inp.value;
+          renderGrid(opts);
+        });
+        inp.addEventListener('click', function (e) { e.stopPropagation(); });
+      });
+      host.querySelectorAll('tbody tr[data-idx]').forEach(function (tr) {
+        tr.addEventListener('click', function (e) {
+          if (e.target.closest && e.target.closest('.grid-del')) return;
+          meta.selected = parseInt(tr.getAttribute('data-idx'), 10);
+          host.querySelectorAll('tbody tr').forEach(function (r) { r.classList.remove('selected'); });
+          tr.classList.add('selected');
+        });
+      });
+      host.querySelectorAll('.grid-del').forEach(function (btn) {
+        btn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          var idx = parseInt(btn.getAttribute('data-idx'), 10);
+          if (opts.onRemove) opts.onRemove(idx);
+        });
+      });
+    }
+
+    function selectedIndex(key) {
+      var meta = state.gridMeta[key];
+      return meta ? meta.selected : -1;
+    }
+
+    function clearSelection(key) {
+      if (state.gridMeta[key]) state.gridMeta[key].selected = -1;
+    }
+
+    // Keep legacy list containers empty; real UI is the grid hosts
+    function renderIdList(containerId, items, onRemove) {
+      var el = $(containerId);
+      if (el) el.innerHTML = '';
+      var key = containerId;
+      var hostId = containerId + 'Grid';
+
+      if (containerId === 'removalList') {
+        renderGrid({
+          key: key,
+          hostId: hostId,
+          columns: [
+            { title: 'Winget ID', width: '28%' },
+            { title: 'Display name', width: '28%' },
+            { title: 'Toast body', width: 'auto' }
+          ],
+          rows: items,
+          cellValues: function (item) {
+            var full = null;
+            var ring = activeRing();
+            if (ring && ring.removal && ring.removal.apps) {
+              full = ring.removal.apps.find(function (a) { return a.id === item.id; });
+            }
+            return [
+              item.id || '',
+              item.displayNameMatch || '',
+              (full && full.notificationMessage) || DEFAULT_NOTIFY_BODY
+            ];
+          },
+          onRemove: onRemove
+        });
+        return;
+      }
+
+      if (containerId === 'seriesMapList') {
+        renderGrid({
+          key: key,
+          hostId: hostId,
+          columns: [
+            { title: 'fromId', width: '26%' },
+            { title: 'toId', width: '26%' },
+            { title: 'whenMajor', width: '12%' },
+            { title: 'displayNameMatch', width: 'auto' }
+          ],
+          rows: items,
+          cellValues: function (item) {
+            return [item.fromId || '', item.toId || '', String(item.whenMajor != null ? item.whenMajor : ''), item.displayNameMatch || ''];
+          },
+          onRemove: onRemove
+        });
+        return;
+      }
+
+      if (containerId === 'majorLockList') {
+        renderGrid({
+          key: key,
+          hostId: hostId,
+          columns: [
+            { title: 'Winget ID', width: '70%' },
+            { title: 'maxMajor', width: 'auto' }
+          ],
+          rows: items,
+          cellValues: function (item) {
+            if (typeof item === 'string') return [item, ''];
+            return [item.id || '', item.maxMajor != null ? String(item.maxMajor) : ''];
+          },
+          onRemove: onRemove
+        });
+        return;
+      }
+
+      if (containerId === 'pinnedList') {
+        renderGrid({
+          key: key,
+          hostId: hostId,
+          columns: [
+            { title: 'Winget ID', width: '60%' },
+            { title: 'Version', width: 'auto' }
+          ],
+          rows: items,
+          cellValues: function (item) {
+            return [item.id || '', item.version || ''];
+          },
+          onRemove: onRemove
+        });
+        return;
+      }
+
+      // simple string lists (included / excluded)
+      renderGrid({
+        key: key,
+        hostId: hostId,
+        columns: [{ title: 'Winget ID', width: 'auto' }],
+        rows: items,
+        cellValues: function (item) {
+          return [typeof item === 'string' ? item : (item.id || JSON.stringify(item))];
+        },
+        onRemove: onRemove
+      });
+    }
+
+    function syncFormFromState() {
+      var ring = activeRing();
+      var c = ring.config;
+      $('ringDisplayName').value = ring.name;
+      $('ringId').value = ring.id;
+      $('configVersion').value = c.configVersion;
+      $('schemaVersion').value = c.schemaVersion;
+      setRadioUpdateMode(c.updateMode || 'all');
+      $('paused').checked = !!c.paused;
+      $('lockMajorVersion').checked = !!c.lockMajorVersion;
+      setSelectedWeekdays((c.schedule && c.schedule.weekday) || ['Sunday']);
+      $('scheduleFrequency').value = normalizeFrequency(c.schedule && c.schedule.frequency);
+      $('monthlyWeek').value = normalizeMonthlyWeek(c.schedule && c.schedule.monthlyWeek);
+      updateScheduleFrequencyUi();
+      var lt = (c.schedule && c.schedule.localTime) || '11:00:00';
+      $('localTime').value = lt.length === 8 ? lt.slice(0, 5) : lt;
+      $('randomDelayMax').value = (c.schedule && c.schedule.randomDelayMax) || '02:00:00';
+      $('atLogon').value = String(!!(c.schedule && c.schedule.atLogon));
+      $('notificationLevel').value = c.notificationLevel || 'Full';
+      $('baseUrl').value = state.storage.baseUrl;
+      $('packageUrl').value = state.storage.packageUrl;
+      $('configSha256').value = state.storage.configSha256;
+      $('packageSha256').value = state.storage.packageSha256;
+      $('removalSha256').value = state.storage.removalSha256;
+
+      renderIdList('includedList', c.includedApps || [], function (i) {
+        readFormToState();
+        activeRing().config.includedApps.splice(i, 1);
+        clearSelection('includedList');
+        syncFormFromState();
+      });
+      renderIdList('excludedList', c.excludedApps || [], function (i) {
+        readFormToState();
+        activeRing().config.excludedApps.splice(i, 1);
+        clearSelection('excludedList');
+        syncFormFromState();
+      });
+      renderIdList('removalList', (ring.removal.apps || []).map(function (a) {
+        return { id: a.id, displayNameMatch: a.displayNameMatch || '' };
+      }), function (i) {
+        readFormToState();
+        activeRing().removal.apps.splice(i, 1);
+        activeRing().config.removeApps = activeRing().removal.apps.map(function (a) { return a.id; });
+        clearSelection('removalList');
+        syncFormFromState();
+      });
+      renderIdList('majorLockList', c.majorLockedApps || [], function (i) {
+        readFormToState();
+        activeRing().config.majorLockedApps.splice(i, 1);
+        clearSelection('majorLockList');
+        syncFormFromState();
+      });
+      renderIdList('seriesMapList', c.seriesMaps || [], function (i) {
+        readFormToState();
+        activeRing().config.seriesMaps.splice(i, 1);
+        clearSelection('seriesMapList');
+        syncFormFromState();
+      });
+      renderIdList('pinnedList', c.pinnedApps || [], function (i) {
+        readFormToState();
+        activeRing().config.pinnedApps.splice(i, 1);
+        clearSelection('pinnedList');
+        syncFormFromState();
+      });
+      renderRings();
+      updatePreview();
+      updateStatusBar();
+    }
+
+    function readFormToState() {
+      var ring = activeRing();
+      var oldId = ring.id;
+      ring.name = $('ringDisplayName').value.trim() || ring.name;
+      var newId = slugify($('ringId').value || ring.name);
+      if (newId !== oldId && !state.rings.some(function (r) { return r.id === newId && r !== ring; })) {
+        ring.id = newId;
+        state.activeRingId = newId;
+      }
+      ring.config.ring = ring.id;
+      ring.config.configVersion = parseInt($('configVersion').value, 10) || 1;
+      ring.config.schemaVersion = parseInt($('schemaVersion').value, 10) || 1;
+      var mode = (document.querySelector('input[name="updateMode"]:checked') || {}).value || 'all';
+      ring.config.updateMode = mode;
+      ring.config.mode = mode === 'selected' ? 'allowlist' : 'blocklist';
+      ring.config.paused = $('paused').checked;
+      ring.config.lockMajorVersion = $('lockMajorVersion').checked;
+      ring.config.schedule = {
+        frequency: normalizeFrequency($('scheduleFrequency').value),
+        monthlyWeek: normalizeMonthlyWeek($('monthlyWeek').value),
+        weekday: normalizeWeekdays(getSelectedWeekdays()),
+        localTime: normalizeTime($('localTime').value),
+        randomDelayMax: $('randomDelayMax').value.trim() || '02:00:00',
+        atLogon: $('atLogon').value === 'true'
+      };
+      ring.config.notificationLevel = $('notificationLevel').value;
+      ring.config.removeApps = (ring.removal.apps || []).map(function (a) { return a.id; });
+      ring.config.configUrl = buildRingConfigUrl(ring.id);
+      state.storage.baseUrl = $('baseUrl').value.trim();
+      state.storage.packageUrl = $('packageUrl').value.trim();
+      state.storage.configSha256 = $('configSha256').value.trim();
+      state.storage.packageSha256 = $('packageSha256').value.trim();
+      state.storage.removalSha256 = $('removalSha256').value.trim();
+    }
+
+    function normalizeTime(v) {
+      if (!v) return '11:00:00';
+      if (/^\d{2}:\d{2}$/.test(v)) return v + ':00';
+      if (/^\d{2}:\d{2}:\d{2}$/.test(v)) return v;
+      return '11:00:00';
+    }
+
+    function buildRingConfigUrl(ringId) {
+      var base = (state.storage.baseUrl || '').replace(/\/+$/, '');
+      if (!base) return '';
+      return base + '/' + ringId + '/config.json';
+    }
+
+    function buildRingRemovalUrl(ringId) {
+      var base = (state.storage.baseUrl || '').replace(/\/+$/, '');
+      if (!base) return '';
+      return base + '/' + ringId + '/removal_list.json';
+    }
+
+    function renderRings() {
+      var list = $('ringList');
+      list.innerHTML = '';
+      state.rings.forEach(function (ring) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ring-btn' + (ring.id === state.activeRingId ? ' active' : '');
+        btn.innerHTML = '<span>' + escapeHtml(ring.name) + '</span><span class="meta">' + escapeHtml(ring.id) + '</span>';
+        btn.addEventListener('click', function () {
+          readFormToState();
+          state.activeRingId = ring.id;
+          syncFormFromState();
+          showView('rings');
+          setStatus('Active ring: ' + ring.id);
+        });
+        list.appendChild(btn);
+      });
+    }
+
+    function validateRing(ring) {
+      var errors = [];
+      var c = ring.config;
+      if (!c.schemaVersion || c.schemaVersion < 1) errors.push('schemaVersion must be ≥ 1');
+      if (!c.configVersion || c.configVersion < 1) errors.push('configVersion must be ≥ 1');
+      if (typeof c.paused !== 'boolean') errors.push('paused must be a boolean');
+      if (c.updateMode === 'selected' && (!c.includedApps || !c.includedApps.length)) {
+        errors.push('updateMode=selected requires at least one includedApps entry');
+      }
+      (c.excludedApps || []).forEach(function (id) {
+        if (!id || !String(id).trim()) errors.push('Empty exclusion entry');
+      });
+      (c.includedApps || []).forEach(function (id) {
+        if (!id || !String(id).trim()) errors.push('Empty includedApps entry');
+      });
+      (c.pinnedApps || []).forEach(function (p) {
+        if (!p || !p.id || !p.version) errors.push('pinnedApps entries require id and version');
+      });
+      (c.seriesMaps || []).forEach(function (m) {
+        if (!m || !m.fromId || !m.toId) errors.push('seriesMaps entries require fromId and toId');
+      });
+      (ring.removal.apps || []).forEach(function (a) {
+        if (!a || !a.id) errors.push('removal_list apps require id');
+      });
+      var days = normalizeWeekdays(c.schedule && c.schedule.weekday);
+      if (!days.length) errors.push('Select at least one patch day');
+      days.forEach(function (d) {
+        if (WEEKDAY_ORDER.indexOf(d) < 0) errors.push('Invalid weekday: ' + d);
+      });
+      var freq = normalizeFrequency(c.schedule && c.schedule.frequency);
+      if (['weekly', 'biweekly', 'monthly'].indexOf(freq) < 0) {
+        errors.push('Invalid schedule frequency');
+      }
+      if (freq === 'monthly') {
+        var mw = normalizeMonthlyWeek(c.schedule && c.schedule.monthlyWeek);
+        if (['First', 'Second', 'Third', 'Fourth', 'Last'].indexOf(mw) < 0) {
+          errors.push('Invalid monthly week-of-month');
+        }
+      }
+      if (c.schedule && c.schedule.localTime && !/^\d{2}:\d{2}:\d{2}$/.test(c.schedule.localTime)) {
+        errors.push('localTime must be HH:MM:SS');
+      }
+      return errors;
+    }
+
+    function validateStorage() {
+      var errors = [];
+      if (!(state.storage.packageUrl || '').trim()) {
+        errors.push('Storage: package zip URL is required (installer downloads it)');
+      }
+      if (!(state.storage.baseUrl || '').trim()) {
+        errors.push('Storage: config base URL is required (installer downloads config.json and removal_list.json)');
+      }
+      return errors;
+    }
+
+    function buildExportConfig(ring) {
+      var c = deepClone(ring.config);
+      c.ring = ring.id;
+      c.mode = c.updateMode === 'selected' ? 'allowlist' : 'blocklist';
+      c.removeApps = (ring.removal.apps || []).map(function (a) { return a.id; });
+      c.configUrl = buildRingConfigUrl(ring.id);
+      if (!Array.isArray(c.includedApps)) c.includedApps = [];
+      if (!c.removalNotify || typeof c.removalNotify !== 'object') {
+        c.removalNotify = defaultConfig(ring.id).removalNotify;
+      }
+      if (!c.schedule || typeof c.schedule !== 'object') {
+        c.schedule = defaultConfig(ring.id).schedule;
+      } else {
+        c.schedule.frequency = normalizeFrequency(c.schedule.frequency);
+        c.schedule.monthlyWeek = normalizeMonthlyWeek(c.schedule.monthlyWeek);
+        c.schedule.weekday = normalizeWeekdays(c.schedule.weekday);
+      }
+      if (c.updateMode !== 'selected') {
+        // still export field for forward compat
+      }
+      return c;
+    }
+
+    function buildExportRemoval(ring) {
+      return {
+        schemaVersion: ring.removal.schemaVersion || 1,
+        description: ring.removal.description || defaultRemoval().description,
+        apps: (ring.removal.apps || []).map(function (a) {
+          return {
+            id: a.id,
+            displayNameMatch: a.displayNameMatch || '',
+            scope: a.scope || 'machine',
+            killProcesses: Array.isArray(a.killProcesses) ? a.killProcesses : [],
+            notify: a.notify !== false,
+            notificationMessage: a.notificationMessage || DEFAULT_NOTIFY_BODY
+          };
+        })
+      };
+    }
+
+    function pretty(obj) {
+      return JSON.stringify(obj, null, 2) + '\n';
+    }
+
+    function psQuote(s) {
+      return "'" + String(s || '').replace(/'/g, "''") + "'";
+    }
+
+    function buildRmmScript(ring) {
+      var base = (state.storage.baseUrl || '').replace(/\/+$/, '');
+      var packageUrl = (state.storage.packageUrl || '').trim();
+      var packageHash = (state.storage.packageSha256 || '').trim();
+      var configUrl = buildRingConfigUrl(ring.id);
+      var removalUrl = buildRingRemovalUrl(ring.id);
+      var configHash = (state.storage.configSha256 || '').trim();
+      var removalHash = (state.storage.removalSha256 || '').trim();
+
+      return [
+        '#Requires -Version 5.1',
+        '<#',
+        '.SYNOPSIS',
+        '  Self-contained RMM installer for ring: ' + ring.id,
+        '.DESCRIPTION',
+        '  Downloads the package zip, downloads config.json + removal_list.json into the',
+        '  package, runs Install-WingetPatching.ps1 (WAU + policy + removals), and registers',
+        '  ongoing config sync. Run elevated (Administrator / SYSTEM). No sibling scripts required.',
+        '  Generated by winget-patching/gui/index.html',
+        '#>',
+        '[CmdletBinding()]',
+        'param(',
+        '    [string]$PackageZipUrl = ' + psQuote(packageUrl) + ',',
+        '    [string]$ExpectedSha256 = ' + psQuote(packageHash) + ',',
+        '    [string]$ConfigUrl = ' + psQuote(configUrl) + ',',
+        '    [string]$RemovalListUrl = ' + psQuote(removalUrl) + ',',
+        '    [string]$ConfigSha256 = ' + psQuote(configHash) + ',',
+        '    [string]$RemovalListSha256 = ' + psQuote(removalHash) + ',',
+        '    [string]$SyncBaseUrl = ' + psQuote(base) + ',',
+        '    [string]$Ring = ' + psQuote(ring.id) + ',',
+        '    [string]$WorkRoot = \'\'',
+        ')',
+        '',
+        '$ErrorActionPreference = \'Stop\'',
+        '',
+        'function Write-RmmLog([string]$Message, [string]$Level = \'INFO\') {',
+        '    Write-Output (\'[{0}] [{1}] {2}\' -f ([DateTime]::UtcNow.ToString(\'o\')), $Level, $Message)',
+        '}',
+        '',
+        'function Get-RmmFile([string]$Source, [string]$Destination) {',
+        '    $dir = Split-Path -Parent $Destination',
+        '    if ($dir -and -not (Test-Path -LiteralPath $dir)) {',
+        '        New-Item -ItemType Directory -Path $dir -Force | Out-Null',
+        '    }',
+        '    if (Test-Path -LiteralPath $Source) {',
+        '        Write-RmmLog "Copying local file $Source -> $Destination"',
+        '        Copy-Item -LiteralPath $Source -Destination $Destination -Force',
+        '        return',
+        '    }',
+        '    Write-RmmLog "Downloading $Source -> $Destination"',
+        '    Invoke-WebRequest -Uri $Source -OutFile $Destination -UseBasicParsing',
+        '}',
+        '',
+        'function Assert-RmmSha256([string]$Path, [string]$Expected) {',
+        '    if ([string]::IsNullOrWhiteSpace($Expected)) {',
+        '        Write-RmmLog "SHA256 not provided for $Path — skipping hash check" \'WARN\'',
+        '        return',
+        '    }',
+        '    $hash = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()',
+        '    $want = $Expected.ToLowerInvariant()',
+        '    if ($hash -ne $want) { throw "SHA256 mismatch for $Path. Expected $want, got $hash" }',
+        '    Write-RmmLog "SHA256 OK for $Path ($hash)"',
+        '}',
+        '',
+        'function Find-RmmPackageRoot([string]$Root) {',
+        '    $prefer = Join-Path $Root \'winget-patching\'',
+        '    if (Test-Path -LiteralPath (Join-Path $prefer \'version.json\')) {',
+        '        return (Resolve-Path -LiteralPath $prefer).Path',
+        '    }',
+        '    if (Test-Path -LiteralPath (Join-Path $Root \'version.json\')) {',
+        '        return (Resolve-Path -LiteralPath $Root).Path',
+        '    }',
+        '    $hit = Get-ChildItem -LiteralPath $Root -Recurse -Filter \'version.json\' -File -ErrorAction SilentlyContinue |',
+        '        Where-Object { Test-Path -LiteralPath (Join-Path $_.Directory.FullName \'scripts\\Install-WingetPatching.ps1\') } |',
+        '        Select-Object -First 1',
+        '    if ($hit) { return $hit.Directory.FullName }',
+        '    return $null',
+        '}',
+        '',
+        'try {',
+        '    $id = [Security.Principal.WindowsIdentity]::GetCurrent()',
+        '    $principal = New-Object Security.Principal.WindowsPrincipal($id)',
+        '    if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {',
+        '        throw \'This script must run elevated (Administrator / SYSTEM).\'',
+        '    }',
+        '',
+        '    if ([string]::IsNullOrWhiteSpace($PackageZipUrl)) {',
+        '        throw \'PackageZipUrl is required. Host winget-patching.zip and set the package URL in the GUI Storage view.\'',
+        '    }',
+        '    if ([string]::IsNullOrWhiteSpace($ConfigUrl)) {',
+        '        throw \'ConfigUrl is required. Host config.json under the config base URL (…/<ring>/config.json).\'',
+        '    }',
+        '    if ([string]::IsNullOrWhiteSpace($RemovalListUrl)) {',
+        '        throw \'RemovalListUrl is required. Host removal_list.json under the config base URL (…/<ring>/removal_list.json).\'',
+        '    }',
+        '',
+        '    if ([string]::IsNullOrWhiteSpace($WorkRoot)) {',
+        '        $WorkRoot = Join-Path $env:TEMP (\'Winget-Patching-Rmm-\' + $Ring)',
+        '    }',
+        '    if (Test-Path -LiteralPath $WorkRoot) {',
+        '        Remove-Item -LiteralPath $WorkRoot -Recurse -Force',
+        '    }',
+        '    $extractDir = Join-Path $WorkRoot \'extract\'',
+        '    New-Item -ItemType Directory -Path $extractDir -Force | Out-Null',
+        '    $zipPath = Join-Path $WorkRoot \'package.zip\'',
+        '    Write-RmmLog "WorkRoot=$WorkRoot"',
+        '',
+        '    Get-RmmFile -Source $PackageZipUrl -Destination $zipPath',
+        '    Assert-RmmSha256 -Path $zipPath -Expected $ExpectedSha256',
+        '',
+        '    Write-RmmLog "Extracting package to $extractDir"',
+        '    if (Test-Path -LiteralPath "$env:SystemRoot\\System32\\tar.exe") {',
+        '        & "$env:SystemRoot\\System32\\tar.exe" -xf $zipPath -C $extractDir',
+        '        if ($LASTEXITCODE -ne 0) { throw "tar extract failed with exit $LASTEXITCODE" }',
+        '    }',
+        '    else {',
+        '        Add-Type -AssemblyName System.IO.Compression.FileSystem',
+        '        [System.IO.Compression.ZipFile]::ExtractToDirectory($zipPath, $extractDir)',
+        '    }',
+        '',
+        '    $packageRoot = Find-RmmPackageRoot -Root $extractDir',
+        '    if (-not $packageRoot) {',
+        '        throw "Could not locate package root (version.json + scripts/Install-WingetPatching.ps1) under $extractDir"',
+        '    }',
+        '    Write-RmmLog "PackageRoot=$packageRoot"',
+        '',
+        '    $configDir = Join-Path $packageRoot \'config\'',
+        '    New-Item -ItemType Directory -Path $configDir -Force | Out-Null',
+        '    $configPath = Join-Path $configDir \'config.json\'',
+        '    $removalPath = Join-Path $configDir \'removal_list.json\'',
+        '    Get-RmmFile -Source $ConfigUrl -Destination $configPath',
+        '    Assert-RmmSha256 -Path $configPath -Expected $ConfigSha256',
+        '    Get-RmmFile -Source $RemovalListUrl -Destination $removalPath',
+        '    Assert-RmmSha256 -Path $removalPath -Expected $RemovalListSha256',
+        '',
+        '    $install = Join-Path $packageRoot \'scripts\\Install-WingetPatching.ps1\'',
+        '    if (-not (Test-Path -LiteralPath $install)) {',
+        '        throw "Install script missing after extract: $install"',
+        '    }',
+        '',
+        '    Write-RmmLog "Installing / repairing PackageRoot=$packageRoot Ring=$Ring"',
+        '    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $install `',
+        '        -PackageRoot $packageRoot `',
+        '        -ConfigUrl $ConfigUrl `',
+        '        -RemovalListUrl $RemovalListUrl `',
+        '        -ConfigSha256 $ConfigSha256 `',
+        '        -RemovalListSha256 $RemovalListSha256 `',
+        '        -SyncBaseUrl $SyncBaseUrl',
+        '    if ($LASTEXITCODE -notin @(0, $null)) { exit $LASTEXITCODE }',
+        '',
+        '    Write-RmmLog \'Done\'',
+        '    exit 0',
+        '}',
+        'catch {',
+        '    Write-RmmLog $_.Exception.Message \'ERROR\'',
+        '    exit 1',
+        '}',
+        ''
+      ].join('\n');
+    }
+
+    function lineDiff(a, b) {
+      var aLines = String(a || '').split('\n');
+      var bLines = String(b || '').split('\n');
+      var max = Math.max(aLines.length, bLines.length);
+      var out = [];
+      for (var i = 0; i < max; i++) {
+        var al = aLines[i];
+        var bl = bLines[i];
+        if (al === bl) {
+          if (al !== undefined) out.push({ t: 'ctx', s: '  ' + al });
+        } else {
+          if (al !== undefined) out.push({ t: 'del', s: '- ' + al });
+          if (bl !== undefined) out.push({ t: 'add', s: '+ ' + bl });
+        }
+      }
+      return out;
+    }
+
+    function updatePreview() {
+      readFormToState();
+      var ring = activeRing();
+      var out = $('previewOut');
+      if (state.previewTab === 'config') {
+        out.textContent = pretty(buildExportConfig(ring));
+      } else if (state.previewTab === 'removal') {
+        out.textContent = pretty(buildExportRemoval(ring));
+      } else if (state.previewTab === 'rmm') {
+        out.textContent = buildRmmScript(ring);
+      } else {
+        var baseline = ring.baseline;
+        if (!baseline) {
+          out.textContent = 'No loaded baseline yet. Load config.json to see a diff.';
+          return;
+        }
+        var next = pretty(buildExportConfig(ring));
+        var prev = pretty(baseline.config || baseline);
+        var chunks = lineDiff(prev, next);
+        out.innerHTML = chunks.map(function (c) {
+          var cls = c.t === 'add' ? 'diff-add' : (c.t === 'del' ? 'diff-del' : 'diff-ctx');
+          return '<span class="' + cls + '">' + escapeHtml(c.s) + '</span>';
+        }).join('\n');
+      }
+    }
+
+    function showValidation() {
+      readFormToState();
+      var box = $('validationOut');
+      var allErrors = [];
+      state.rings.forEach(function (ring) {
+        validateRing(ring).forEach(function (e) {
+          allErrors.push('[' + ring.id + '] ' + e);
+        });
+      });
+      validateStorage().forEach(function (e) { allErrors.push(e); });
+      if (allErrors.length) {
+        box.innerHTML = '<div class="alert err"><strong>Validation failed</strong><br>' +
+          allErrors.map(escapeHtml).join('<br>') + '</div>';
+        setStatus('Validation failed');
+        return false;
+      }
+      box.innerHTML = '<div class="alert ok">Validation OK for ' + state.rings.length + ' ring(s). Installer can download package + config.</div>';
+      setStatus('Validation OK');
+      return true;
+    }
+
+    function downloadText(filename, text) {
+      var blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+    }
+
+    function exportRing(ring) {
+      var errors = validateRing(ring).concat(validateStorage());
+      if (errors.length) {
+        alert('Cannot export ' + ring.id + ':\n' + errors.join('\n'));
+        return;
+      }
+      downloadText('config.' + ring.id + '.json', pretty(buildExportConfig(ring)));
+      downloadText('removal_list.' + ring.id + '.json', pretty(buildExportRemoval(ring)));
+      downloadText('Install-WingetPatching.' + ring.id + '.ps1', buildRmmScript(ring));
+      setStatus('Exported ring: ' + ring.id);
+    }
+
+    function addUnique(arr, value) {
+      var v = String(value || '').trim();
+      if (!v) return;
+      if (arr.indexOf(v) >= 0) return;
+      arr.push(v);
+    }
+
+    function deleteSelected(listKey, removeFn) {
+      var idx = selectedIndex(listKey);
+      if (idx < 0) {
+        setStatus('Select a row to delete');
+        return;
+      }
+      removeFn(idx);
+      clearSelection(listKey);
+    }
+
+    // Navigation
+    document.querySelectorAll('.nav-item[data-view]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        showView(btn.getAttribute('data-view'));
+      });
+    });
+
+    // Policy tabs
+    document.querySelectorAll('#policyTabs button').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        document.querySelectorAll('#policyTabs button').forEach(function (b) { b.classList.remove('active'); });
+        btn.classList.add('active');
+        var tab = btn.getAttribute('data-policy-tab');
+        ['locks', 'series', 'pins'].forEach(function (t) {
+          $('policy-' + t).classList.toggle('hidden', t !== tab);
+        });
+      });
+    });
+
+    // Events
+    $('btnAddRing').addEventListener('click', function () {
+      readFormToState();
+      var name = $('newRingName').value.trim();
+      if (!name) return;
+      var id = slugify(name);
+      if (state.rings.some(function (r) { return r.id === id; })) {
+        alert('Ring already exists: ' + id);
+        return;
+      }
+      var cfg = defaultConfig(id);
+      state.rings.push({ id: id, name: name, config: cfg, removal: defaultRemoval(), baseline: null });
+      state.activeRingId = id;
+      $('newRingName').value = '';
+      syncFormFromState();
+      showView('rings');
+      setStatus('Added ring: ' + id);
+    });
+
+    document.querySelectorAll('input[name="updateMode"]').forEach(function (el) {
+      el.addEventListener('change', function () {
+        readFormToState();
+        syncFormFromState();
+      });
+    });
+
+    $('btnAddIncluded').addEventListener('click', function () {
+      readFormToState();
+      addUnique(activeRing().config.includedApps, $('includedInput').value);
+      $('includedInput').value = '';
+      syncFormFromState();
+    });
+    $('btnDelIncluded').addEventListener('click', function () {
+      deleteSelected('includedList', function (i) {
+        readFormToState();
+        activeRing().config.includedApps.splice(i, 1);
+        syncFormFromState();
+      });
+    });
+    $('btnAddExcluded').addEventListener('click', function () {
+      readFormToState();
+      addUnique(activeRing().config.excludedApps, $('excludedInput').value);
+      $('excludedInput').value = '';
+      syncFormFromState();
+    });
+    $('btnDelExcluded').addEventListener('click', function () {
+      deleteSelected('excludedList', function (i) {
+        readFormToState();
+        activeRing().config.excludedApps.splice(i, 1);
+        syncFormFromState();
+      });
+    });
+    $('btnAddRemoval').addEventListener('click', function () {
+      readFormToState();
+      var id = $('removalId').value.trim();
+      if (!id) return;
+      var ring = activeRing();
+      if (ring.removal.apps.some(function (a) { return a.id === id; })) return;
+      var display = $('removalName').value.trim();
+      var notify = $('removalNotify').value.trim();
+      if (!notify) {
+        notify = DEFAULT_NOTIFY_BODY;
+      }
+      ring.removal.apps.push({
+        id: id,
+        displayNameMatch: display,
+        scope: 'machine',
+        killProcesses: [],
+        notify: true,
+        notificationMessage: notify
+      });
+      ring.config.removeApps = ring.removal.apps.map(function (a) { return a.id; });
+      $('removalId').value = '';
+      $('removalName').value = '';
+      $('removalNotify').value = '';
+      syncFormFromState();
+    });
+    $('btnDelRemoval').addEventListener('click', function () {
+      deleteSelected('removalList', function (i) {
+        readFormToState();
+        activeRing().removal.apps.splice(i, 1);
+        activeRing().config.removeApps = activeRing().removal.apps.map(function (a) { return a.id; });
+        syncFormFromState();
+      });
+    });
+    $('btnAddMajorLock').addEventListener('click', function () {
+      readFormToState();
+      var id = $('majorLockId').value.trim();
+      if (!id) return;
+      var max = $('majorLockMax').value;
+      var entry = max === '' ? id : { id: id, maxMajor: parseInt(max, 10) };
+      activeRing().config.majorLockedApps.push(entry);
+      $('majorLockId').value = '';
+      $('majorLockMax').value = '';
+      syncFormFromState();
+    });
+    $('btnDelMajorLock').addEventListener('click', function () {
+      deleteSelected('majorLockList', function (i) {
+        readFormToState();
+        activeRing().config.majorLockedApps.splice(i, 1);
+        syncFormFromState();
+      });
+    });
+    $('btnAddSeries').addEventListener('click', function () {
+      readFormToState();
+      var fromId = $('seriesFrom').value.trim();
+      var toId = $('seriesTo').value.trim();
+      if (!fromId || !toId) return;
+      activeRing().config.seriesMaps.push({
+        fromId: fromId,
+        toId: toId,
+        whenMajor: parseInt($('seriesWhen').value, 10) || 1,
+        displayNameMatch: $('seriesName').value.trim()
+      });
+      $('seriesFrom').value = '';
+      $('seriesTo').value = '';
+      $('seriesName').value = '';
+      syncFormFromState();
+    });
+    $('btnDelSeries').addEventListener('click', function () {
+      deleteSelected('seriesMapList', function (i) {
+        readFormToState();
+        activeRing().config.seriesMaps.splice(i, 1);
+        syncFormFromState();
+      });
+    });
+    $('btnAddPin').addEventListener('click', function () {
+      readFormToState();
+      var id = $('pinId').value.trim();
+      var version = $('pinVersion').value.trim();
+      if (!id || !version) return;
+      activeRing().config.pinnedApps.push({ id: id, version: version });
+      $('pinId').value = '';
+      $('pinVersion').value = '';
+      syncFormFromState();
+    });
+    $('btnDelPin').addEventListener('click', function () {
+      deleteSelected('pinnedList', function (i) {
+        readFormToState();
+        activeRing().config.pinnedApps.splice(i, 1);
+        syncFormFromState();
+      });
+    });
+
+    ['ringDisplayName','ringId','configVersion','schemaVersion','paused','lockMajorVersion',
+     'scheduleFrequency','monthlyWeek','localTime','randomDelayMax','atLogon','notificationLevel',
+     'baseUrl','packageUrl','configSha256','packageSha256','removalSha256'].forEach(function (id) {
+      var el = $(id);
+      el.addEventListener('change', function () {
+        if (id === 'scheduleFrequency') updateScheduleFrequencyUi();
+        readFormToState();
+        updatePreview();
+        renderRings();
+        updateStatusBar();
+      });
+      el.addEventListener('input', function () { /* live preview for urls */ });
+    });
+    document.querySelectorAll('input[name="weekday"]').forEach(function (el) {
+      el.addEventListener('change', function () {
+        readFormToState();
+        updatePreview();
+        var s = activeRing().config.schedule;
+        setStatus((s.frequency || 'weekly') + ': ' + normalizeWeekdays(getSelectedWeekdays()).join(', '));
+      });
+    });
+
+    function goExportAndValidate() {
+      showValidation();
+      updatePreview();
+      showView('export');
+      $('exportCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    $('btnSave').addEventListener('click', function () {
+      if (showValidation()) {
+        updatePreview();
+        setStatus('Saved (validated) — use Export to download files');
+      } else {
+        showView('export');
+      }
+    });
+    $('btnValidate').addEventListener('click', goExportAndValidate);
+    $('btnPreview').addEventListener('click', goExportAndValidate);
+    $('btnGenerateInstaller').addEventListener('click', function () {
+      showValidation();
+      state.previewTab = 'rmm';
+      document.querySelectorAll('.tabs button[data-tab]').forEach(function (b) {
+        b.classList.toggle('active', b.getAttribute('data-tab') === 'rmm');
+      });
+      updatePreview();
+      showView('export');
+      setStatus('Installer script preview ready');
+    });
+    $('btnBumpVersion').addEventListener('click', function () {
+      readFormToState();
+      activeRing().config.configVersion = (parseInt(activeRing().config.configVersion, 10) || 0) + 1;
+      syncFormFromState();
+      setStatus('Bumped configVersion to ' + activeRing().config.configVersion);
+    });
+    function doExportActive() {
+      if (!showValidation()) { showView('export'); return; }
+      exportRing(activeRing());
+    }
+    function doExportAll() {
+      if (!showValidation()) { showView('export'); return; }
+      state.rings.forEach(exportRing);
+      setStatus('Exported all rings');
+    }
+    $('btnExportActive').addEventListener('click', doExportActive);
+    $('btnExportAll').addEventListener('click', doExportAll);
+    $('btnExportActive2').addEventListener('click', doExportActive);
+    $('btnExportAll2').addEventListener('click', doExportAll);
+
+    document.querySelectorAll('.tabs button[data-tab]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        document.querySelectorAll('.tabs button[data-tab]').forEach(function (b) { b.classList.remove('active'); });
+        btn.classList.add('active');
+        state.previewTab = btn.getAttribute('data-tab');
+        updatePreview();
+      });
+    });
+
+    $('importConfig').addEventListener('change', function (ev) {
+      var file = ev.target.files && ev.target.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        try {
+          var raw = JSON.parse(String(reader.result));
+          var cfg = normalizeConfig(raw);
+          var ringId = cfg.ring || activeRing().id || 'imported';
+          var existing = state.rings.find(function (r) { return r.id === ringId; });
+          if (!existing) {
+            existing = {
+              id: ringId,
+              name: ringId.charAt(0).toUpperCase() + ringId.slice(1),
+              config: cfg,
+              removal: defaultRemoval(),
+              baseline: null
+            };
+            state.rings.push(existing);
+          } else {
+            existing.config = cfg;
+          }
+          existing.removal = normalizeRemoval(existing.removal, cfg.removeApps);
+          existing.baseline = { config: deepClone(cfg) };
+          state.activeRingId = existing.id;
+          syncFormFromState();
+          showValidation();
+          showView('rings');
+          setStatus('Imported config.json for ring ' + existing.id);
+        } catch (err) {
+          alert('Could not read config.json: ' + err.message);
+        }
+        ev.target.value = '';
+      };
+      reader.readAsText(file);
+    });
+
+    $('importRemoval').addEventListener('change', function (ev) {
+      var file = ev.target.files && ev.target.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        try {
+          var raw = JSON.parse(String(reader.result));
+          var ring = activeRing();
+          ring.removal = normalizeRemoval(raw, []);
+          ring.config.removeApps = (ring.removal.apps || []).map(function (a) { return a.id; });
+          if (!ring.baseline) ring.baseline = {};
+          ring.baseline.removal = deepClone(ring.removal);
+          syncFormFromState();
+          showValidation();
+          showView('uninstalls');
+          setStatus('Imported removal_list.json');
+        } catch (err) {
+          alert('Could not read removal_list.json: ' + err.message);
+        }
+        ev.target.value = '';
+      };
+      reader.readAsText(file);
+    });
+
+    // Expose for node tests
+    window.WingetPatchingGui = {
+      getState: function () { readFormToState(); return deepClone(state); },
+      setState: function (s) { state = s; syncFormFromState(); },
+      validateRing: validateRing,
+      validateStorage: validateStorage,
+      buildExportConfig: function (ring) { return buildExportConfig(ring || activeRing()); },
+      buildExportRemoval: function (ring) { return buildExportRemoval(ring || activeRing()); },
+      buildRmmScript: function (ring) { return buildRmmScript(ring || activeRing()); },
+      normalizeConfig: normalizeConfig,
+      normalizeWeekdays: normalizeWeekdays,
+      defaultConfig: defaultConfig,
+      slugify: slugify,
+      activeRing: activeRing
+    };
+
+    syncFormFromState();
+    showView('updates');
+  })();
+  </script>
+</body>
+</html>

@@ -1,14 +1,19 @@
 ---
-name: winget-autoupdate-deploy
-description: Package, version, and deploy Winget AutoUpdate (WAU + local config) to Windows pilot devices via any endpoint management / RMM tool, GPO, or elevated script. Use when deploying, updating config, pausing, or rolling out rings for winget-autoupdate-deploy/.
+name: winget-patching-deploy
+description: Package, version, and deploy Winget Patching (WAU + local config) to Windows pilot devices via any endpoint management / RMM tool, GPO, or elevated script. Use when deploying, updating config, pausing, or rolling out rings for winget-patching/.
 ---
 
-# Winget AutoUpdate — deploy
+# Winget Patching — deploy
 
 ## Package location
 
-Repo folder: `winget-autoupdate-deploy/`  
-Pin: `winget-autoupdate-deploy/version.json` (WAU MSI URL + SHA256).
+Repo folder: `winget-patching/`  
+Pin: `winget-patching/version.json` (WAU MSI URL + SHA256).
+
+Public raw/config base (examples):
+
+- `https://raw.githubusercontent.com/gryteklut/Public_repo/main/winget-patching/`
+- Config dir: `https://raw.githubusercontent.com/gryteklut/Public_repo/main/winget-patching/config`
 
 ## Version a release
 
@@ -18,7 +23,7 @@ Pin: `winget-autoupdate-deploy/version.json` (WAU MSI URL + SHA256).
 
 ## Deploy install/repair (pilot)
 
-1. Ensure the **entire** `winget-autoupdate-deploy` tree is available on the endpoint when the script runs (zip extract next to the entry script is fine).
+1. Ensure the **entire** `winget-patching` tree is available on the endpoint when the script runs (zip extract next to the entry script is fine).
 2. Run via your endpoint management / RMM tool, GPO, or scheduled script:
    - Windows, SYSTEM, timeout ≥ 1800s for first install.
    - Entry: `scripts/Install-WingetPatching.ps1`
@@ -38,9 +43,10 @@ Pin: `winget-autoupdate-deploy/version.json` (WAU MSI URL + SHA256).
 
 ## Update policy (config only)
 
-1. Edit `config/config.json` only (`excludedApps`, `paused`, `majorLockedApps`, `seriesMaps`, `removeApps`, etc.).
+1. Edit `config/config.json` only (`excludedApps`, `paused`, `majorLockedApps`, `seriesMaps`, `removeApps`, `schedule`, etc.).
 2. Run `scripts/Deploy-WingetPatchingConfig.ps1` (shorter timeout OK).
 3. Confirm `excluded_apps.txt` regenerated under WAU install dir (includes `removeApps` + major-lock/seriesMaps dynamic excludes).
+4. Re-run install/repair when changing `schedule` so the `\WAU\Winget-AutoUpdate` calendar trigger is re-hardened.
 
 ## App removal list
 
@@ -63,5 +69,5 @@ Set `"ring": "pilot"` in config and target devices / sites manually in your mana
 
 ## Notes
 
-- Remote script runs are typically one-shot; weekly updates are local WAU tasks.
+- Remote script runs are typically one-shot; calendar updates are local WAU tasks.
 - Do not claim Windows success without running the test skill’s Windows checklist.

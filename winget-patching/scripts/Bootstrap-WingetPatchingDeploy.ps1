@@ -6,15 +6,18 @@
   Mirrors how an endpoint management / RMM tool would push the package:
   1) Fetch a zip (HTTP(S) URL or local path)
   2) Optionally verify SHA256
-  3) Extract and locate winget-autoupdate-deploy (or version.json root)
+  3) Extract and locate winget-patching (or version.json root)
   4) Run scripts/Install-WingetPatching.ps1 -PackageRoot <root>
   5) Exit with the installer's exit code (0 success, 1 failure, 2 config invalid)
 .EXAMPLE
-  # Pin to a GitHub archive of main (or a tag/commit zip):
-  .\Bootstrap-WingetPatchingDeploy.ps1 -PackageZipUrl 'https://github.com/gryteklut/Public_repo/archive/refs/heads/main.zip'
+  # Pin to a GitHub archive of main (contains winget-patching/):
+  .\Bootstrap-WingetPatchingDeploy.ps1 -PackageZipUrl 'https://github.com/gryteklut/Public_repo/archive/refs/heads/main.zip' -SkipHashCheck
 
   # Local artifact (typical RMM content cache):
-  .\Bootstrap-WingetPatchingDeploy.ps1 -PackageZipUrl 'C:\Cache\winget-autoupdate-deploy.zip' -SkipHashCheck
+  .\Bootstrap-WingetPatchingDeploy.ps1 -PackageZipUrl 'C:\Cache\winget-patching.zip' -SkipHashCheck
+
+  # HTTP(S) zip with optional SHA256 pin:
+  .\Bootstrap-WingetPatchingDeploy.ps1 -PackageZipUrl 'https://example.com/winget-patching.zip' -ExpectedSha256 '<sha256>'
 #>
 [CmdletBinding()]
 param(
@@ -28,7 +31,7 @@ param(
     [switch]$SkipHashCheck,
 
     # Subfolder name inside the zip that contains version.json (default: auto-detect).
-    [string]$PackageFolderName = 'winget-autoupdate-deploy'
+    [string]$PackageFolderName = 'winget-patching'
 )
 
 $ErrorActionPreference = 'Stop'

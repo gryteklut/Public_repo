@@ -6,6 +6,7 @@
   Reinstalls between methods. Records exit code, UI visibility, duration, ARP/files cleanup.
   Writes JSON + Markdown under -ResultsDir.
 #>
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '', Justification = 'Matrix harness progress output')]
 [CmdletBinding()]
 param(
     [string]$PackageRoot = '',

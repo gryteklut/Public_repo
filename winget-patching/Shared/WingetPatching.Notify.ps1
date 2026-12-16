@@ -44,7 +44,7 @@ function Get-WingetPatchingActiveSessionUser {
     try {
         $q = @(qwinsta.exe 2>$null)
         foreach ($line in $q) {
-            # >console  vagrant  1  Active
+            # >console  user  1  Active
             if ($line -match '^\s*>?\s*(console|rdp-tcp#\d+)\s+(\S+)\s+(\d+)\s+Active') {
                 $user = $Matches[2]
                 if ($user -and $user -ne 'USERNAME') {
@@ -100,7 +100,7 @@ function Get-WingetPatchingRemovalNotifySettings {
             foreach ($p in $rn.PSObject.Properties) { $cfg[$p.Name] = $p.Value }
         }
     }
-    # Aliases from Kim's schema sketch
+    # Aliases from schema sketch
     if ($cfg.ContainsKey('notifyTitle') -and -not $cfg.ContainsKey('title')) { $cfg['title'] = $cfg['notifyTitle'] }
     if ($cfg.ContainsKey('notifyMessage') -and -not $cfg.ContainsKey('messageBefore')) { $cfg['messageBefore'] = $cfg['notifyMessage'] }
 
