@@ -1,0 +1,225 @@
+#Requires -Version 5.1
+<#
+.SYNOPSIS
+  Uninstall apps listed in removal_list.json (independent of WAU).
+.DESCRIPTION
+  Silent uninstall with optional English user toast (config.removalNotify).
+  After removal, overlay excluded_apps.txt is refreshed so WAU does not reinstall the apps.
+.NOTES
+  Exit codes: 0 success, 1 failure, 2 invalid list
+#>
+[CmdletBinding(SupportsShouldProcess)]
+param(
+    [string]$PackageRoot = '',
+    [string]$RemovalListPath = ''
+)
+
+$ErrorActionPreference = 'Stop'
+
+$script:InvocationPath = $null
+if ($MyInvocation -and $MyInvocation.MyCommand -and $MyInvocation.MyCommand.Path) {
+    $script:InvocationPath = [string]$MyInvocation.MyCommand.Path
+}
+$script:CommandPath = ''
+if ($PSCommandPath) { $script:CommandPath = [string]$PSCommandPath }
+$script:CapturedScriptRoot = ''
+if ($PSScriptRoot) { $script:CapturedScriptRoot = [string]$PSScriptRoot }
+
+function Write-RemovalLog {
+    param([string]$Message, [string]$Level = 'INFO', [string]$LogPath)
+    $line = '[{0}] [{1}] {2}' -f ([DateTime]::UtcNow.ToString('o')), $Level, $Message
+    Write-Output $line
+    if ($LogPath) {
+        try { Add-Content -LiteralPath $LogPath -Value $line } catch { }
+    }
+}
+
+function Resolve-RemovalPackageRoot {
+    param([string]$Hint)
+    $candidates = @()
+    if ($Hint) { $candidates += $Hint }
+    if ($script:CapturedScriptRoot) {
+        $candidates += $script:CapturedScriptRoot
+        $candidates += (Split-Path -Parent $script:CapturedScriptRoot)
+    }
+    $programData = if ($env:ProgramData) { $env:ProgramData } else { '/tmp/ProgramData' }
+    $candidates += (Join-Path $programData 'WauOverlay')
+    foreach ($c in $candidates) {
+        if ([string]::IsNullOrWhiteSpace($c)) { continue }
+        if ((Test-Path -LiteralPath (Join-Path $c 'version.json')) -or
+            (Test-Path -LiteralPath (Join-Path $c 'removal_list.json')) -or
+            (Test-Path -LiteralPath (Join-Path $c 'Shared\WauOverlay.Config.ps1'))) {
+            return $c
+        }
+    }
+    throw 'Could not locate overlay package root or ProgramData\WauOverlay.'
+}
+
+try {
+    $root = Resolve-RemovalPackageRoot -Hint $PackageRoot
+    $shared = Join-Path $root 'Shared'
+    if (-not (Test-Path -LiteralPath (Join-Path $shared 'WauOverlay.Config.ps1'))) {
+        $parent = Split-Path -Parent $root
+        $shared = Join-Path $parent 'Shared'
+        if (Test-Path -LiteralPath (Join-Path $shared 'WauOverlay.Config.ps1')) { $root = $parent }
+    }
+    . (Join-Path $shared 'WauOverlay.Paths.ps1')
+    . (Join-Path $shared 'WauOverlay.Config.ps1')
+    . (Join-Path $shared 'WauOverlay.SilentUninstall.ps1')
+    $notifyScript = Join-Path $shared 'WauOverlay.Notify.ps1'
+    if (Test-Path -LiteralPath $notifyScript) { . $notifyScript }
+
+    $paths = Get-WauOverlayPathBag
+    New-Item -ItemType Directory -Path $paths.LogDirectory -Force | Out-Null
+    $logPath = Join-Path $paths.LogDirectory 'removal.log'
+
+    if (-not $RemovalListPath) {
+        foreach ($c in @(
+                $paths.RemovalListPath,
+                (Join-Path $root 'removal_list.json'),
+                (Join-Path $root 'config\removal_list.json')
+            )) {
+            if ($c -and (Test-Path -LiteralPath $c)) { $RemovalListPath = $c; break }
+        }
+    }
+    if (-not $RemovalListPath -or -not (Test-Path -LiteralPath $RemovalListPath)) {
+        Write-RemovalLog 'removal_list.json not found' 'ERROR' $logPath
+        exit 2
+    }
+
+    $listObj = Read-WauOverlayJsonFile -Path $RemovalListPath
+    $lv = Test-WauOverlayRemovalList -RemovalList $listObj
+    if (-not $lv.IsValid) {
+        Write-RemovalLog ("removal list invalid: " + ($lv.Errors -join '; ')) 'ERROR' $logPath
+        exit 2
+    }
+    $apps = @($listObj.apps)
+    if ($apps.Count -eq 0) {
+        Write-RemovalLog 'removal list empty; nothing to do' 'INFO' $logPath
+        exit 0
+    }
+
+    $cfg = $null
+    $cfgPath = if (Test-Path -LiteralPath $paths.ConfigPath) { $paths.ConfigPath } elseif (Test-Path -LiteralPath (Join-Path $root 'config\config.json')) { Join-Path $root 'config\config.json' } else { $null }
+    if ($cfgPath) { $cfg = Read-WauOverlayConfig -Path $cfgPath }
+
+    # Keep removed IDs on the WAU blocklist
+    if ($cfg) {
+        $excluded = @(Get-WauOverlayExcludedIds -Config $cfg -RemovalList $listObj)
+        $wauDir = Resolve-WauOverlayWauInstallDir
+        if (Test-Path -LiteralPath $wauDir) {
+            $null = Write-WauOverlayListFile -Path (Join-Path $wauDir 'excluded_apps.txt') -Ids $excluded
+            Write-RemovalLog "Refreshed excluded_apps.txt with removal ids" 'INFO' $logPath
+        }
+    }
+
+    $failures = 0
+    foreach ($app in $apps) {
+        $entry = ConvertTo-WauOverlayHashtable $app
+        $id = [string]$entry.id
+        if ([string]::IsNullOrWhiteSpace($id)) { continue }
+        $displayMatch = ''
+        if ($entry.displayNameMatch) { $displayMatch = [string]$entry.displayNameMatch }
+        $appName = $id
+        if ($displayMatch) {
+            try {
+                $hit = @(Get-WauOverlayArpEntries -DisplayNameMatch $displayMatch | Select-Object -First 1)
+                if ($hit -and $hit[0].DisplayName) { $appName = [string]$hit[0].DisplayName }
+            }
+            catch { }
+        }
+
+        Write-RemovalLog "Processing $id (silent)" 'INFO' $logPath
+        if (-not $PSCmdlet.ShouldProcess($id, 'Silent uninstall')) { continue }
+
+        $notify = $null
+        try {
+            if (Get-Command Get-WauOverlayRemovalNotifySettings -ErrorAction SilentlyContinue) {
+                $notify = Get-WauOverlayRemovalNotifySettings -Config $cfg -AppEntry $entry -AppDisplayName $appName -AppId $id
+                if ($notify.Enabled) {
+                    $n = Send-WauOverlayRemovalNotify -Title $notify.Title -Message $notify.MessageBefore -MessageType 'warning' -TimeoutSeconds 6
+                    Write-RemovalLog "${id}: notify-before method=$($n.Method) ok=$($n.Ok) skipped=$($n.Skipped)" 'INFO' $logPath
+                }
+            }
+        }
+        catch {
+            Write-RemovalLog "${id}: notify-before ignored: $($_.Exception.Message)" 'WARN' $logPath
+        }
+
+        $outcome = $null
+        switch -Regex ($id) {
+            '^Mozilla\.Firefox(\.ESR)?$' {
+                $fid = if ($id -match 'ESR') { 'Mozilla.Firefox.ESR' } else { 'Mozilla.Firefox' }
+                $outcome = Uninstall-WauOverlayFirefoxSilent -Id $fid -LogPath $logPath -TimeoutSeconds 240
+            }
+            '^Adobe\.Acrobat\.Reader' {
+                $outcome = Uninstall-WauOverlayAdobeReaderSilent -Id $id -LogPath $logPath -TimeoutSeconds 360
+            }
+            '^Notepad\+\+\.Notepad\+\+$' {
+                $outcome = Uninstall-WauOverlayGenericSilent -Id $id `
+                    -DisplayNameMatch 'Notepad\+\+' `
+                    -KillProcesses @('notepad++') `
+                    -SilentUninstallRelPaths @('Notepad++\uninstall.exe') `
+                    -SilentArgs @('/S') `
+                    -LogPath $logPath -TimeoutSeconds 180
+            }
+            '^7zip\.7zip$' {
+                $outcome = Uninstall-WauOverlayGenericSilent -Id $id `
+                    -DisplayNameMatch '7-Zip' `
+                    -KillProcesses @('7zFM', '7zG', '7z') `
+                    -SilentUninstallRelPaths @('7-Zip\Uninstall.exe') `
+                    -SilentArgs @('/S') `
+                    -LogPath $logPath -TimeoutSeconds 180
+            }
+            default {
+                $kills = @()
+                if ($entry.killProcesses) { $kills = @($entry.killProcesses | Where-Object { $_ }) }
+                $outcome = Uninstall-WauOverlayGenericSilent -Id $id `
+                    -DisplayNameMatch $displayMatch `
+                    -KillProcesses $kills `
+                    -LogPath $logPath -TimeoutSeconds 240
+            }
+        }
+
+        foreach ($a in @($outcome.Actions)) {
+            Write-RemovalLog "${id}: $a" 'INFO' $logPath
+        }
+        if (@($outcome.UiSeen).Count -gt 0) {
+            Write-RemovalLog "${id}: UI detected: $($outcome.UiSeen -join '; ')" 'ERROR' $logPath
+            $null = Stop-WauOverlayStrayInstallerUi -LogPath $logPath
+            $failures++
+            continue
+        }
+
+        $regLeft = @()
+        if ($displayMatch) { $regLeft = @(Get-WauOverlayArpEntries -DisplayNameMatch $displayMatch) }
+        if ($outcome.Ok -or $regLeft.Count -eq 0) {
+            Write-RemovalLog "$id removed OK (silent)" 'INFO' $logPath
+            try {
+                if ($notify -and $notify.Enabled -and $notify.NotifyAfter -and
+                    (Get-Command Send-WauOverlayRemovalNotify -ErrorAction SilentlyContinue)) {
+                    $n2 = Send-WauOverlayRemovalNotify -Title $notify.Title -Message $notify.MessageAfter -MessageType 'success' -TimeoutSeconds 5
+                    Write-RemovalLog "${id}: notify-after method=$($n2.Method) ok=$($n2.Ok)" 'INFO' $logPath
+                }
+            }
+            catch {
+                Write-RemovalLog "${id}: notify-after ignored: $($_.Exception.Message)" 'WARN' $logPath
+            }
+        }
+        else {
+            $failures++
+            Write-RemovalLog "$id removal incomplete: $($outcome.FailReason)" 'ERROR' $logPath
+        }
+    }
+
+    Write-RemovalLog "Done failures=$failures" 'INFO' $logPath
+    if ($failures -gt 0) { exit 1 }
+    exit 0
+}
+catch {
+    $msg = $_.Exception.Message
+    if ([string]::IsNullOrWhiteSpace($msg)) { $msg = [string]$_ }
+    Write-Output ("[{0}] [ERROR] {1}" -f ([DateTime]::UtcNow.ToString('o')), $msg)
+    Write-Error -Message $msg -ErrorAction Continue
+    exit 1
+}
