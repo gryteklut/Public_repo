@@ -44,7 +44,7 @@ Describe 'WauConfigDeployer config parse' {
         @($cfg.excludedApps) | Should -Not -Contain 'RARLab.WinRAR'
         $cfg.updateMode | Should -Be 'all'
         $cfg.paused | Should -BeFalse
-        [int]$cfg.configVersion | Should -Be 18
+        [int]$cfg.configVersion | Should -Be 19
         $cfg.ContainsKey('removeApps') | Should -BeFalse
         $cfg.ContainsKey('ring') | Should -BeFalse
         $cfg.ContainsKey('lockMajorVersion') | Should -BeFalse
@@ -101,6 +101,13 @@ Describe 'WauConfigDeployer config parse' {
         $ids | Should -Contain 'Adobe.Acrobat.Reader.64-bit'
         $ids | Should -Contain 'XPDP273C0XHQH2'
         $ids | Should -Contain 'Adobe.ExpressPhotos'
+        $rar = @($list.apps | Where-Object { $_.id -eq 'RARLab.WinRAR' })[0]
+        [string]$rar.uninstallExe | Should -Be 'WinRAR\uninstall.exe'
+        @($rar.silentArgs) | Should -Contain '/S'
+        $npp = @($list.apps | Where-Object { $_.id -eq 'Notepad++.Notepad++' })[0]
+        [string]$npp.uninstallExe | Should -Be 'Notepad++\uninstall.exe'
+        $zip = @($list.apps | Where-Object { $_.id -eq '7zip.7zip' })[0]
+        [string]$zip.uninstallExe | Should -Be '7-Zip\Uninstall.exe'
         $ids | Should -Not -Contain 'Microsoft.AppInstaller'
         $ids | Should -Not -Contain 'Microsoft.WindowsAppRuntime*'
         $ids | Should -Not -Contain 'Microsoft.WindowsAppRuntime.1.4'
@@ -141,9 +148,9 @@ Describe 'WauConfigDeployer config parse' {
         $removalIds | Should -Contain 'RARLab.WinRAR'
     }
 
-    It 'sample packageVersion is 0.1.16' {
+    It 'sample packageVersion is 0.1.17' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.16'
+        [string]$ver.packageVersion | Should -Be '0.1.17'
     }
 }
 

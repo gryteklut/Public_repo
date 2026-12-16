@@ -281,24 +281,101 @@ Adobe Acrobat                  MSIX\AdobeAcrobatReaderCoreAp...                 
     }
 }
 
+Describe 'Removal entry behaviour' {
+    BeforeEach {
+        $script:RemainingCalls = 0
+        $script:ToastCount = 0
+        Mock Get-WauConfigDeployerArpEntries { @() }
+        Mock Send-WauConfigDeployerRemovalNotify {
+            $script:ToastCount++
+            [pscustomobject]@{ Method = 'mock'; Ok = $true }
+        }
+    }
+
+    It 'skips an absent app and does not toast' {
+        Mock Get-WauConfigDeployerRemainingInstalls { @() }
+        Mock Uninstall-WauConfigDeployerGenericSilent { throw 'uninstall should not run' }
+        $result = Invoke-WauConfigDeployerRemovalEntry -Entry @{
+            id = 'RARLab.WinRAR'; displayNameMatch = 'WinRAR'; notify = $true
+            uninstallExe = 'WinRAR\uninstall.exe'; silentArgs = @('/S')
+        } -Config @{ removalNotify = @{ enabled = $true } }
+        $result.Status | Should -Be 'skipped'
+        $result.Notified | Should -BeFalse
+        $script:ToastCount | Should -Be 0
+        ($result.Logs.Message -join "`n") | Should -Match 'not installed \(ARP/winget/Appx\); skip'
+    }
+
+    It 'marks a failed uninstall and counts it as failed' {
+        Mock Get-WauConfigDeployerRemainingInstalls { @('ARP:WinRAR') }
+        Mock Uninstall-WauConfigDeployerGenericSilent {
+            [pscustomobject]@{ Ok = $false; Actions = @('winget failed'); UiSeen = @(); FailReason = 'ARP/Appx/winget leftovers' }
+        }
+        $result = Invoke-WauConfigDeployerRemovalEntry -Entry @{
+            id = 'RARLab.WinRAR'; displayNameMatch = 'WinRAR'; notify = $true
+            uninstallExe = 'WinRAR\uninstall.exe'; silentArgs = @('/S'); killProcesses = @('WinRAR')
+        } -Config @{ removalNotify = @{ enabled = $true } }
+        $result.Status | Should -Be 'failed'
+        ($result.Logs.Message -join "`n") | Should -Match 'removal incomplete'
+    }
+
+    It 'passes JSON uninstallExe and silentArgs into the generic uninstall' {
+        Mock Get-WauConfigDeployerRemainingInstalls {
+            $script:RemainingCalls++
+            if ($script:RemainingCalls -eq 1) { return @('ARP:Notepad++') }
+            return @()
+        }
+        Mock Uninstall-WauConfigDeployerGenericSilent {
+            $script:SeenRel = @($SilentUninstallRelPaths)
+            $script:SeenArgs = @($SilentArgs)
+            [pscustomobject]@{ Ok = $true; Actions = @('ran uninstall'); UiSeen = @(); FailReason = $null }
+        }
+        $result = Invoke-WauConfigDeployerRemovalEntry -Entry @{
+            id = 'Notepad++.Notepad++'; displayNameMatch = 'Notepad\+\+'; notify = $false
+            uninstallExe = 'Notepad++\uninstall.exe'; silentArgs = @('/S'); killProcesses = @('notepad++')
+        } -Config @{ removalNotify = @{ enabled = $false } }
+        $result.Status | Should -Be 'removed'
+        $script:SeenRel | Should -Contain 'Notepad++\uninstall.exe'
+        $script:SeenArgs | Should -Contain '/S'
+    }
+
+    It 'sends one success toast when the same product is removed twice' {
+        Mock Get-WauConfigDeployerRemainingInstalls {
+            $script:RemainingCalls++
+            if ($script:RemainingCalls % 2 -eq 1) { return @('winget:Adobe Acrobat') }
+            return @()
+        }
+        Mock Test-WauConfigDeployerLicensedAcrobatPresent { $false }
+        Mock Uninstall-WauConfigDeployerAdobeReaderSilent {
+            [pscustomobject]@{ Ok = $true; Actions = @('removed reader'); UiSeen = @(); FailReason = $null }
+        }
+        $notified = @{}
+        $cfg = @{ removalNotify = @{ enabled = $true } }
+        $first = Invoke-WauConfigDeployerRemovalEntry -Entry @{
+            id = 'Adobe.Acrobat.Reader.64-bit'; displayNameMatch = 'Adobe Acrobat'; notify = $true
+        } -Config $cfg -NotifiedProducts $notified
+        $second = Invoke-WauConfigDeployerRemovalEntry -Entry @{
+            id = 'XPDP273C0XHQH2'; displayNameMatch = 'AdobeAcrobatReaderCoreApp'; notify = $true
+            appxName = 'AdobeAcrobatReaderCoreApp'
+        } -Config $cfg -NotifiedProducts $notified
+        $first.Status | Should -Be 'removed'
+        $second.Status | Should -Be 'removed'
+        $first.Notified | Should -BeTrue
+        $second.Notified | Should -BeFalse
+        $script:ToastCount | Should -Be 1
+        ($second.Logs.Message -join "`n") | Should -Match 'already notified'
+    }
+}
+
 Describe 'Remove-UnwantedApps skip and toast policy' {
-    It 'skips absent apps before uninstall and toasts success or failure after the attempt' {
+    It 'keeps Adobe Reader guards and does not hardcode desktop uninstall dispatch' {
         $scriptPath = Join-Path $script:Root 'scripts/Remove-UnwantedApps.ps1'
         $text = Get-Content -LiteralPath $scriptPath -Raw
-        $text | Should -Match 'not installed \(ARP/winget/Appx\); skip'
-        $text | Should -Match 'Get-WauConfigDeployerRemainingInstalls'
-        $text | Should -Match 'MessageAfter'
-        $text | Should -Match 'MessageFail'
-        $text | Should -Match 'already notified'
-        $text | Should -Match 'Microsoft/Windows'
-        $text | Should -Not -Match 'notify-before'
-        $text | Should -Not -Match 'MessageBefore'
-        $skipIdx = $text.IndexOf('not installed (ARP/winget/Appx); skip')
-        $processIdx = $text.IndexOf('Processing $id (silent)')
-        $uninstallIdx = $text.IndexOf('Uninstall-WauConfigDeployerGenericSilent')
+        $text | Should -Match 'Invoke-WauConfigDeployerRemovalEntry'
+        $text | Should -Not -Match 'Notepad\\\+\\\+\\.Notepad'
+        $text | Should -Not -Match '7zip\\.7zip'
+        $text | Should -Not -Match 'RARLab\\.WinRAR'
         $text | Should -Not -Match 'Uninstall-WauConfigDeployerFirefoxSilent'
         $text | Should -Not -Match 'Mozilla\.Firefox'
-        $text | Should -Not -Match '9NZVDKPMR9RD'
         $silent = Get-Content -LiteralPath (Join-Path $script:Root 'Shared/WauConfigDeployer.SilentUninstall.ps1') -Raw
         $silent | Should -Match 'winget uninstall --id \$Id --exact --silent'
         $silent | Should -Not -Match 'helper\.exe /S'
@@ -307,13 +384,18 @@ Describe 'Remove-UnwantedApps skip and toast policy' {
         $silent | Should -Not -Match '\(\?i\)Adobe\|Acrobat\|ARM'
         $silent | Should -Match 'licensed Acrobat present; skipped Reader removal'
         $silent | Should -Match 'skipped licensed package'
-        $afterIdx = $text.IndexOf('MessageAfter')
-        $failIdx = $text.IndexOf('MessageFail')
-        $skipIdx | Should -BeGreaterThan 0
-        $processIdx | Should -BeGreaterThan $skipIdx
-        $uninstallIdx | Should -BeGreaterThan $processIdx
-        $afterIdx | Should -BeGreaterThan $uninstallIdx
-        $failIdx | Should -BeGreaterThan $uninstallIdx
+        $silent | Should -Match 'ConvertFrom-WauConfigDeployerWingetListJson'
+    }
+
+    It 'does not kill helper or another app from the stray UI killer' {
+        $silent = Get-Content -LiteralPath (Join-Path $script:Root 'Shared/WauConfigDeployer.SilentUninstall.ps1') -Raw
+        $silent | Should -Not -Match "Stop-WauConfigDeployerNamedProcesses -Names @\(\s*'helper'"
+        $start = $silent.IndexOf('function Stop-WauConfigDeployerStrayInstallerUi')
+        $end = $silent.IndexOf('function Invoke-WauConfigDeployerHiddenProcess')
+        $body = $silent.Substring($start, $end - $start)
+        $body | Should -Match 'msiexec'
+        $body | Should -Not -Match "'helper'"
+        $body | Should -Not -Match "'notepad\+\+'"
     }
 
     It 'suppresses Microsoft and Windows package ids and keeps other removal-list notify enabled' {
