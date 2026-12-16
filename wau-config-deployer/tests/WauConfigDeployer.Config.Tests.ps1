@@ -49,6 +49,8 @@ Describe 'WauConfigDeployer config parse' {
         $cfg.ContainsKey('removeApps') | Should -BeFalse
         $raw = Get-Content -LiteralPath (Join-Path $script:Root 'config/config.json') -Raw
         $raw | Should -Not -Match '"removeApps"'
+        Test-Path -LiteralPath (Join-Path $script:Root 'config/excluded_apps.txt') | Should -BeFalse
+        Test-Path -LiteralPath (Join-Path $script:Root 'config/included_apps.txt') | Should -BeFalse
         $removal = Get-WauConfigDeployerRemovalScheduleIntent -Config $cfg
         $removal.Frequency | Should -Be 'weekly'
         $removal.LocalTime | Should -Be '11:00:00'

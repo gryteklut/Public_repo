@@ -18,7 +18,7 @@ The thicker package in this repository (`winget-autoupdate-deploy/`) still exist
 
 ## What operators edit
 
-Edit `config/config.json` for WAU policy and `config/removal_list.json` for uninstalls (no GUI in this package). `removal_list.json` is the only uninstall list. See `config/CONFIG.md`.
+Edit `config/config.json` for WAU policy and `config/removal_list.json` for uninstalls (no GUI in this package). `removal_list.json` is the only uninstall list. Exclusions live only in `excludedApps` (plus `seriesMaps.fromId`). Apply generates the WAU install-dir `excluded_apps.txt` from that JSON. See `config/CONFIG.md`.
 
 Sample policy:
 
