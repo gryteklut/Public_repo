@@ -234,6 +234,20 @@ Describe 'Removal presence and product keys' {
         ($leftLower -join ' ') | Should -Match 'rarlab\.winrar'
     }
 
+    It 'detects licensed Acrobat Pro from winget id or ARP name' {
+        Test-WauConfigDeployerLicensedAcrobatPresent -UseWingetPackages -WingetPackages @(
+            [pscustomobject]@{ Name = 'Adobe Acrobat'; Id = 'Adobe.Acrobat.Pro'; Version = '1'; Source = 'winget'; Line = 'Adobe Acrobat Adobe.Acrobat.Pro' }
+        ) -UseArpEntries -ArpEntries @() | Should -BeTrue
+        Test-WauConfigDeployerLicensedAcrobatPresent -UseWingetPackages -WingetPackages @(
+            [pscustomobject]@{ Name = 'Adobe Acrobat Reader'; Id = 'Adobe.Acrobat.Reader.64-bit'; Version = '1'; Source = 'winget'; Line = 'Adobe Acrobat Reader' }
+        ) -UseArpEntries -ArpEntries @(
+            [pscustomobject]@{ DisplayName = 'Adobe Acrobat (64-bit)' }
+        ) | Should -BeFalse
+        Test-WauConfigDeployerLicensedAcrobatPresent -UseWingetPackages -WingetPackages @() -UseArpEntries -ArpEntries @(
+            [pscustomobject]@{ DisplayName = 'Adobe Acrobat Pro' }
+        ) | Should -BeTrue
+    }
+
     It 'maps WinRAR and classic / Store / MSIX Acrobat Reader product keys' {
         Get-WauConfigDeployerRemovalProductKey -Id 'RARLab.WinRAR' -DisplayNameMatch 'WinRAR' | Should -Be 'RARLab.WinRAR'
         Get-WauConfigDeployerRemovalProductKey -Id 'Adobe.Acrobat.Reader.64-bit' | Should -Be 'Adobe.Acrobat.Reader.64-bit'
@@ -288,6 +302,11 @@ Describe 'Remove-UnwantedApps skip and toast policy' {
         $silent = Get-Content -LiteralPath (Join-Path $script:Root 'Shared/WauConfigDeployer.SilentUninstall.ps1') -Raw
         $silent | Should -Match 'winget uninstall --id \$Id --exact --silent'
         $silent | Should -Not -Match 'helper\.exe /S'
+        $silent | Should -Not -Match 'AdobeDesktopService'
+        $silent | Should -Match '\^Adobe Acrobat Update Task\$'
+        $silent | Should -Not -Match '\(\?i\)Adobe\|Acrobat\|ARM'
+        $silent | Should -Match 'licensed Acrobat present; skipped Reader removal'
+        $silent | Should -Match 'skipped licensed package'
         $afterIdx = $text.IndexOf('MessageAfter')
         $failIdx = $text.IndexOf('MessageFail')
         $skipIdx | Should -BeGreaterThan 0

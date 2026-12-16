@@ -23,7 +23,7 @@ The apply script generates stock WAU files:
 | (install default) | MSI `DISABLEWAUAUTOUPDATE=0` — WAU self-update ON. Apply also sets registry `WAU_DisableAutoUpdate=0`. After a WAU self-update, re-run Apply if the weekday trigger or settings reset. WAU Config Deployer files under `ProgramData\WauConfigDeployer` are unaffected. |
 | `removal_list.json` + `removalSchedule` | Separate task `\WauConfigDeployer\Remove-UnwantedApps`. `frequency` / `localTime` set the calendar trigger. `atLogon`: `true` also starts the task at logon. Sample: weekly Sunday 11:00 plus logon. Weekly does not roll to Monday; logon is the catch-up if Sunday was missed. Apply copies `config.json`; run `Register-RemovalTask.ps1` to rebuild the task. |
 
-## Sample schedules (configVersion 17)
+## Sample schedules (configVersion 18)
 
 ```json
 "schedule": {
@@ -43,7 +43,7 @@ The apply script generates stock WAU files:
 
 Times are device local. Keep both `atLogon` values `true`. Weekly Sunday does not move to Monday; a missed Sunday run catches up at the next boot or logon. After changing `schedule.localTime` or `schedule.atLogon` on a weekly install, run Apply. After changing `removalSchedule`, run Apply then `Register-RemovalTask.ps1`.
 
-## Sample `excludedApps` (configVersion 17)
+## Sample `excludedApps` (configVersion 18)
 
 Stock WAU loads only one exclude source. When `excluded_apps.txt` exists, WAU ignores `config\default_excluded_apps.txt`. The sample therefore copies the WAU 2.12.0 defaults, keeps upstream wildcards, and applies WAU Config Deployer policy:
 
@@ -86,7 +86,7 @@ The removal task searches `winget list` by display name (same idea as `winget li
 
 WinRAR is `RARLab.WinRAR` with `displayNameMatch` / `wingetNameQuery` `WinRAR`.
 
-Win32 Acrobat Reader is `Adobe.Acrobat.Reader.64-bit`. Store/MSIX Reader shows as `MSIX\AdobeAcrobatReaderCoreApp_…` (winget may truncate the id). The sample list uses Store product id `XPDP273C0XHQH2`, Appx name `AdobeAcrobatReaderCoreApp`, and `wingetNameQuery` `AdobeAcrobatReaderCoreAp` so both full and truncated MSIX ids match. Adobe Express Photos is `Adobe.ExpressPhotos` with Appx name `AdobeSystemsIncorporated.AdobePhotoshopExpress`. `Microsoft.AppInstaller` is not on the uninstall list.
+Win32 Acrobat Reader is `Adobe.Acrobat.Reader.64-bit`. Store/MSIX Reader shows as `MSIX\AdobeAcrobatReaderCoreApp_…` (winget may truncate the id). The sample list uses Store product id `XPDP273C0XHQH2`, Appx name `AdobeAcrobatReaderCoreApp`, and `wingetNameQuery` `AdobeAcrobatReaderCoreAp` so both full and truncated MSIX ids match. If Acrobat Pro or Standard is present (`Adobe.Acrobat.Pro`, `Adobe.Acrobat.Standard`, or an ARP name that says Pro or Standard), the task skips Reader removal and logs `licensed Acrobat present; skipped Reader removal`. Adobe Express Photos is `Adobe.ExpressPhotos` with Appx name `AdobeSystemsIncorporated.AdobePhotoshopExpress`. `Microsoft.AppInstaller` is not on the uninstall list.
 
 The SYSTEM scheduled task resolves `winget.exe` from the machine App Installer package under `Program Files\WindowsApps\Microsoft.DesktopAppInstaller_*`, because the per-user WindowsApps alias is not on SYSTEM's PATH. The resolved file must stay under that folder and have a valid Authenticode signature from `O=Microsoft Corporation`. A candidate that fails either check is skipped. If none pass, that app's removal fails and the task continues. Presence before and after uninstall checks ARP (HKLM and loaded user hives), Appx, and remaining winget list matches (including MSIX and id-only rows). If the app is already gone, the task skips that entry with no toast.
 
