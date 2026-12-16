@@ -43,9 +43,9 @@ Primary model: upload **this** bootstrap script to the RMM / endpoint tool and r
 
 1. Copy `scripts/Bootstrap-StockWauOverlay.ps1` from the package.
 2. Edit the operator settings at the top of that file:
-   - `PackageZipUrl` — HTTPS zip URL, local zip path, or local package folder. Default is the public `main` archive (no thinner overlay zip is published yet). Until this change is on `main`, point it at this branch archive if you need the new bootstrap from GitHub: `https://github.com/gryteklut/Public_repo/archive/refs/heads/cursor/wau-overlay-bootstrap-upload-dfeb.zip`
+   - `PackageZipUrl` — HTTPS zip URL, local zip path, or local package folder. Default: `https://github.com/gryteklut/Public_repo/archive/refs/heads/main.zip` (no thinner overlay zip is published; bootstrap still finds `winget-wau-overlay` inside the repo archive).
    - `ExpectedSha256` — optional pin. When set, the zip hash is always checked.
-   - `SkipHashCheck` — default `$true` because branch archives change. Set `$false` and fill `ExpectedSha256` to pin.
+   - `SkipHashCheck` — default `$true` because GitHub branch archives change. Set `$false` and fill `ExpectedSha256` to pin.
 3. Upload the edited script and run it as SYSTEM / Administrator. Timeout ≥ 1800 s on first install (WAU MSI download). No extra arguments are required.
 
 ```powershell
@@ -54,19 +54,11 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Bootstrap-StockWauOver
 
 Command-line values override the top defaults when supplied (`-PackageZipUrl`, `-ExpectedSha256`, `-SkipHashCheck:$false`).
 
-Optional secondary one-liner (only fetches **this same script**, then runs it). Change `PackageZipUrl` inside the downloaded file if the default archive is wrong:
+Optional secondary one-liner (only fetches **this same script** from `main`, then runs it). If the default archive is wrong, edit `PackageZipUrl` in the downloaded file before run, or use upload-and-run instead:
 
 ```powershell
 $u='https://raw.githubusercontent.com/gryteklut/Public_repo/main/winget-wau-overlay/scripts/Bootstrap-StockWauOverlay.ps1'; $f="$env:TEMP\Bootstrap-StockWauOverlay.ps1"; Invoke-WebRequest -Uri $u -OutFile $f -UseBasicParsing; powershell.exe -NoProfile -ExecutionPolicy Bypass -File $f
 ```
-
-Until merge, fetch the same script from this branch instead of `main`:
-
-```powershell
-$u='https://raw.githubusercontent.com/gryteklut/Public_repo/cursor/wau-overlay-bootstrap-upload-dfeb/winget-wau-overlay/scripts/Bootstrap-StockWauOverlay.ps1'; $f="$env:TEMP\Bootstrap-StockWauOverlay.ps1"; Invoke-WebRequest -Uri $u -OutFile $f -UseBasicParsing; powershell.exe -NoProfile -ExecutionPolicy Bypass -File $f
-```
-
-If you use that branch one-liner, also set `PackageZipUrl` at the top of the downloaded script to the matching branch zip, or upload an edited copy.
 
 Local package:
 
