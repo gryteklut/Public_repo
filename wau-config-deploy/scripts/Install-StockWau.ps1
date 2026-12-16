@@ -1,11 +1,11 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Install official Winget-AutoUpdate (WAU) from the upstream MSI, then apply overlay files.
+  Install official Winget-AutoUpdate (WAU) from the upstream MSI, then apply package files.
 .DESCRIPTION
   Downloads the official WAU.msi pinned in version.json (SHA256), stages excluded_apps.txt / included_apps.txt
   next to the MSI (upstream install copies them), runs msiexec with documented properties
-  (including DISABLEWAUAUTOUPDATE=0 so WAU self-update stays on), then overlays lists, pin mods,
+  (including DISABLEWAUAUTOUPDATE=0 so WAU self-update stays on), then writes lists, pin mods,
   and optional weekday adjustment. Does not modify WAU scripts.
   Run as SYSTEM / elevated.
 .NOTES
@@ -42,13 +42,13 @@ try {
         if ($hint) { $bootstrapRoot = Split-Path -Parent $hint }
     }
 
-    . (Join-Path (Join-Path $bootstrapRoot 'Shared') 'WauOverlay.Paths.ps1')
-    . (Join-Path (Join-Path $bootstrapRoot 'Shared') 'WauOverlay.Config.ps1')
+    . (Join-Path (Join-Path $bootstrapRoot 'Shared') 'WauConfigDeploy.Paths.ps1')
+    . (Join-Path (Join-Path $bootstrapRoot 'Shared') 'WauConfigDeploy.Config.ps1')
 
-    $root = Resolve-WauOverlayPackageRoot -PackageRoot $PackageRoot -ScriptRoot $script:CapturedScriptRoot -InvocationPath $script:InvocationPath -CommandPath $script:CommandPath
+    $root = Resolve-WauConfigDeployPackageRoot -PackageRoot $PackageRoot -ScriptRoot $script:CapturedScriptRoot -InvocationPath $script:InvocationPath -CommandPath $script:CommandPath
     $configPath = Join-Path $root 'config\config.json'
-    $config = Read-WauOverlayConfig -Path $configPath
-    $validation = Test-WauOverlayConfig -Config $config
+    $config = Read-WauConfigDeployConfig -Path $configPath
+    $validation = Test-WauConfigDeployConfig -Config $config
     if (-not $validation.IsValid) {
         Write-InstallLog ("Config invalid: " + ($validation.Errors -join '; ')) 'ERROR'
         exit 2
@@ -57,8 +57,8 @@ try {
     $removal = $null
     $removalPath = Join-Path $root 'config\removal_list.json'
     if (Test-Path -LiteralPath $removalPath) {
-        $removal = Read-WauOverlayJsonFile -Path $removalPath
-        $rv = Test-WauOverlayRemovalList -RemovalList $removal
+        $removal = Read-WauConfigDeployJsonFile -Path $removalPath
+        $rv = Test-WauConfigDeployRemovalList -RemovalList $removal
         if (-not $rv.IsValid) {
             Write-InstallLog ("removal_list invalid: " + ($rv.Errors -join '; ')) 'ERROR'
             exit 2
@@ -68,7 +68,7 @@ try {
     if (-not $SkipWauInstall) {
         $ver = Get-Content -LiteralPath (Join-Path $root 'version.json') -Raw | ConvertFrom-Json
         $wau = $ver.wau
-        $stageDir = Join-Path $env:TEMP 'WauOverlay-Msi'
+        $stageDir = Join-Path $env:TEMP 'WauConfigDeploy-Msi'
         New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
         $msiPath = Join-Path $stageDir 'WAU.msi'
 
@@ -83,14 +83,14 @@ try {
             Write-InstallLog "SHA256 OK: $hash"
         }
 
-        $excluded = @(Get-WauOverlayExcludedIds -Config $config)
-        $included = @(Get-WauOverlayIncludedIds -Config $config)
-        $null = Write-WauOverlayListFile -Path (Join-Path $stageDir 'excluded_apps.txt') -Ids $excluded
+        $excluded = @(Get-WauConfigDeployExcludedIds -Config $config)
+        $included = @(Get-WauConfigDeployIncludedIds -Config $config)
+        $null = Write-WauConfigDeployListFile -Path (Join-Path $stageDir 'excluded_apps.txt') -Ids $excluded
         if ($included.Count -gt 0) {
-            $null = Write-WauOverlayListFile -Path (Join-Path $stageDir 'included_apps.txt') -Ids $included
+            $null = Write-WauConfigDeployListFile -Path (Join-Path $stageDir 'included_apps.txt') -Ids $included
         }
 
-        $props = Get-WauOverlayMsiPropertyMap -Config $config
+        $props = Get-WauConfigDeployMsiPropertyMap -Config $config
         $msiArgs = @('/i', "`"$msiPath`"", '/qn')
         foreach ($k in $props.Keys) {
             $msiArgs += ('{0}={1}' -f $k, $props[$k])
@@ -105,15 +105,15 @@ try {
         }
     }
     else {
-        Write-InstallLog 'SkipWauInstall set — overlaying files onto existing WAU'
+        Write-InstallLog 'SkipWauInstall set — applying package files onto existing WAU'
     }
 
-    $apply = Join-Path $root 'scripts\Apply-WauOverlay.ps1'
+    $apply = Join-Path $root 'scripts\Apply-WauConfigDeploy.ps1'
     Write-InstallLog "Running $apply"
     $applyArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $apply, '-PackageRoot', $root)
     $ap = Start-Process -FilePath 'powershell.exe' -ArgumentList $applyArgs -Wait -PassThru -NoNewWindow
     if ($ap.ExitCode -ne 0) {
-        throw "Apply-WauOverlay.ps1 exit $($ap.ExitCode)"
+        throw "Apply-WauConfigDeploy.ps1 exit $($ap.ExitCode)"
     }
 
     $reg = Join-Path $root 'scripts\Register-RemovalTask.ps1'
@@ -124,7 +124,7 @@ try {
         throw "Register-RemovalTask.ps1 exit $($rp.ExitCode)"
     }
 
-    Write-InstallLog 'Stock WAU install + overlay succeeded'
+    Write-InstallLog 'Stock WAU install + WAU Config Deploy apply succeeded'
     exit 0
 }
 catch {

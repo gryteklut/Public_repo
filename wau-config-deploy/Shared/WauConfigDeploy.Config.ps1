@@ -1,12 +1,12 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Parse overlay JSON and emit stock WAU config files (lists, pin mods, MSI properties).
+  Parse WAU Config Deploy JSON and emit stock WAU config files (lists, pin mods, MSI properties).
 .DESCRIPTION
   Safe to unit-test on Linux pwsh. Does not call WAU or rewrite WAU scripts.
 #>
 
-function ConvertTo-WauOverlayHashtable {
+function ConvertTo-WauConfigDeployHashtable {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory, ValueFromPipeline)]
@@ -24,20 +24,20 @@ function ConvertTo-WauOverlayHashtable {
         if ($InputObject -is [pscustomobject]) {
             $h = @{}
             foreach ($p in $InputObject.PSObject.Properties) {
-                $h[$p.Name] = ConvertTo-WauOverlayHashtable $p.Value
+                $h[$p.Name] = ConvertTo-WauConfigDeployHashtable $p.Value
             }
             return $h
         }
         if ($InputObject -is [System.Collections.IEnumerable] -and -not ($InputObject -is [string])) {
             $list = @()
-            foreach ($item in $InputObject) { $list += ,(ConvertTo-WauOverlayHashtable $item) }
+            foreach ($item in $InputObject) { $list += ,(ConvertTo-WauConfigDeployHashtable $item) }
             return $list
         }
         return $InputObject
     }
 }
 
-function ConvertTo-WauOverlayStringList {
+function ConvertTo-WauConfigDeployStringList {
     param($Value)
     if ($null -eq $Value) { return @() }
     if ($Value -is [string]) {
@@ -64,7 +64,7 @@ function ConvertTo-WauOverlayStringList {
     return @($out)
 }
 
-function Read-WauOverlayJsonFile {
+function Read-WauConfigDeployJsonFile {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
@@ -83,16 +83,16 @@ function Read-WauOverlayJsonFile {
     catch {
         throw "JSON parse failed ($Path): $($_.Exception.Message)"
     }
-    return (ConvertTo-WauOverlayHashtable $obj)
+    return (ConvertTo-WauConfigDeployHashtable $obj)
 }
 
-function Read-WauOverlayConfig {
+function Read-WauConfigDeployConfig {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
         [string]$Path
     )
-    $config = Read-WauOverlayJsonFile -Path $Path
+    $config = Read-WauConfigDeployJsonFile -Path $Path
     if ($null -eq $config) {
         throw "Config JSON did not deserialize to an object: $Path"
     }
@@ -136,7 +136,7 @@ function Read-WauOverlayConfig {
     return $config
 }
 
-function Test-WauOverlayConfig {
+function Test-WauConfigDeployConfig {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
@@ -158,12 +158,12 @@ function Test-WauOverlayConfig {
         $errors.Add("updateMode must be 'all' or 'selected'")
     }
     if ("$($Config.updateMode)" -eq 'selected') {
-        $inc = @(ConvertTo-WauOverlayStringList $Config.includedApps)
+        $inc = @(ConvertTo-WauConfigDeployStringList $Config.includedApps)
         if ($inc.Count -eq 0) {
             $errors.Add('updateMode=selected requires at least one includedApps entry')
         }
     }
-    $freq = Get-WauOverlayScheduleIntent -Config $Config
+    $freq = Get-WauConfigDeployScheduleIntent -Config $Config
     if ($freq.Frequency -notin @('daily', 'bidaily', 'weekly', 'biweekly', 'monthly', 'never')) {
         $errors.Add("schedule.frequency must be daily, bidaily, weekly, biweekly, monthly, or never")
     }
@@ -173,7 +173,7 @@ function Test-WauOverlayConfig {
     }
 }
 
-function Get-WauOverlayWeekdayList {
+function Get-WauConfigDeployWeekdayList {
     param($Weekday)
     $allowed = @('Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday')
     $raw = @()
@@ -200,10 +200,10 @@ function Get-WauOverlayWeekdayList {
     return @($out)
 }
 
-function ConvertTo-WauOverlayTimeSpan {
+function ConvertTo-WauConfigDeployTimeSpan {
     <#
     .SYNOPSIS
-      Parse overlay delay values (HH:MM:SS, HH:MM, ISO-8601 PnDTnHnMnS) to TimeSpan.
+      Parse WAU Config Deploy delay values (HH:MM:SS, HH:MM, ISO-8601 PnDTnHnMnS) to TimeSpan.
     #>
     param([string]$Value)
     if ([string]::IsNullOrWhiteSpace($Value)) { return [TimeSpan]::Zero }
@@ -221,18 +221,18 @@ function ConvertTo-WauOverlayTimeSpan {
     return [TimeSpan]::Zero
 }
 
-function ConvertTo-WauOverlayTaskDuration {
+function ConvertTo-WauConfigDeployTaskDuration {
     <#
     .SYNOPSIS
       Task Scheduler RandomDelay / duration must be ISO-8601 (for example PT2H), not HH:MM:SS.
     #>
     param([string]$Value)
-    $ts = ConvertTo-WauOverlayTimeSpan -Value $Value
+    $ts = ConvertTo-WauConfigDeployTimeSpan -Value $Value
     if ($ts.TotalSeconds -le 0) { return 'PT0S' }
     return [System.Xml.XmlConvert]::ToString($ts)
 }
 
-function Get-WauOverlayScheduleIntent {
+function Get-WauConfigDeployScheduleIntent {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
@@ -246,7 +246,7 @@ function Get-WauOverlayScheduleIntent {
     $monthlyWeek = 'Second'
 
     if ($Config.ContainsKey('schedule') -and $Config.schedule) {
-        $s = ConvertTo-WauOverlayHashtable $Config.schedule
+        $s = ConvertTo-WauConfigDeployHashtable $Config.schedule
         if ($s.ContainsKey('frequency') -and $s.frequency) {
             $f = ([string]$s.frequency).ToLowerInvariant()
             switch -Regex ($f) {
@@ -263,7 +263,7 @@ function Get-WauOverlayScheduleIntent {
         if ($s.ContainsKey('atLogon')) {
             $atLogon = [bool]($s.atLogon -in @($true, 1, 'true', 'True'))
         }
-        if ($s.ContainsKey('weekday')) { $weekday = @(Get-WauOverlayWeekdayList $s.weekday) }
+        if ($s.ContainsKey('weekday')) { $weekday = @(Get-WauConfigDeployWeekdayList $s.weekday) }
         if ($s.ContainsKey('monthlyWeek') -and $s.monthlyWeek) { $monthlyWeek = [string]$s.monthlyWeek }
     }
 
@@ -287,7 +287,7 @@ function Get-WauOverlayScheduleIntent {
     }
 }
 
-function Get-WauOverlayRemovalScheduleIntent {
+function Get-WauConfigDeployRemovalScheduleIntent {
     <#
     .SYNOPSIS
       Read removalSchedule for the independent uninstall task.
@@ -307,7 +307,7 @@ function Get-WauOverlayRemovalScheduleIntent {
     $atLogon = $false
 
     if ($Config.ContainsKey('removalSchedule') -and $Config.removalSchedule) {
-        $rs = ConvertTo-WauOverlayHashtable $Config.removalSchedule
+        $rs = ConvertTo-WauConfigDeployHashtable $Config.removalSchedule
         if ($rs.ContainsKey('frequency') -and $rs.frequency) {
             $frequency = ([string]$rs.frequency).ToLowerInvariant()
         }
@@ -315,7 +315,7 @@ function Get-WauOverlayRemovalScheduleIntent {
             $localTime = [string]$rs.localTime
         }
         if ($rs.ContainsKey('weekday') -and $rs.weekday) {
-            $weekday = @(Get-WauOverlayWeekdayList $rs.weekday)[0]
+            $weekday = @(Get-WauConfigDeployWeekdayList $rs.weekday)[0]
         }
         if ($rs.ContainsKey('atLogon')) {
             $atLogon = [bool]($rs.atLogon -in @($true, 1, 'true', 'True'))
@@ -336,13 +336,13 @@ function Get-WauOverlayRemovalScheduleIntent {
     }
 }
 
-function Get-WauOverlayMsiPropertyMap {
+function Get-WauConfigDeployMsiPropertyMap {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
         [hashtable]$Config
     )
-    $intent = Get-WauOverlayScheduleIntent -Config $Config
+    $intent = Get-WauConfigDeployScheduleIntent -Config $Config
     $useWhite = if ("$($Config.updateMode)" -eq 'selected') { '1' } else { '0' }
     $level = [string]$Config.notificationLevel
     if ($level -notin @('Full', 'SuccessOnly', 'ErrorsOnly', 'None')) { $level = 'Full' }
@@ -358,7 +358,7 @@ function Get-WauOverlayMsiPropertyMap {
     }
 }
 
-function Get-WauOverlayRemovalIds {
+function Get-WauConfigDeployRemovalIds {
     param($RemovalList)
     $ids = @()
     if ($null -eq $RemovalList) { return @() }
@@ -385,7 +385,7 @@ function Get-WauOverlayRemovalIds {
     return @($ids | Select-Object -Unique)
 }
 
-function Get-WauOverlayExcludedIds {
+function Get-WauConfigDeployExcludedIds {
     <#
     .SYNOPSIS
       Build WAU excluded_apps.txt from the explicit exclude list plus seriesMaps fromId.
@@ -404,7 +404,7 @@ function Get-WauOverlayExcludedIds {
         if ([string]::IsNullOrWhiteSpace($Id)) { return }
         if (-not $ids.Contains($Id)) { [void]$ids.Add($Id) }
     }
-    foreach ($id in @(ConvertTo-WauOverlayStringList $Config.excludedApps)) { Add-Id $id }
+    foreach ($id in @(ConvertTo-WauConfigDeployStringList $Config.excludedApps)) { Add-Id $id }
 
     foreach ($map in @($Config.seriesMaps)) {
         if ($null -eq $map) { continue }
@@ -420,17 +420,17 @@ function Get-WauOverlayExcludedIds {
     return @($ids)
 }
 
-function Get-WauOverlayIncludedIds {
+function Get-WauConfigDeployIncludedIds {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
         [hashtable]$Config
     )
     if ("$($Config.updateMode)" -ne 'selected') { return @() }
-    return @(ConvertTo-WauOverlayStringList $Config.includedApps)
+    return @(ConvertTo-WauConfigDeployStringList $Config.includedApps)
 }
 
-function Get-WauOverlayPinEntries {
+function Get-WauConfigDeployPinEntries {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
@@ -457,7 +457,7 @@ function Get-WauOverlayPinEntries {
     return @($pins)
 }
 
-function Get-WauOverlayMajorLockEntries {
+function Get-WauConfigDeployMajorLockEntries {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
@@ -489,7 +489,7 @@ function Get-WauOverlayMajorLockEntries {
     return @($locks)
 }
 
-function Write-WauOverlayListFile {
+function Write-WauConfigDeployListFile {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
@@ -506,7 +506,7 @@ function Write-WauOverlayListFile {
     return $Path
 }
 
-function Write-WauOverlayPinMods {
+function Write-WauConfigDeployPinMods {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
@@ -528,7 +528,7 @@ function Write-WauOverlayPinMods {
     return @($written)
 }
 
-function Test-WauOverlayRemovalList {
+function Test-WauConfigDeployRemovalList {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
