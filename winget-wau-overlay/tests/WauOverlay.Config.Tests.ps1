@@ -22,9 +22,27 @@ Describe 'WauOverlay config parse' {
         $v.IsValid | Should -BeTrue
         $cfg.ring | Should -Be 'pilot'
         @($cfg.excludedApps) | Should -Contain 'Git.Git'
+        @($cfg.excludedApps) | Should -Contain 'Brave.Brave*'
+        @($cfg.excludedApps) | Should -Contain 'Google.Chrome*'
+        @($cfg.excludedApps) | Should -Contain 'Microsoft.Edge*'
+        @($cfg.excludedApps) | Should -Contain 'Microsoft.Office'
+        @($cfg.excludedApps) | Should -Contain 'Microsoft.OneDrive'
+        @($cfg.excludedApps) | Should -Contain 'Microsoft.RemoteDesktopClient'
+        @($cfg.excludedApps) | Should -Contain 'Microsoft.WindowsApp'
+        @($cfg.excludedApps) | Should -Contain 'Microsoft.Teams*'
+        @($cfg.excludedApps) | Should -Contain 'Mozilla.Firefox*'
+        @($cfg.excludedApps) | Should -Contain 'Opera.Opera*'
+        @($cfg.excludedApps) | Should -Contain 'KnifMelti.WAU-Settings-GUI'
+        @($cfg.excludedApps) | Should -Contain 'Microsoft.Windows.Terminal'
+        @($cfg.excludedApps) | Should -Not -Contain 'TeamViewer.TeamViewer*'
+        @($cfg.excludedApps) | Should -Not -Contain 'Romanitho.Winget-AutoUpdate'
+        @($cfg.excludedApps) | Should -Not -Contain 'Adobe.Acrobat.Reader.64-bit'
+        @($cfg.excludedApps) | Should -Not -Contain 'Notepad++.Notepad++'
+        @($cfg.excludedApps) | Should -Not -Contain '7zip.7zip'
+        @($cfg.excludedApps) | Should -Not -Contain 'RARLab.WinRAR'
         $cfg.updateMode | Should -Be 'all'
         $cfg.paused | Should -BeFalse
-        [int]$cfg.configVersion | Should -Be 10
+        [int]$cfg.configVersion | Should -Be 11
         $cfg.ContainsKey('removeApps') | Should -BeFalse
         $raw = Get-Content -LiteralPath (Join-Path $script:Root 'config/config.json') -Raw
         $raw | Should -Not -Match '"removeApps"'
@@ -95,9 +113,9 @@ Describe 'WauOverlay config parse' {
         $removalIds | Should -Contain 'RARLab.WinRAR'
     }
 
-    It 'sample packageVersion is 0.1.7' {
+    It 'sample packageVersion is 0.1.8' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.7'
+        [string]$ver.packageVersion | Should -Be '0.1.8'
     }
 }
 
@@ -108,6 +126,13 @@ Describe 'WAU native file generation' {
         $ids = @(Get-WauOverlayExcludedIds -Config $cfg -RemovalList $list)
         $ids | Should -Contain 'Git.Git'
         $ids | Should -Contain 'DominikReichl.KeePass'
+        $ids | Should -Contain 'Microsoft.Windows.Terminal'
+        $ids | Should -Contain 'Microsoft.WindowsApp'
+        $ids | Should -Contain 'Microsoft.RemoteDesktopClient'
+        $ids | Should -Contain 'Mozilla.Firefox*'
+        $ids | Should -Contain 'KnifMelti.WAU-Settings-GUI'
+        $ids | Should -Not -Contain 'TeamViewer.TeamViewer*'
+        $ids | Should -Not -Contain 'Romanitho.Winget-AutoUpdate'
         $ids | Should -Not -Contain 'Mozilla.Firefox'
         $ids | Should -Not -Contain '9NZVDKPMR9RD'
         $ids | Should -Not -Contain 'RARLab.WinRAR'
@@ -123,7 +148,12 @@ Describe 'WAU native file generation' {
         $text = Get-Content -LiteralPath $path -Raw
         $text | Should -Match 'Git\.Git'
         $text | Should -Match 'DominikReichl\.KeePass'
-        $text | Should -Not -Match 'Mozilla\.Firefox'
+        $text | Should -Match 'Mozilla\.Firefox\*'
+        $text | Should -Match 'Microsoft\.WindowsApp'
+        $text | Should -Not -Match 'TeamViewer'
+        $text | Should -Not -Match 'Romanitho\.Winget-AutoUpdate'
+        $text | Should -Not -Match 'RARLab\.WinRAR'
+        $text | Should -Not -Match 'Adobe\.Acrobat'
     }
 
     It 'writes pin argument mods for pinnedApps' {

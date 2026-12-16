@@ -8,7 +8,7 @@ The apply script generates stock WAU files:
 
 | Overlay field | Stock WAU file / setting |
 |---------------|--------------------------|
-| `excludedApps` + `seriesMaps.fromId` | `excluded_apps.txt` (one ID per line). Removal-list IDs are not excluded. |
+| `excludedApps` + `seriesMaps.fromId` | `excluded_apps.txt` (one ID per line). A custom file **replaces** WAU `default_excluded_apps.txt`; it does not merge. Removal-list IDs are not copied in just because they are uninstalled. |
 | `updateMode`: `all` | blacklist mode (`USEWHITELIST=0`) |
 | `updateMode`: `selected` + `includedApps` | `included_apps.txt` (one ID per line) + `USEWHITELIST=1` |
 | `pinnedApps` `{id, version}` | `mods/<id>-arguments.txt` with `--version` |
@@ -21,6 +21,32 @@ The apply script generates stock WAU files:
 | (install default) | MSI `DISABLEWAUAUTOUPDATE=0` — WAU self-update ON. Apply also sets registry `WAU_DisableAutoUpdate=0`. After a WAU self-update, re-run Apply if the weekday trigger or settings reset. Uninstall addon under `ProgramData\WauOverlay` is unaffected. |
 | `removal_list.json` + `removalSchedule` | Separate task `\WauOverlay\Remove-UnwantedApps`. `frequency` / `localTime` set the calendar trigger. `atLogon`: `true` also starts the task at logon. Sample: daily 11:00 plus logon. |
 
+## Sample `excludedApps` (configVersion 11)
+
+Stock WAU loads only one exclude source. When `excluded_apps.txt` exists, WAU ignores `config\default_excluded_apps.txt`. The sample therefore copies the WAU 2.12.0 defaults, keeps upstream wildcards, and applies overlay policy:
+
+```json
+"excludedApps": [
+  "Brave.Brave*",
+  "Google.Chrome*",
+  "Microsoft.Edge*",
+  "Microsoft.Office",
+  "Microsoft.OneDrive",
+  "Microsoft.RemoteDesktopClient",
+  "Microsoft.WindowsApp",
+  "Microsoft.Teams*",
+  "Mozilla.Firefox*",
+  "Opera.Opera*",
+  "KnifMelti.WAU-Settings-GUI",
+  "Git.Git",
+  "Microsoft.Windows.Terminal"
+]
+```
+
+Omit `TeamViewer.TeamViewer*` so TeamViewer stays updatable. Omit `Romanitho.Winget-AutoUpdate` so winget can upgrade WAU; overlay self-update remains ON separately. Keep `KnifMelti.WAU-Settings-GUI`. Keep `Git.Git`. Add `Microsoft.Windows.Terminal`. Add Windows App as `Microsoft.WindowsApp` (winget-pkgs PackageName `Windows App`; this is not the same ID as the older `Microsoft.RemoteDesktopClient`). `seriesMaps` still appends `DominikReichl.KeePass`.
+
+Do not add Acrobat, Express Photos, Notepad++, 7-Zip, or WinRAR to `excludedApps` just because they are on `removal_list.json`.
+
 ## Major locks
 
 Stock WAU has no dedicated major-lock engine. This overlay maps the existing fields as far as WAU files allow:
@@ -31,7 +57,7 @@ Stock WAU has no dedicated major-lock engine. This overlay maps the existing fie
 
 ## Uninstall list (`removal_list.json`)
 
-Maintain uninstalls only in `config/removal_list.json`. Add or remove an app there, then Apply. The removal task reads `removal_list.json` and does not read a `removeApps` list from `config.json`. Those IDs are not written to `excluded_apps.txt`.
+Maintain uninstalls only in `config/removal_list.json`. Add or remove an app there, then Apply. The removal task reads `removal_list.json` and does not read a `removeApps` list from `config.json`. Uninstall-list membership does not write an ID to `excluded_apps.txt`. Firefox ids that match the copied WAU default `Mozilla.Firefox*` are still skipped for updates.
 
 The removal task searches `winget list` by display name (same idea as `winget list | Select-String 'firefox'`) and uninstalls **every** matching ID, not only the first hit. Store Firefox on a typical PC shows Name `Mozilla Firefox` and an ID like `MSIX\Mozilla.Firefox_162.0.1.0_x64__n80bbvh6b1yt2`. Classic Firefox is `Mozilla.Firefox`. The sample list includes both, plus Store product id `9NZVDKPMR9RD`. After winget, remaining Appx packages are removed for all users.
 
