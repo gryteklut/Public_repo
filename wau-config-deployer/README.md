@@ -63,6 +63,8 @@ Run elevated (SYSTEM or Administrator). Timeout ≥ 1800 s on first install (WAU
 - Also accepts a local zip path or a local package folder.
 - `ExpectedSha256` — optional pin. When set, the zip hash is always checked.
 - `SkipHashCheck` — default `$true` because GitHub branch archives change. Set `$false` and fill `ExpectedSha256` to pin.
+- No release zip is published. For production, build your own zip of `wau-config-deployer/` with your config, host it, point `PackageZipUrl` at it, and set `ExpectedSha256`.
+- Work folders are `ProgramData\WauConfigDeployer-Bootstrap\<guid>` and `ProgramData\WauConfigDeployer\staging\<guid>`. Both are reset to SYSTEM/Administrators-only write access on each run.
 
 **Remote one-liner.** Downloads only `Bootstrap-WauConfigDeployer.ps1` from `Public_repo` `main`, then runs it. The one-liner does not pass `PackageZipUrl`; the script uses the top default.
 
@@ -155,5 +157,5 @@ Parser and PSScriptAnalyzer are the minimum checks. Pester covers config parse, 
 - WAU self-update is enabled at install (`DISABLEWAUAUTOUPDATE=0`). `Apply-WauConfigDeployer.ps1` also sets registry `WAU_DisableAutoUpdate=0` on machines that were previously installed with self-update off.
 - After a WAU self-update, the MSI may restore WAU's default Tuesday task. Re-run `Apply-WauConfigDeployer.ps1` if the weekday trigger or other package settings reset. Pin files in `mods` and list files are kept by WAU on upgrade. WAU Config Deployer files under `ProgramData\WauConfigDeployer` are unaffected.
 - Re-run `Apply-WauConfigDeployer.ps1` after editing JSON. Change uninstall apps in `removal_list.json` only; `config.json` has no `removeApps` list.
-- Package version **0.1.17** (`version.json`); sample `configVersion` is **19**.
+- Package version **0.1.18** (`version.json`); sample `configVersion` is **20**.
 - First removal run can be started with `Remove-UnwantedApps.ps1`; the scheduled task repeats it on `removalSchedule`. Re-run `Register-RemovalTask.ps1` after changing that schedule. `atLogon`: true registers both the calendar trigger and an at-logon trigger. Weekly Sunday does not roll to Monday; logon is the catch-up if that Sunday run was missed. On machines that already have this package, Apply updates the WAU Sunday 11:30 trigger, keeps `schedule.atLogon` true, and sets `WAU_UpdatesAtLogon=1`; `Register-RemovalTask.ps1` is still required so the removal task picks up weekly Sunday 11:00 plus logon.

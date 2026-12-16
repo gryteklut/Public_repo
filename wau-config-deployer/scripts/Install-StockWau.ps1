@@ -68,8 +68,11 @@ try {
     if (-not $SkipWauInstall) {
         $ver = Get-Content -LiteralPath (Join-Path $root 'version.json') -Raw | ConvertFrom-Json
         $wau = $ver.wau
-        $stageDir = Join-Path $env:TEMP 'WauConfigDeployer-Msi'
-        New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
+        $policyRoot = (Get-WauConfigDeployerPathBag).PolicyRoot
+        New-WauConfigDeployerSecureDirectory -Path $policyRoot
+        New-WauConfigDeployerSecureDirectory -Path (Join-Path $policyRoot 'staging') -Empty
+        $stageDir = Join-Path $policyRoot ('staging\' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $stageDir | Out-Null
         $msiPath = Join-Path $stageDir 'WAU.msi'
 
         if ($PSCmdlet.ShouldProcess($wau.msiUrl, 'Download official WAU MSI')) {
