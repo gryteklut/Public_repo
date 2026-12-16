@@ -255,24 +255,20 @@ function Send-WauConfigDeployerWauToast {
     return [pscustomobject]@{ Ok = $true; Method = 'wau'; Detail = "notif.xml + $($task.TaskPath)$($task.TaskName)" }
 }
 
-function Send-WauConfigDeployerUserTaskToast {
-    <#
-    .SYNOPSIS
-      One-shot scheduled task that runs toast code as the interactive user.
-    #>
+function ConvertTo-WauConfigDeployerXmlText {
+    param([string]$Text)
+    if ($null -eq $Text) { return '' }
+    return ($Text -replace '&', '&amp;' -replace '<', '&lt;' -replace '>', '&gt;' -replace '"', '&quot;')
+}
+
+function New-WauConfigDeployerUserTaskToastScript {
     param(
         [Parameter(Mandatory)][string]$Title,
-        [Parameter(Mandatory)][string]$Message,
-        [int]$TimeoutSeconds = 12
+        [Parameter(Mandatory)][string]$Message
     )
-    $user = Get-WauConfigDeployerActiveSessionUser
-    if (-not $user) {
-        return [pscustomobject]@{ Ok = $false; Method = 'usertask'; Detail = 'no interactive user' }
-    }
-    $tmpPs1 = Join-Path $env:TEMP ("wp-toast-{0}.ps1" -f [guid]::NewGuid().ToString('N'))
-    $titleEsc = $Title.Replace("'", "''")
-    $msgEsc = $Message.Replace("'", "''")
-    $script = @"
+    $titleEsc = ConvertTo-WauConfigDeployerXmlText -Text $Title
+    $msgEsc = ConvertTo-WauConfigDeployerXmlText -Text $Message
+    return @"
 [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
 [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
 `$xml = @'
@@ -292,6 +288,24 @@ function Send-WauConfigDeployerUserTaskToast {
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('Windows.SystemToast.WAU.Notification').Show(`$toast)
 Start-Sleep -Seconds 2
 "@
+}
+
+function Send-WauConfigDeployerUserTaskToast {
+    <#
+    .SYNOPSIS
+      One-shot scheduled task that runs toast code as the interactive user.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$Title,
+        [Parameter(Mandatory)][string]$Message,
+        [int]$TimeoutSeconds = 12
+    )
+    $user = Get-WauConfigDeployerActiveSessionUser
+    if (-not $user) {
+        return [pscustomobject]@{ Ok = $false; Method = 'usertask'; Detail = 'no interactive user' }
+    }
+    $tmpPs1 = Join-Path $env:TEMP ("wp-toast-{0}.ps1" -f [guid]::NewGuid().ToString('N'))
+    $script = New-WauConfigDeployerUserTaskToastScript -Title $Title -Message $Message
     try {
         [System.IO.File]::WriteAllText($tmpPs1, $script, [System.Text.UTF8Encoding]::new($false))
         $taskName = 'WP-RemovalNotify-' + [guid]::NewGuid().ToString('N').Substring(0, 8)

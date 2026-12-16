@@ -124,6 +124,8 @@ try {
     $failures = 0
     $notifiedProducts = @{}
     foreach ($app in $apps) {
+      $id = ''
+      try {
         $entry = ConvertTo-WauConfigDeployerHashtable $app
         $id = [string]$entry.id
         if ([string]::IsNullOrWhiteSpace($id)) { continue }
@@ -168,7 +170,7 @@ try {
         $outcome = $null
         switch -Regex ($id) {
             '^(?i)Adobe\.Acrobat\.Reader' {
-                $outcome = Uninstall-WauConfigDeployerAdobeReaderSilent -Id $id -LogPath $logPath -TimeoutSeconds 360
+                $outcome = Uninstall-WauConfigDeployerAdobeReaderSilent -Id $id -TimeoutSeconds 360
             }
             '^(?i)(XPDP273C0XHQH2|MSIX\\AdobeAcrobatReaderCoreApp)' {
                 $outcome = Uninstall-WauConfigDeployerStoreMsixSilent -Id $id `
@@ -177,7 +179,7 @@ try {
                     -PackageFamilyName $(if ($pkgFamily) { $pkgFamily } else { 'AdobeAcrobatReaderCoreApp_33qsgwvbcw8mw' }) `
                     -NameQuery $(if ($nameQuery) { $nameQuery } else { 'AdobeAcrobatReaderCoreAp' }) `
                     -KillProcesses @('AcroRd32', 'Acrobat') `
-                    -LogPath $logPath -TimeoutSeconds 240
+                    -TimeoutSeconds 240
             }
             '^(?i)Notepad\+\+\.Notepad\+\+$' {
                 $outcome = Uninstall-WauConfigDeployerGenericSilent -Id $id `
@@ -186,7 +188,7 @@ try {
                     -SilentUninstallRelPaths @('Notepad++\uninstall.exe') `
                     -SilentArgs @('/S') `
                     -NameQuery 'Notepad++' `
-                    -LogPath $logPath -TimeoutSeconds 180
+                    -TimeoutSeconds 180
             }
             '^(?i)7zip\.7zip$' {
                 $outcome = Uninstall-WauConfigDeployerGenericSilent -Id $id `
@@ -195,7 +197,7 @@ try {
                     -SilentUninstallRelPaths @('7-Zip\Uninstall.exe') `
                     -SilentArgs @('/S') `
                     -NameQuery '7-Zip' `
-                    -LogPath $logPath -TimeoutSeconds 180
+                    -TimeoutSeconds 180
             }
             '^(?i)RARLab\.WinRAR$' {
                 $outcome = Uninstall-WauConfigDeployerGenericSilent -Id $id `
@@ -204,7 +206,7 @@ try {
                     -SilentUninstallRelPaths @('WinRAR\uninstall.exe') `
                     -SilentArgs @('/S') `
                     -NameQuery 'WinRAR' `
-                    -LogPath $logPath -TimeoutSeconds 180
+                    -TimeoutSeconds 180
             }
             default {
                 $kills = @()
@@ -216,7 +218,7 @@ try {
                         -PackageFamilyName $pkgFamily `
                         -NameQuery $nameQuery `
                         -KillProcesses $kills `
-                        -LogPath $logPath -TimeoutSeconds 240
+                        -TimeoutSeconds 240
                 }
                 else {
                     $outcome = Uninstall-WauConfigDeployerGenericSilent -Id $id `
@@ -225,7 +227,7 @@ try {
                         -AppxName $appxName `
                         -PackageFamilyName $pkgFamily `
                         -NameQuery $nameQuery `
-                        -LogPath $logPath -TimeoutSeconds 240
+                        -TimeoutSeconds 240
                 }
             }
         }
@@ -235,7 +237,7 @@ try {
         }
         if (@($outcome.UiSeen).Count -gt 0) {
             Write-RemovalLog "${id}: UI detected: $($outcome.UiSeen -join '; ')" 'ERROR' $logPath
-            $null = Stop-WauConfigDeployerStrayInstallerUi -LogPath $logPath
+            $null = Stop-WauConfigDeployerStrayInstallerUi
         }
 
         $left = @(Get-WauConfigDeployerRemainingInstalls -Id $id -DisplayNameMatch $displayMatch -AppxName $appxName -PackageFamilyName $pkgFamily -NameQuery $nameQuery)
@@ -271,6 +273,12 @@ try {
         catch {
             Write-RemovalLog "${id}: notify ignored: $($_.Exception.Message)" 'WARN' $logPath
         }
+      }
+      catch {
+        $failures++
+        $label = if ($id) { $id } else { 'removal entry' }
+        Write-RemovalLog "${label}: $($_.Exception.Message)" 'ERROR' $logPath
+      }
     }
 
     Write-RemovalLog "Done failures=$failures" 'INFO' $logPath

@@ -113,6 +113,94 @@ Describe 'SYSTEM winget path candidates' {
         $c = @(Get-WauConfigDeployerWingetCandidatePaths)
         ($c -join "`n") | Should -Match 'DesktopAppInstaller|WindowsApps\\winget\.exe|WindowsApps/winget\.exe'
     }
+
+    It 'does not include user-profile winget candidates' {
+        $c = @(Get-WauConfigDeployerWingetCandidatePaths)
+        @($c | Where-Object { $_ -match '(?i)(\\Users\\|LOCALAPPDATA|AppData\\Local\\Microsoft\\WindowsApps)' }).Count | Should -Be 0
+    }
+
+    It 'accepts a Microsoft-signed App Installer winget path' {
+        $prev = $env:ProgramFiles
+        $env:ProgramFiles = 'C:\Program Files'
+        $path = 'C:\Program Files\WindowsApps\Microsoft.DesktopAppInstaller_1.0.0.0_x64__8wekyb3d8bbwe\winget.exe'
+        Mock Test-Path { $true }
+        Mock Get-WauConfigDeployerWingetSignature {
+            [pscustomobject]@{
+                Status            = 'Valid'
+                SignerCertificate = [pscustomobject]@{ Subject = 'CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US' }
+            }
+        }
+        try {
+            $trust = Test-WauConfigDeployerTrustedWingetBinary -Path $path
+            $trust.Ok | Should -BeTrue
+        }
+        finally { $env:ProgramFiles = $prev }
+    }
+
+    It 'rejects a winget path outside the machine App Installer folder' {
+        $prev = $env:ProgramFiles
+        $env:ProgramFiles = 'C:\Program Files'
+        $path = 'C:\Users\Public\winget.exe'
+        Mock Test-Path { $true }
+        try {
+            $trust = Test-WauConfigDeployerTrustedWingetBinary -Path $path
+            $trust.Ok | Should -BeFalse
+            $trust.Reason | Should -Match 'DesktopAppInstaller'
+        }
+        finally { $env:ProgramFiles = $prev }
+    }
+
+    It 'rejects an App Installer winget path whose signature is not Microsoft' {
+        $prev = $env:ProgramFiles
+        $env:ProgramFiles = 'C:\Program Files'
+        $path = 'C:\Program Files\WindowsApps\Microsoft.DesktopAppInstaller_1.0.0.0_x64__8wekyb3d8bbwe\winget.exe'
+        Mock Test-Path { $true }
+        Mock Get-WauConfigDeployerWingetSignature {
+            [pscustomobject]@{
+                Status            = 'Valid'
+                SignerCertificate = [pscustomobject]@{ Subject = 'CN=Contoso, O=Contoso Ltd' }
+            }
+        }
+        try {
+            $trust = Test-WauConfigDeployerTrustedWingetBinary -Path $path
+            $trust.Ok | Should -BeFalse
+            $trust.Reason | Should -Match 'signature'
+        }
+        finally { $env:ProgramFiles = $prev }
+    }
+
+    It 'skips untrusted winget candidates and returns the first trusted path' {
+        $prev = $env:ProgramFiles
+        $env:ProgramFiles = 'C:\Program Files'
+        $bad = 'C:\Users\Public\winget.exe'
+        $good = 'C:\Program Files\WindowsApps\Microsoft.DesktopAppInstaller_1.0.0.0_x64__8wekyb3d8bbwe\winget.exe'
+        Mock Get-WauConfigDeployerWingetCandidatePaths { @($bad, $good) }
+        Mock Get-Command { $null } -ParameterFilter { $Name -eq 'winget.exe' }
+        Mock Test-Path { $true }
+        Mock Get-WauConfigDeployerWingetSignature {
+            [pscustomobject]@{
+                Status            = 'Valid'
+                SignerCertificate = [pscustomobject]@{ Subject = 'CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US' }
+            }
+        }
+        try {
+            Get-WauConfigDeployerWingetPath 3>$null | Should -Be $good
+        }
+        finally { $env:ProgramFiles = $prev }
+    }
+
+    It 'returns no winget path when every candidate fails verification' {
+        $prev = $env:ProgramFiles
+        $env:ProgramFiles = 'C:\Program Files'
+        $bad = 'C:\Users\Public\winget.exe'
+        Mock Get-WauConfigDeployerWingetCandidatePaths { @($bad) }
+        Mock Get-Command { $null } -ParameterFilter { $Name -eq 'winget.exe' }
+        Mock Test-Path { $true }
+        try {
+            Get-WauConfigDeployerWingetPath 3>$null | Should -BeNullOrEmpty
+        }
+        finally { $env:ProgramFiles = $prev }
+    }
 }
 
 Describe 'Removal presence and product keys' {
@@ -226,5 +314,12 @@ Describe 'Remove-UnwantedApps skip and toast policy' {
         $ms = Get-WauConfigDeployerRemovalNotifySettings -Config @{ removalNotify = @{ enabled = $true } } -AppEntry @{ notify = $true } -AppDisplayName 'Microsoft Edge' -AppId 'Microsoft.Edge'
         $ms.Enabled | Should -BeFalse
         $ms.Suppressed | Should -BeTrue
+    }
+
+    It 'XML-escapes user-task toast text and keeps apostrophes' {
+        $script = New-WauConfigDeployerUserTaskToastScript -Title "A&B's App" -Message 'Removed from your computer'
+        $script | Should -Match ([regex]::Escape("<text>A&amp;B's App</text>"))
+        $script | Should -Not -Match "A&B''s App"
+        $script | Should -Not -Match ([regex]::Escape("<text>A&B's App</text>"))
     }
 }

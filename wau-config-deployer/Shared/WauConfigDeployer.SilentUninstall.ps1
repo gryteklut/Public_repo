@@ -90,7 +90,6 @@ function Get-WauConfigDeployerVisibleUninstallerWindows {
 }
 
 function Stop-WauConfigDeployerStrayInstallerUi {
-    param([string]$LogPath = '')
     $killed = @()
     foreach ($p in @(Get-WauConfigDeployerVisibleUninstallerWindows)) {
         try {
@@ -117,8 +116,7 @@ function Invoke-WauConfigDeployerHiddenProcess {
     param(
         [Parameter(Mandatory)][string]$FilePath,
         [string[]]$ArgumentList = @(),
-        [int]$TimeoutSeconds = 180,
-        [string]$LogPath = ''
+        [int]$TimeoutSeconds = 180
     )
     if (-not (Test-Path -LiteralPath $FilePath)) {
         return [pscustomobject]@{
@@ -139,7 +137,7 @@ function Invoke-WauConfigDeployerHiddenProcess {
         }
         if ((Get-Date) -ge $deadline) {
             try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch { }
-            $stray = Stop-WauConfigDeployerStrayInstallerUi -LogPath $LogPath
+            $stray = Stop-WauConfigDeployerStrayInstallerUi
             $sw.Stop()
             return [pscustomobject]@{
                 ExitCode        = -9
@@ -220,7 +218,7 @@ function Test-WauConfigDeployerPackageIdEquals {
 function Get-WauConfigDeployerWingetCandidatePaths {
     <#
     .SYNOPSIS
-      Known winget.exe locations that SYSTEM can execute. User WindowsApps aliases are last.
+      Known winget.exe locations that SYSTEM can execute from the machine App Installer package.
     #>
     $paths = New-Object System.Collections.Generic.List[string]
     function Add-WingetCandidate([string]$Path) {
@@ -269,20 +267,55 @@ function Get-WauConfigDeployerWingetCandidatePaths {
     Add-WingetCandidate ('{0}\Microsoft.DesktopAppInstaller_*_x64__8wekyb3d8bbwe\winget.exe' -f $windowsApps)
     Add-WingetCandidate ('{0}\Microsoft.DesktopAppInstaller_*_x64__8wekyb3d8bbwe\AppInstallerCLI.exe' -f $windowsApps)
 
-    if ($env:LOCALAPPDATA) {
-        Add-WingetCandidate ('{0}\Microsoft\WindowsApps\winget.exe' -f $env:LOCALAPPDATA.TrimEnd('\', '/'))
+    return @($paths)
+}
+
+function Get-WauConfigDeployerWingetSignature {
+    param([Parameter(Mandatory)][string]$FilePath)
+    if (-not (Get-Command Get-AuthenticodeSignature -ErrorAction SilentlyContinue)) {
+        return [pscustomobject]@{ Status = 'NotSupported'; SignerCertificate = $null }
     }
+    return Get-AuthenticodeSignature -FilePath $FilePath -ErrorAction Stop
+}
+
+function Test-WauConfigDeployerTrustedWingetBinary {
+    <#
+    .SYNOPSIS
+      True only for a Microsoft-signed winget under the machine App Installer package.
+    #>
+    param([string]$Path)
+    if ([string]::IsNullOrWhiteSpace($Path) -or -not (Test-Path -LiteralPath $Path)) {
+        return [pscustomobject]@{ Ok = $false; Reason = 'missing' }
+    }
+    $programFiles = ${env:ProgramFiles}
+    if ([string]::IsNullOrWhiteSpace($programFiles)) { $programFiles = 'C:\Program Files' }
+    $full = $Path
     try {
-        $usersRoot = 'C:\Users'
-        if (Test-Path -LiteralPath $usersRoot) {
-            Get-ChildItem -LiteralPath $usersRoot -Directory -ErrorAction SilentlyContinue | ForEach-Object {
-                Add-WingetCandidate ('{0}\AppData\Local\Microsoft\WindowsApps\winget.exe' -f $_.FullName)
-            }
+        $resolved = [string](Resolve-Path -LiteralPath $Path -ErrorAction Stop).Path
+        if ($resolved) { $full = $resolved }
+    }
+    catch {
+        if ($Path -notmatch '^[A-Za-z]:[\\/]') {
+            try { $full = [System.IO.Path]::GetFullPath($Path) } catch { $full = $Path }
         }
     }
-    catch { }
-
-    return @($paths)
+    $normalized = ($full -replace '/', '\').TrimEnd('\')
+    $prefix = (($programFiles.TrimEnd('\', '/') + '\WindowsApps\Microsoft.DesktopAppInstaller_') -replace '/', '\')
+    if (-not $normalized.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
+        return [pscustomobject]@{ Ok = $false; Reason = 'path is not under Program Files\WindowsApps\Microsoft.DesktopAppInstaller_*' }
+    }
+    try {
+        $sig = Get-WauConfigDeployerWingetSignature -FilePath $Path
+    }
+    catch {
+        return [pscustomobject]@{ Ok = $false; Reason = "signature check failed: $($_.Exception.Message)" }
+    }
+    $subject = ''
+    if ($sig.SignerCertificate) { $subject = [string]$sig.SignerCertificate.Subject }
+    if ([string]$sig.Status -ne 'Valid' -or $subject -notlike '*O=Microsoft Corporation*') {
+        return [pscustomobject]@{ Ok = $false; Reason = ("signature Status={0} Subject={1}" -f $sig.Status, $subject) }
+    }
+    return [pscustomobject]@{ Ok = $true; Reason = $null }
 }
 
 function Get-WauConfigDeployerWingetPath {
@@ -290,13 +323,16 @@ function Get-WauConfigDeployerWingetPath {
     .SYNOPSIS
       Absolute winget path. SYSTEM scheduled tasks cannot rely on the user execution alias.
     #>
-    foreach ($c in @(Get-WauConfigDeployerWingetCandidatePaths)) {
-        if ($c -and (Test-Path -LiteralPath $c)) { return $c }
-    }
+    $candidates = @(Get-WauConfigDeployerWingetCandidatePaths)
     $cmd = Get-Command winget.exe -ErrorAction SilentlyContinue
-    if ($cmd -and $cmd.Source -and (Test-Path -LiteralPath $cmd.Source)) {
-        return [string]$cmd.Source
+    if ($cmd -and $cmd.Source) { $candidates += [string]$cmd.Source }
+    foreach ($c in $candidates) {
+        if (-not $c -or -not (Test-Path -LiteralPath $c)) { continue }
+        $trust = Test-WauConfigDeployerTrustedWingetBinary -Path $c
+        if ($trust.Ok) { return $c }
+        Write-Warning ("Skipping winget candidate {0}: {1}" -f $c, $trust.Reason)
     }
+    Write-Warning 'No trusted machine App Installer winget.exe found'
     return $null
 }
 
@@ -553,7 +589,6 @@ function Get-WauConfigDeployerAppxPackages {
     return @($pkgs | Where-Object {
             $n = [string]$_.Name
             $fam = [string]$_.PackageFamilyName
-            $full = [string]$_.PackageFullName
             ($Name -and ($n -eq $Name)) -or
             ($PackageFamilyName -and ($fam -eq $PackageFamilyName)) -or
             ($plain -and ($n -match [regex]::Escape($plain) -or $fam -match [regex]::Escape($plain))) -or
@@ -742,8 +777,7 @@ function Invoke-WauConfigDeployerSilentWingetUninstall {
         [Parameter(Mandatory)][string]$Id,
         [string]$Scope = '',
         [string]$Source = '',
-        [int]$TimeoutSeconds = 240,
-        [string]$LogPath = ''
+        [int]$TimeoutSeconds = 240
     )
     $winget = Get-WauConfigDeployerWingetPath
     if (-not $winget) {
@@ -825,30 +859,29 @@ function Uninstall-WauConfigDeployerWingetListMatches {
     #>
     param(
         [Parameter(Mandatory)][string]$Query,
-        [int]$TimeoutSeconds = 240,
-        [string]$LogPath = ''
+        [int]$TimeoutSeconds = 240
     )
     $actions = New-Object System.Collections.ArrayList
     $uiAny = New-Object System.Collections.ArrayList
-    $matches = @(Find-WauConfigDeployerWingetListMatches -Query $Query)
-    [void]$actions.Add(("winget list search '{0}' hits={1}" -f $Query, $matches.Count))
-    foreach ($m in $matches) {
+    $hits = @(Find-WauConfigDeployerWingetListMatches -Query $Query)
+    [void]$actions.Add(("winget list search '{0}' hits={1}" -f $Query, $hits.Count))
+    foreach ($m in $hits) {
         $src = [string]$m.Source
-        if (Test-WauConfigDeployerStoreProductId -Id $m.Id -and -not $src) { $src = 'msstore' }
+        if ((Test-WauConfigDeployerStoreProductId -Id $m.Id) -and -not $src) { $src = 'msstore' }
         [void]$actions.Add(("winget uninstall --id {0} (name={1})" -f $m.Id, $m.Name))
-        $wg = Invoke-WauConfigDeployerSilentWingetUninstall -Id $m.Id -Source $src -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+        $wg = Invoke-WauConfigDeployerSilentWingetUninstall -Id $m.Id -Source $src -TimeoutSeconds $TimeoutSeconds
         foreach ($u in @($wg.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
         [void]$actions.Add(("winget {0} exit={1} ui={2} err={3}" -f $m.Id, $wg.ExitCode, (($wg.UiSeen) -join ';'), $wg.Error))
         if ($wg.TimedOut -or (@($wg.UiSeen).Count -gt 0)) {
             $null = Stop-WauConfigDeployerStrayInstallerUi
             return [pscustomobject]@{
                 Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray())
-                FailReason = 'UI or timeout on winget list uninstall'; Matches = $matches
+                FailReason = 'UI or timeout on winget list uninstall'; Matches = $hits
             }
         }
     }
     return [pscustomobject]@{
-        Ok = $true; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = $null; Matches = $matches
+        Ok = $true; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = $null; Matches = $hits
     }
 }
 
@@ -864,7 +897,6 @@ function Uninstall-WauConfigDeployerStoreMsixSilent {
         [string]$PackageFamilyName = '',
         [string]$NameQuery = '',
         [string[]]$KillProcesses = @(),
-        [string]$LogPath = '',
         [int]$TimeoutSeconds = 180
     )
     $actions = New-Object System.Collections.ArrayList
@@ -879,7 +911,7 @@ function Uninstall-WauConfigDeployerStoreMsixSilent {
 
     $search = [pscustomobject]@{ Ok = $true; Actions = @(); UiSeen = @(); FailReason = $null; Matches = @() }
     if ($query) {
-        $search = Uninstall-WauConfigDeployerWingetListMatches -Query $query -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+        $search = Uninstall-WauConfigDeployerWingetListMatches -Query $query -TimeoutSeconds $TimeoutSeconds
         foreach ($a in @($search.Actions)) { Add-Act $a }
         foreach ($u in @($search.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
         if (-not $search.Ok) {
@@ -891,7 +923,7 @@ function Uninstall-WauConfigDeployerStoreMsixSilent {
         Add-Act "winget uninstall listed id $Id"
         $src = ''
         if (Test-WauConfigDeployerStoreProductId -Id $Id) { $src = 'msstore' }
-        $wg = Invoke-WauConfigDeployerSilentWingetUninstall -Id $Id -Source $src -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+        $wg = Invoke-WauConfigDeployerSilentWingetUninstall -Id $Id -Source $src -TimeoutSeconds $TimeoutSeconds
         foreach ($u in @($wg.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
         Add-Act ("winget listed-id exit={0}" -f $wg.ExitCode)
         if ($wg.TimedOut -or (@($wg.UiSeen).Count -gt 0)) {
@@ -930,7 +962,6 @@ function Uninstall-WauConfigDeployerAdobeReaderSilent {
     #>
     param(
         [string]$Id = 'Adobe.Acrobat.Reader.64-bit',
-        [string]$LogPath = '',
         [int]$TimeoutSeconds = 300
     )
     $actions = New-Object System.Collections.ArrayList
@@ -945,7 +976,7 @@ function Uninstall-WauConfigDeployerAdobeReaderSilent {
         if ($hit.PSChildName -match '^\{[0-9A-Fa-f\-]+\}$') {
             Add-Act "msiexec /x $($hit.PSChildName) /qn ($($hit.DisplayName))"
             $r = Invoke-WauConfigDeployerHiddenProcess -FilePath "$env:SystemRoot\System32\msiexec.exe" `
-                -ArgumentList @('/x', $hit.PSChildName, '/qn', '/norestart') -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+                -ArgumentList @('/x', $hit.PSChildName, '/qn', '/norestart') -TimeoutSeconds $TimeoutSeconds
             foreach ($u in @($r.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
             Add-Act ("msiexec exit={0} ui={1}" -f $r.ExitCode, (($r.UiSeen) -join ';'))
             if ($r.TimedOut -or (@($r.UiSeen).Count -gt 0)) {
@@ -955,20 +986,20 @@ function Uninstall-WauConfigDeployerAdobeReaderSilent {
         }
     }
 
-    $search = Uninstall-WauConfigDeployerWingetListMatches -Query 'Adobe Acrobat' -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+    $search = Uninstall-WauConfigDeployerWingetListMatches -Query 'Adobe Acrobat' -TimeoutSeconds $TimeoutSeconds
     foreach ($a in @($search.Actions)) { Add-Act $a }
     foreach ($u in @($search.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
     if (-not $search.Ok) {
         return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = $search.FailReason }
     }
 
-    $coreSearch = Uninstall-WauConfigDeployerWingetListMatches -Query 'AdobeAcrobatReaderCoreAp' -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+    $coreSearch = Uninstall-WauConfigDeployerWingetListMatches -Query 'AdobeAcrobatReaderCoreAp' -TimeoutSeconds $TimeoutSeconds
     foreach ($a in @($coreSearch.Actions)) { Add-Act $a }
     foreach ($u in @($coreSearch.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
     if (-not $coreSearch.Ok) {
         return [pscustomobject]@{ Ok = $false; Actions = @($actions.ToArray()); UiSeen = @($uiAny.ToArray()); FailReason = $coreSearch.FailReason }
     }
-    $storeReader = Invoke-WauConfigDeployerSilentWingetUninstall -Id 'XPDP273C0XHQH2' -Source 'msstore' -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+    $storeReader = Invoke-WauConfigDeployerSilentWingetUninstall -Id 'XPDP273C0XHQH2' -Source 'msstore' -TimeoutSeconds $TimeoutSeconds
     Add-Act ("winget msstore XPDP273C0XHQH2 exit={0}" -f $storeReader.ExitCode)
     foreach ($u in @($storeReader.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
     if ($storeReader.TimedOut -or (@($storeReader.UiSeen).Count -gt 0)) {
@@ -980,7 +1011,7 @@ function Uninstall-WauConfigDeployerAdobeReaderSilent {
     }
 
     if ($Id -match '64-bit') {
-        $wg32 = Invoke-WauConfigDeployerSilentWingetUninstall -Id 'Adobe.Acrobat.Reader.32-bit' -TimeoutSeconds 120 -LogPath $LogPath
+        $wg32 = Invoke-WauConfigDeployerSilentWingetUninstall -Id 'Adobe.Acrobat.Reader.32-bit' -TimeoutSeconds 120
         Add-Act ("winget 32-bit exit={0}" -f $wg32.ExitCode)
         foreach ($u in @($wg32.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
         if ($wg32.TimedOut -or (@($wg32.UiSeen).Count -gt 0)) {
@@ -1038,7 +1069,6 @@ function Uninstall-WauConfigDeployerGenericSilent {
         [string]$AppxName = '',
         [string]$PackageFamilyName = '',
         [string]$NameQuery = '',
-        [string]$LogPath = '',
         [int]$TimeoutSeconds = 180
     )
     $actions = New-Object System.Collections.ArrayList
@@ -1054,7 +1084,7 @@ function Uninstall-WauConfigDeployerGenericSilent {
             $exe = Join-Path $root $rel
             if (Test-Path -LiteralPath $exe) {
                 Add-Act "$exe $($SilentArgs -join ' ')"
-                $r = Invoke-WauConfigDeployerHiddenProcess -FilePath $exe -ArgumentList $SilentArgs -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+                $r = Invoke-WauConfigDeployerHiddenProcess -FilePath $exe -ArgumentList $SilentArgs -TimeoutSeconds $TimeoutSeconds
                 foreach ($u in @($r.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
                 if ($r.TimedOut -or (@($r.UiSeen).Count -gt 0)) {
                     $null = Stop-WauConfigDeployerStrayInstallerUi
@@ -1080,7 +1110,7 @@ function Uninstall-WauConfigDeployerGenericSilent {
     }
 
     Add-Act "winget uninstall --id $Id --exact --silent"
-    $wg = Invoke-WauConfigDeployerSilentWingetUninstall -Id $Id -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+    $wg = Invoke-WauConfigDeployerSilentWingetUninstall -Id $Id -TimeoutSeconds $TimeoutSeconds
     foreach ($u in @($wg.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
     Add-Act ("winget exit={0}" -f $wg.ExitCode)
     if ($wg.TimedOut -or (@($wg.UiSeen).Count -gt 0)) {
@@ -1091,7 +1121,7 @@ function Uninstall-WauConfigDeployerGenericSilent {
     $query = $NameQuery
     if (-not $query) { $query = ConvertFrom-WauConfigDeployerDisplayNameQuery -DisplayNameMatch $DisplayNameMatch }
     if ($query) {
-        $search = Uninstall-WauConfigDeployerWingetListMatches -Query $query -TimeoutSeconds $TimeoutSeconds -LogPath $LogPath
+        $search = Uninstall-WauConfigDeployerWingetListMatches -Query $query -TimeoutSeconds $TimeoutSeconds
         foreach ($a in @($search.Actions)) { Add-Act $a }
         foreach ($u in @($search.UiSeen)) { if ($u) { [void]$uiAny.Add($u) } }
         if (-not $search.Ok) {
