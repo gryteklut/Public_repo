@@ -24,6 +24,11 @@ Describe 'WauOverlay config parse' {
         @($cfg.excludedApps) | Should -Contain 'Git.Git'
         $cfg.updateMode | Should -Be 'all'
         $cfg.paused | Should -BeFalse
+        $removal = Get-WauOverlayRemovalScheduleIntent -Config $cfg
+        $removal.Frequency | Should -Be 'daily'
+        $removal.LocalTime | Should -Be '11:00:00'
+        $removal.AtLogon | Should -BeTrue
+        $removal.Daily | Should -BeTrue
     }
 
     It 'rejects updateMode=selected without includedApps' {
@@ -126,6 +131,52 @@ Describe 'WAU native file generation' {
         $props.UPDATESINTERVAL | Should -Be 'BiWeekly'
         $intent = Get-WauOverlayScheduleIntent -Config $cfg
         @($intent.Weekday) | Should -Contain 'Wednesday'
+    }
+}
+
+Describe 'Removal schedule intent' {
+    It 'defaults to weekly Sunday 12:00 without a logon trigger' {
+        $intent = Get-WauOverlayRemovalScheduleIntent -Config @{ schemaVersion = 1 }
+        $intent.Frequency | Should -Be 'weekly'
+        $intent.LocalTime | Should -Be '12:00:00'
+        $intent.Weekday | Should -Be 'Sunday'
+        $intent.AtLogon | Should -BeFalse
+        $intent.Daily | Should -BeFalse
+    }
+
+    It 'maps daily 11:00 plus atLogon to calendar and logon triggers' {
+        $cfg = @{
+            removalSchedule = @{
+                frequency = 'daily'
+                localTime = '11:00:00'
+                atLogon   = $true
+            }
+        }
+        $intent = Get-WauOverlayRemovalScheduleIntent -Config $cfg
+        $intent.Frequency | Should -Be 'daily'
+        $intent.LocalTime | Should -Be '11:00:00'
+        $intent.AtLogon | Should -BeTrue
+        $intent.Daily | Should -BeTrue
+    }
+
+    It 'treats string true atLogon as enabled and false as calendar-only' {
+        $on = Get-WauOverlayRemovalScheduleIntent -Config @{
+            removalSchedule = @{ frequency = 'daily'; localTime = '11:00:00'; atLogon = 'true' }
+        }
+        $on.AtLogon | Should -BeTrue
+        $off = Get-WauOverlayRemovalScheduleIntent -Config @{
+            removalSchedule = @{ frequency = 'daily'; localTime = '11:00:00'; atLogon = $false }
+        }
+        $off.AtLogon | Should -BeFalse
+    }
+
+    It 'Register-RemovalTask.ps1 adds an at-logon trigger when intent.AtLogon is true' {
+        $scriptPath = Join-Path $script:Root 'scripts/Register-RemovalTask.ps1'
+        $text = Get-Content -LiteralPath $scriptPath -Raw
+        $text | Should -Match 'Get-WauOverlayRemovalScheduleIntent'
+        $text | Should -Match 'New-ScheduledTaskTrigger -AtLogOn'
+        $text | Should -Match 'if \(\$atLogon\)'
+        $text | Should -Match '-Trigger \$triggers\.ToArray\(\)'
     }
 }
 
