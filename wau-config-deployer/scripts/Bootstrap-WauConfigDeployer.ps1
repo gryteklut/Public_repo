@@ -47,6 +47,21 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+if ($env:OS -eq 'Windows_NT' -and [Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {
+    $nativePs = Join-Path $env:SystemRoot 'Sysnative\WindowsPowerShell\v1.0\powershell.exe'
+    if (Test-Path -LiteralPath $nativePs) {
+        $argList = @(
+            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath,
+            '-PackageZipUrl', $PackageZipUrl,
+            '-ExpectedSha256', $ExpectedSha256,
+            '-SkipHashCheck', ([bool]$SkipHashCheck),
+            '-PackageFolderName', $PackageFolderName
+        )
+        $child = Start-Process -FilePath $nativePs -ArgumentList $argList -Wait -PassThru -NoNewWindow
+        exit $child.ExitCode
+    }
+}
+
 function Write-BootLog {
     param([string]$Message, [string]$Level = 'INFO')
     Write-Output ('[{0}] [{1}] {2}' -f ([DateTime]::UtcNow.ToString('o')), $Level, $Message)
