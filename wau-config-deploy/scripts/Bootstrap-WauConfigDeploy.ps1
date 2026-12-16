@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Self-contained RMM bootstrap: fetch the Winget WAU uninstall addon package, install stock WAU, apply addon files, register removal.
+  Self-contained RMM bootstrap: fetch the WAU Config Deploy package, install stock WAU, apply package files, register removal.
 .DESCRIPTION
   Easy install: download this script from Public_repo main and run it elevated with powershell -File.
   No PackageZipUrl argument is required; the editable default at the top of this file is used.
@@ -9,7 +9,7 @@
   Custom package host: edit PackageZipUrl at the top, then upload and run this script.
 
   The script copies or downloads the package, extracts a zip when needed, runs Install-StockWau.ps1
-  (official WAU MSI, addon apply, removal-task registration), and exits with the installer code.
+  (official WAU MSI, package apply, removal-task registration), and exits with the installer code.
 
   This file does not download another bootstrap.
   PackageZipUrl may be an HTTPS zip URL, a local zip path, or a local package folder.
@@ -17,13 +17,13 @@
   Command-line values override the defaults when supplied. A run with no arguments uses the top defaults.
 
   A thinner package zip is not published yet, so the default URL is the Public_repo main archive.
-  The extractor finds winget-wau-uninstall-addon inside that zip (or a zip/folder that contains only this package).
+  The extractor finds wau-config-deploy inside that zip (or a zip/folder that contains only this package).
 .EXAMPLE
   # Uses the PackageZipUrl default at the top. Edit that value first if the host is different.
-  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Bootstrap-WauUninstallAddon.ps1
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Bootstrap-WauConfigDeploy.ps1
 .EXAMPLE
   # Pin a hosted zip:
-  #   $PackageZipUrl  = 'https://files.example.com/winget-wau-uninstall-addon.zip'
+  #   $PackageZipUrl  = 'https://files.example.com/wau-config-deploy.zip'
   #   $ExpectedSha256 = '<sha256>'
   #   $SkipHashCheck  = $false
 #>
@@ -33,7 +33,7 @@
 # ---------------------------------------------------------------------------
 [CmdletBinding()]
 param(
-    # HTTPS URL, local zip path, or local package folder (package root or a parent that contains winget-wau-uninstall-addon).
+    # HTTPS URL, local zip path, or local package folder (package root or a parent that contains wau-config-deploy).
     [string]$PackageZipUrl = 'https://github.com/gryteklut/Public_repo/archive/refs/heads/main.zip',
 
     # Optional SHA256 of the zip. When set, the hash is always checked. Leave empty while SkipHashCheck is true.
@@ -44,7 +44,7 @@ param(
 
     [string]$WorkRoot = '',
 
-    [string]$PackageFolderName = 'winget-wau-uninstall-addon'
+    [string]$PackageFolderName = 'wau-config-deploy'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -54,7 +54,7 @@ function Write-BootLog {
     Write-Output ('[{0}] [{1}] {2}' -f ([DateTime]::UtcNow.ToString('o')), $Level, $Message)
 }
 
-function Test-WauUninstallAddonPackageRoot {
+function Test-WauConfigDeployPackageRoot {
     param([string]$Path)
     if ([string]::IsNullOrWhiteSpace($Path) -or -not (Test-Path -LiteralPath $Path -PathType Container)) {
         return $false
@@ -67,18 +67,18 @@ function Test-WauUninstallAddonPackageRoot {
 
 function Find-PackageRoot {
     param([string]$Root, [string]$PreferName)
-    if (Test-WauUninstallAddonPackageRoot -Path $Root) {
+    if (Test-WauConfigDeployPackageRoot -Path $Root) {
         return (Resolve-Path -LiteralPath $Root).Path
     }
     if ($PreferName) {
         $direct = Join-Path $Root $PreferName
-        if (Test-WauUninstallAddonPackageRoot -Path $direct) {
+        if (Test-WauConfigDeployPackageRoot -Path $direct) {
             return (Resolve-Path -LiteralPath $direct).Path
         }
     }
     $hits = @(
         Get-ChildItem -LiteralPath $Root -Recurse -Filter 'version.json' -File -ErrorAction SilentlyContinue |
-            Where-Object { Test-WauUninstallAddonPackageRoot -Path $_.Directory.FullName }
+            Where-Object { Test-WauConfigDeployPackageRoot -Path $_.Directory.FullName }
     )
     if ($PreferName) {
         $preferred = $hits | Where-Object { $_.Directory.Name -eq $PreferName } | Select-Object -First 1
@@ -122,7 +122,7 @@ try {
     $id = [Security.Principal.WindowsIdentity]::GetCurrent()
     $principal = New-Object Security.Principal.WindowsPrincipal($id)
     if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-        throw 'Bootstrap-WauUninstallAddon.ps1 must run elevated (Administrator / SYSTEM).'
+        throw 'Bootstrap-WauConfigDeploy.ps1 must run elevated (Administrator / SYSTEM).'
     }
 
     if ([string]::IsNullOrWhiteSpace($PackageZipUrl)) {
@@ -136,12 +136,12 @@ try {
         Write-BootLog "Using local package folder: $PackageZipUrl"
         $packageRoot = Find-PackageRoot -Root $PackageZipUrl -PreferName $PackageFolderName
         if (-not $packageRoot) {
-            throw "Could not locate winget-wau-uninstall-addon (version.json + Install-StockWau.ps1) under $PackageZipUrl"
+            throw "Could not locate wau-config-deploy (version.json + Install-StockWau.ps1) under $PackageZipUrl"
         }
     }
     else {
         if (-not $WorkRoot) {
-            $WorkRoot = Join-Path $env:TEMP 'WauUninstallAddon-Bootstrap'
+            $WorkRoot = Join-Path $env:TEMP 'WauConfigDeploy-Bootstrap'
         }
         if (Test-Path -LiteralPath $WorkRoot) {
             Remove-Item -LiteralPath $WorkRoot -Recurse -Force
@@ -172,7 +172,7 @@ try {
 
         $packageRoot = Find-PackageRoot -Root $extractDir -PreferName $PackageFolderName
         if (-not $packageRoot) {
-            throw "Could not locate winget-wau-uninstall-addon (version.json + Install-StockWau.ps1) under $extractDir"
+            throw "Could not locate wau-config-deploy (version.json + Install-StockWau.ps1) under $extractDir"
         }
     }
 

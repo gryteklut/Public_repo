@@ -9,7 +9,7 @@
   Never throws to the caller; timeouts and missing sessions are silent no-ops.
 #>
 
-function Test-WauUninstallAddonInteractiveSession {
+function Test-WauConfigDeployInteractiveSession {
     <#
     .SYNOPSIS
       True when a console/RDP session has an active logged-on user (not Session 0 alone).
@@ -37,7 +37,7 @@ function Test-WauUninstallAddonInteractiveSession {
     return $false
 }
 
-function Get-WauUninstallAddonActiveSessionUser {
+function Get-WauConfigDeployActiveSessionUser {
     <#
     .SYNOPSIS
       Returns DOMAIN\User for the active console/RDP session, or $null.
@@ -71,7 +71,7 @@ function Get-WauUninstallAddonActiveSessionUser {
     return $null
 }
 
-function Get-WauUninstallAddonRemovalNotifySettings {
+function Get-WauConfigDeployRemovalNotifySettings {
     <#
     .SYNOPSIS
       Merge config.removalNotify defaults with optional per-app fields from removal_list entry.
@@ -165,7 +165,7 @@ function Get-WauUninstallAddonRemovalNotifySettings {
     }
 }
 
-function Send-WauUninstallAddonWauToast {
+function Send-WauConfigDeployWauToast {
     <#
     .SYNOPSIS
       Write WAU config\notif.xml and start \WAU\Winget-AutoUpdate-Notify (same as Start-NotifTask SYSTEM path).
@@ -174,7 +174,7 @@ function Send-WauUninstallAddonWauToast {
         [Parameter(Mandatory)][string]$Title,
         [Parameter(Mandatory)][string]$Message,
         [string]$MessageType = 'info',
-        [string]$Tag = 'WauUninstallAddon',
+        [string]$Tag = 'WauConfigDeploy',
         [int]$TimeoutSeconds = 8
     )
     $wauRoot = $null
@@ -245,7 +245,7 @@ function Send-WauUninstallAddonWauToast {
     return [pscustomobject]@{ Ok = $true; Method = 'wau'; Detail = "notif.xml + $($task.TaskPath)$($task.TaskName)" }
 }
 
-function Send-WauUninstallAddonUserTaskToast {
+function Send-WauConfigDeployUserTaskToast {
     <#
     .SYNOPSIS
       One-shot scheduled task that runs toast code as the interactive user.
@@ -255,7 +255,7 @@ function Send-WauUninstallAddonUserTaskToast {
         [Parameter(Mandatory)][string]$Message,
         [int]$TimeoutSeconds = 12
     )
-    $user = Get-WauUninstallAddonActiveSessionUser
+    $user = Get-WauConfigDeployActiveSessionUser
     if (-not $user) {
         return [pscustomobject]@{ Ok = $false; Method = 'usertask'; Detail = 'no interactive user' }
     }
@@ -288,15 +288,15 @@ Start-Sleep -Seconds 2
         $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$tmpPs1`""
         $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
         $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -DeleteExpiredTaskAfter (New-TimeSpan -Minutes 2)
-        Register-ScheduledTask -TaskName $taskName -TaskPath '\WauUninstallAddon\' -Action $action -Principal $principal -Settings $settings -Force | Out-Null
-        Start-ScheduledTask -TaskName $taskName -TaskPath '\WauUninstallAddon\' -ErrorAction Stop
+        Register-ScheduledTask -TaskName $taskName -TaskPath '\WauConfigDeploy\' -Action $action -Principal $principal -Settings $settings -Force | Out-Null
+        Start-ScheduledTask -TaskName $taskName -TaskPath '\WauConfigDeploy\' -ErrorAction Stop
         $deadline = (Get-Date).AddSeconds([Math]::Min($TimeoutSeconds, 20))
         do {
             Start-Sleep -Milliseconds 400
-            $info = Get-ScheduledTaskInfo -TaskName $taskName -TaskPath '\WauUninstallAddon\' -ErrorAction SilentlyContinue
+            $info = Get-ScheduledTaskInfo -TaskName $taskName -TaskPath '\WauConfigDeploy\' -ErrorAction SilentlyContinue
             if ($info -and $info.LastTaskResult -ne 267009) { break } # 267009 = still running
         } while ((Get-Date) -lt $deadline)
-        Unregister-ScheduledTask -TaskName $taskName -TaskPath '\WauUninstallAddon\' -Confirm:$false -ErrorAction SilentlyContinue
+        Unregister-ScheduledTask -TaskName $taskName -TaskPath '\WauConfigDeploy\' -Confirm:$false -ErrorAction SilentlyContinue
         return [pscustomobject]@{ Ok = $true; Method = 'usertask'; Detail = "ran as $user" }
     }
     catch {
@@ -307,7 +307,7 @@ Start-Sleep -Seconds 2
     }
 }
 
-function Send-WauUninstallAddonMsgNotify {
+function Send-WauConfigDeployMsgNotify {
     param(
         [Parameter(Mandatory)][string]$Message,
         [int]$TimeoutSeconds = 5
@@ -327,7 +327,7 @@ function Send-WauUninstallAddonMsgNotify {
     }
 }
 
-function Send-WauUninstallAddonRemovalNotify {
+function Send-WauConfigDeployRemovalNotify {
     <#
     .SYNOPSIS
       Best-effort notify logged-in user. No-op if nobody logged in. Never throws.
@@ -340,14 +340,14 @@ function Send-WauUninstallAddonRemovalNotify {
         [int]$TimeoutSeconds = 8
     )
     try {
-        if (-not (Test-WauUninstallAddonInteractiveSession)) {
+        if (-not (Test-WauConfigDeployInteractiveSession)) {
             return [pscustomobject]@{ Ok = $true; Skipped = $true; Method = 'none'; Detail = 'no interactive session' }
         }
-        $wau = Send-WauUninstallAddonWauToast -Title $Title -Message $Message -MessageType $MessageType -TimeoutSeconds $TimeoutSeconds
+        $wau = Send-WauConfigDeployWauToast -Title $Title -Message $Message -MessageType $MessageType -TimeoutSeconds $TimeoutSeconds
         if ($wau.Ok) { return $wau }
-        $ut = Send-WauUninstallAddonUserTaskToast -Title $Title -Message $Message -TimeoutSeconds ([Math]::Max($TimeoutSeconds, 10))
+        $ut = Send-WauConfigDeployUserTaskToast -Title $Title -Message $Message -TimeoutSeconds ([Math]::Max($TimeoutSeconds, 10))
         if ($ut.Ok) { return $ut }
-        $m = Send-WauUninstallAddonMsgNotify -Message ("{0}: {1}" -f $Title, $Message) -TimeoutSeconds 5
+        $m = Send-WauConfigDeployMsgNotify -Message ("{0}: {1}" -f $Title, $Message) -TimeoutSeconds 5
         if ($m.Ok) { return $m }
         return [pscustomobject]@{
             Ok      = $false

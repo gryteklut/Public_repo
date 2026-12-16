@@ -1,12 +1,12 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Path helpers for Winget WAU uninstall addon. Tests may override via Set-WauUninstallAddonPathBag.
+  Path helpers for WAU Config Deploy. Tests may override via Set-WauConfigDeployPathBag.
 #>
 
-$script:WauUninstallAddonPathBag = $null
+$script:WauConfigDeployPathBag = $null
 
-function Test-WauUninstallAddonWauInstallDir {
+function Test-WauConfigDeployWauInstallDir {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path)
     if ([string]::IsNullOrWhiteSpace($Path)) { return $false }
@@ -14,7 +14,7 @@ function Test-WauUninstallAddonWauInstallDir {
     return (Test-Path -LiteralPath (Join-Path $Path 'winget-upgrade.ps1'))
 }
 
-function Resolve-WauUninstallAddonWauInstallDir {
+function Resolve-WauConfigDeployWauInstallDir {
     [CmdletBinding()]
     param([string]$Preferred = '')
 
@@ -40,17 +40,17 @@ function Resolve-WauUninstallAddonWauInstallDir {
     Add-Dir (Join-Path $programData 'Winget-AutoUpdate')
 
     foreach ($c in $candidates) {
-        if (Test-WauUninstallAddonWauInstallDir -Path $c) { return $c }
+        if (Test-WauConfigDeployWauInstallDir -Path $c) { return $c }
     }
     return (Join-Path $programFiles 'Winget-AutoUpdate')
 }
 
-function Get-WauUninstallAddonDefaultPathBag {
+function Get-WauConfigDeployDefaultPathBag {
     [CmdletBinding()]
     param()
     $programData = if ($env:ProgramData) { $env:ProgramData } else { '/tmp/ProgramData' }
-    $policyRoot = Join-Path $programData 'WauUninstallAddon'
-    $wauRoot = Resolve-WauUninstallAddonWauInstallDir
+    $policyRoot = Join-Path $programData 'WauConfigDeploy'
+    $wauRoot = Resolve-WauConfigDeployWauInstallDir
     [pscustomobject]@{
         PolicyRoot         = $policyRoot
         ConfigPath         = Join-Path $policyRoot 'config.json'
@@ -65,33 +65,33 @@ function Get-WauUninstallAddonDefaultPathBag {
         WauTaskPath        = '\WAU\'
         WauTaskName        = 'Winget-AutoUpdate'
         WauUserTaskName    = 'Winget-AutoUpdate-UserContext'
-        RemovalTaskPath    = '\WauUninstallAddon\'
+        RemovalTaskPath    = '\WauConfigDeploy\'
         RemovalTaskName    = 'Remove-UnwantedApps'
     }
 }
 
-function Set-WauUninstallAddonPathBag {
+function Set-WauConfigDeployPathBag {
     [CmdletBinding()]
     param([Parameter(Mandatory)][psobject]$PathBag)
-    $script:WauUninstallAddonPathBag = $PathBag
+    $script:WauConfigDeployPathBag = $PathBag
 }
 
-function Reset-WauUninstallAddonPathBag {
+function Reset-WauConfigDeployPathBag {
     [CmdletBinding()]
     param()
-    $script:WauUninstallAddonPathBag = $null
+    $script:WauConfigDeployPathBag = $null
 }
 
-function Get-WauUninstallAddonPathBag {
+function Get-WauConfigDeployPathBag {
     [CmdletBinding()]
     param()
-    if ($null -eq $script:WauUninstallAddonPathBag) {
-        return Get-WauUninstallAddonDefaultPathBag
+    if ($null -eq $script:WauConfigDeployPathBag) {
+        return Get-WauConfigDeployDefaultPathBag
     }
-    return $script:WauUninstallAddonPathBag
+    return $script:WauConfigDeployPathBag
 }
 
-function Resolve-WauUninstallAddonPackageRoot {
+function Resolve-WauConfigDeployPackageRoot {
     [CmdletBinding()]
     param(
         [string]$PackageRoot = '',
