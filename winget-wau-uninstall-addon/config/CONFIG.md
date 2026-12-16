@@ -1,12 +1,12 @@
-# Overlay config
+# Winget WAU uninstall addon config
 
-Edit `config/config.json` for WAU policy and `config/removal_list.json` for uninstalls. Then run `scripts/Apply-WauOverlay.ps1`. After changing `removalSchedule`, also run `scripts/Register-RemovalTask.ps1`. There is no GUI in this fork; edit the JSON by hand.
+Edit `config/config.json` for WAU policy and `config/removal_list.json` for uninstalls. Then run `scripts/Apply-WauUninstallAddon.ps1`. After changing `removalSchedule`, also run `scripts/Register-RemovalTask.ps1`. There is no GUI in this package; edit the JSON by hand.
 
 `removal_list.json` is the only uninstall list. `config.json` has no `removeApps` field. A leftover `removeApps` key in an older `config.json` is ignored.
 
 The apply script generates stock WAU files:
 
-| Overlay field | Stock WAU file / setting |
+| Addon field | Stock WAU file / setting |
 |---------------|--------------------------|
 | `excludedApps` + `seriesMaps.fromId` | `excluded_apps.txt` (one ID per line). A custom file **replaces** WAU `default_excluded_apps.txt`; it does not merge. Removal-list IDs are not copied in just because they are uninstalled. |
 | `updateMode`: `all` | blacklist mode (`USEWHITELIST=0`) |
@@ -14,12 +14,12 @@ The apply script generates stock WAU files:
 | `pinnedApps` `{id, version}` | `mods/<id>-arguments.txt` with `--version` |
 | `schedule.frequency` | MSI `UPDATESINTERVAL` Daily / BiDaily / Weekly / BiWeekly / Monthly / Never |
 | `schedule.localTime` | MSI `UPDATESATTIME`. Sample: weekly Sunday `11:30:00`. On weekly / biweekly / monthly, Apply retargets the existing WAU trigger to this time without reinstalling the MSI. |
-| `schedule.randomDelayMax` | MSI `UPDATESATTIMEDELAY` (`HH:MM:SS`). When overlay retargets the WAU task, RandomDelay is written as ISO-8601 (`PT2H`) |
+| `schedule.randomDelayMax` | MSI `UPDATESATTIMEDELAY` (`HH:MM:SS`). When Apply retargets the WAU task, RandomDelay is written as ISO-8601 (`PT2H`) |
 | `schedule.atLogon` | MSI `UPDATESATLOGON` and registry `WAU_UpdatesAtLogon`. Sample: `true` (`UPDATESATLOGON=1`). Weekly stays on the chosen weekday and does not roll to Monday. If Sunday 11:30 was missed, the next boot (`StartWhenAvailable`) or next logon is the catch-up. On weekly / biweekly / monthly, Apply adds the WAU logon trigger and writes the registry value. |
-| `schedule.weekday` | After install, overlay retargets the existing WAU task trigger (stock Weekly default is Tuesday) |
+| `schedule.weekday` | After install, Apply retargets the existing WAU task trigger (stock Weekly default is Tuesday) |
 | `paused`: `true` | Disables `\WAU\Winget-AutoUpdate` tasks (does not wrap WAU) |
-| (install default) | MSI `DISABLEWAUAUTOUPDATE=0` — WAU self-update ON. Apply also sets registry `WAU_DisableAutoUpdate=0`. After a WAU self-update, re-run Apply if the weekday trigger or settings reset. Uninstall addon under `ProgramData\WauOverlay` is unaffected. |
-| `removal_list.json` + `removalSchedule` | Separate task `\WauOverlay\Remove-UnwantedApps`. `frequency` / `localTime` set the calendar trigger. `atLogon`: `true` also starts the task at logon. Sample: weekly Sunday 11:00 plus logon. Weekly does not roll to Monday; logon is the catch-up if Sunday was missed. Apply copies `config.json`; run `Register-RemovalTask.ps1` to rebuild the task. |
+| (install default) | MSI `DISABLEWAUAUTOUPDATE=0` — WAU self-update ON. Apply also sets registry `WAU_DisableAutoUpdate=0`. After a WAU self-update, re-run Apply if the weekday trigger or settings reset. Uninstall addon under `ProgramData\WauUninstallAddon` is unaffected. |
+| `removal_list.json` + `removalSchedule` | Separate task `\WauUninstallAddon\Remove-UnwantedApps`. `frequency` / `localTime` set the calendar trigger. `atLogon`: `true` also starts the task at logon. Sample: weekly Sunday 11:00 plus logon. Weekly does not roll to Monday; logon is the catch-up if Sunday was missed. Apply copies `config.json`; run `Register-RemovalTask.ps1` to rebuild the task. |
 
 ## Sample schedules (configVersion 12)
 
@@ -43,7 +43,7 @@ Times are device local. Keep both `atLogon` values `true`. Weekly Sunday does no
 
 ## Sample `excludedApps` (configVersion 12)
 
-Stock WAU loads only one exclude source. When `excluded_apps.txt` exists, WAU ignores `config\default_excluded_apps.txt`. The sample therefore copies the WAU 2.12.0 defaults, keeps upstream wildcards, and applies overlay policy:
+Stock WAU loads only one exclude source. When `excluded_apps.txt` exists, WAU ignores `config\default_excluded_apps.txt`. The sample therefore copies the WAU 2.12.0 defaults, keeps upstream wildcards, and applies addon policy:
 
 ```json
 "excludedApps": [
@@ -60,17 +60,17 @@ Stock WAU loads only one exclude source. When `excluded_apps.txt` exists, WAU ig
 ]
 ```
 
-Omit `TeamViewer.TeamViewer*` so TeamViewer stays updatable. Omit `Romanitho.Winget-AutoUpdate` so winget can upgrade WAU; overlay self-update remains ON separately. Omit `Mozilla.Firefox*`, `Brave.Brave*`, and `Opera.Opera*` so those browsers stay updatable. Firefox stays on `removal_list.json` and remains updatable until the removal task uninstalls it. Keep `KnifMelti.WAU-Settings-GUI`. Keep `Git.Git`. Add `Microsoft.Windows.Terminal`. Add Windows App as `Microsoft.WindowsApp` (winget-pkgs PackageName `Windows App`; this is not the same ID as the older `Microsoft.RemoteDesktopClient`). `seriesMaps` still appends `DominikReichl.KeePass`.
+Omit `TeamViewer.TeamViewer*` so TeamViewer stays updatable. Omit `Romanitho.Winget-AutoUpdate` so winget can upgrade WAU; WAU self-update remains ON separately. Omit `Mozilla.Firefox*`, `Brave.Brave*`, and `Opera.Opera*` so those browsers stay updatable. Firefox stays on `removal_list.json` and remains updatable until the removal task uninstalls it. Keep `KnifMelti.WAU-Settings-GUI`. Keep `Git.Git`. Add `Microsoft.Windows.Terminal`. Add Windows App as `Microsoft.WindowsApp` (winget-pkgs PackageName `Windows App`; this is not the same ID as the older `Microsoft.RemoteDesktopClient`). `seriesMaps` still appends `DominikReichl.KeePass`.
 
 Do not add Acrobat, Express Photos, Notepad++, 7-Zip, or WinRAR to `excludedApps` just because they are on `removal_list.json`.
 
 ## Major locks
 
-Stock WAU has no dedicated major-lock engine. This overlay maps the existing fields as far as WAU files allow:
+Stock WAU has no dedicated major-lock engine. This addon maps the existing fields as far as WAU files allow:
 
 - `seriesMaps` excludes `fromId` (sample: keep KeePass 1.x from jumping to the 2.x id `DominikReichl.KeePass`).
 - `majorLockedApps` is recorded in config. To freeze a series, pin an exact version in `pinnedApps` or add the ID to `excludedApps`.
-- Re-apply overlay after policy changes. WAU itself is left unmodified.
+- Re-run Apply after policy changes. WAU itself is left unmodified.
 
 ## Uninstall list (`removal_list.json`)
 
