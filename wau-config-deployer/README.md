@@ -57,6 +57,8 @@ WAU update toasts follow `notificationLevel` (sample: `Full`). The removal task 
 
 Run elevated (SYSTEM or Administrator). Timeout ≥ 1800 s on first install (WAU MSI download).
 
+Intune platform scripts run in 32-bit PowerShell unless **Run script in 64 bit PowerShell host** is enabled. `Bootstrap-WauConfigDeployer.ps1` and `Install-StockWau.ps1` re-launch themselves under 64-bit PowerShell via Sysnative when they detect a 32-bit host on a 64-bit OS.
+
 `PackageZipUrl` is the clear operator setting at the top of `scripts/Bootstrap-WauConfigDeployer.ps1`. It is the package zip path or URL. Leave it at the default, or edit it before a local or uploaded run. No `-PackageZipUrl` argument is required when that default is what you want.
 
 - Default: `https://github.com/gryteklut/Public_repo/archive/refs/heads/main.zip` (no thinner package zip is published; bootstrap still finds `wau-config-deployer` inside the repo archive).
