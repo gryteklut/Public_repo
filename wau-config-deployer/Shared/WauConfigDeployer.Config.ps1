@@ -97,7 +97,7 @@ function Read-WauConfigDeployerConfig {
         throw "Config JSON did not deserialize to an object: $Path"
     }
 
-    foreach ($listKey in @('excludedApps', 'includedApps', 'pinnedApps', 'majorLockedApps', 'seriesMaps')) {
+    foreach ($listKey in @('excludedApps', 'includedApps', 'pinnedApps', 'seriesMaps')) {
         if (-not $config.ContainsKey($listKey) -or $null -eq $config[$listKey]) {
             $config[$listKey] = @()
             continue
@@ -107,13 +107,6 @@ function Read-WauConfigDeployerConfig {
             continue
         }
         $config[$listKey] = @($config[$listKey])
-    }
-
-    if (-not $config.ContainsKey('lockMajorVersion') -or $null -eq $config['lockMajorVersion']) {
-        $config['lockMajorVersion'] = $false
-    }
-    elseif ($config['lockMajorVersion'] -isnot [bool]) {
-        $config['lockMajorVersion'] = ($config['lockMajorVersion'] -in @($true, 1, 'true', 'True'))
     }
 
     if (-not $config.ContainsKey('updateMode') -or [string]::IsNullOrWhiteSpace([string]$config['updateMode'])) {
@@ -358,33 +351,6 @@ function Get-WauConfigDeployerMsiPropertyMap {
     }
 }
 
-function Get-WauConfigDeployerRemovalIds {
-    param($RemovalList)
-    $ids = @()
-    if ($null -eq $RemovalList) { return @() }
-    $apps = @()
-    if ($RemovalList -is [hashtable] -or $RemovalList -is [System.Collections.IDictionary]) {
-        if ($RemovalList.ContainsKey('apps')) { $apps = @($RemovalList.apps) }
-    }
-    elseif ($RemovalList.PSObject -and $RemovalList.PSObject.Properties['apps']) {
-        $apps = @($RemovalList.apps)
-    }
-    foreach ($app in $apps) {
-        $id = $null
-        if ($app -is [hashtable] -or $app -is [System.Collections.IDictionary]) {
-            if ($app.ContainsKey('id')) { $id = [string]$app['id'] }
-        }
-        elseif ($app -is [pscustomobject] -and $app.PSObject.Properties['id']) {
-            $id = [string]$app.id
-        }
-        elseif ($app -is [string]) {
-            $id = [string]$app
-        }
-        if (-not [string]::IsNullOrWhiteSpace($id)) { $ids += $id }
-    }
-    return @($ids | Select-Object -Unique)
-}
-
 function Get-WauConfigDeployerExcludedIds {
     <#
     .SYNOPSIS
@@ -396,8 +362,7 @@ function Get-WauConfigDeployerExcludedIds {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
-        [hashtable]$Config,
-        $RemovalList = $null
+        [hashtable]$Config
     )
     $ids = New-Object System.Collections.Generic.List[string]
     function Add-Id([string]$Id) {
@@ -455,38 +420,6 @@ function Get-WauConfigDeployerPinEntries {
         }
     }
     return @($pins)
-}
-
-function Get-WauConfigDeployerMajorLockEntries {
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory)]
-        [hashtable]$Config
-    )
-    $locks = @()
-    foreach ($item in @($Config.majorLockedApps)) {
-        if ($null -eq $item) { continue }
-        if ($item -is [string]) {
-            if (-not [string]::IsNullOrWhiteSpace($item)) {
-                $locks += [pscustomobject]@{ Id = [string]$item; MaxMajor = $null }
-            }
-            continue
-        }
-        $id = $null
-        $max = $null
-        if ($item -is [hashtable] -or $item -is [System.Collections.IDictionary]) {
-            if ($item.ContainsKey('id')) { $id = [string]$item['id'] }
-            if ($item.ContainsKey('maxMajor')) { $max = $item['maxMajor'] }
-        }
-        elseif ($item.PSObject) {
-            if ($item.PSObject.Properties['id']) { $id = [string]$item.id }
-            if ($item.PSObject.Properties['maxMajor']) { $max = $item.maxMajor }
-        }
-        if (-not [string]::IsNullOrWhiteSpace($id)) {
-            $locks += [pscustomobject]@{ Id = $id; MaxMajor = $max }
-        }
-    }
-    return @($locks)
 }
 
 function Write-WauConfigDeployerListFile {

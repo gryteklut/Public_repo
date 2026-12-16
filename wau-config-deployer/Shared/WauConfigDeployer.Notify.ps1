@@ -98,18 +98,17 @@ function Get-WauConfigDeployerRemovalNotifySettings {
         [string]$AppId = ''
     )
     $defaults = @{
-        enabled       = $true
-        title         = '{AppName}'
-        messageBefore = 'Being removed from your computer'
-        messageAfter  = 'Removed from your computer'
-        messageFail   = 'Could not be removed from your computer'
-        notifyAfter   = $true
+        enabled      = $true
+        title        = '{AppName}'
+        messageAfter = 'Removed from your computer'
+        messageFail  = 'Could not be removed from your computer'
+        notifyAfter  = $true
     }
     $cfg = @{}
     if ($Config -is [hashtable] -and $Config.ContainsKey('removalNotify') -and $Config.removalNotify) {
         $rn = $Config.removalNotify
         if ($rn -is [hashtable] -or $rn -is [System.Collections.IDictionary]) {
-            foreach ($k in @('enabled', 'title', 'messageBefore', 'messageAfter', 'messageFail', 'notifyAfter', 'notifyTitle', 'notifyMessage', 'notifyMessageFail')) {
+            foreach ($k in @('enabled', 'title', 'messageAfter', 'messageFail', 'notifyAfter', 'notifyTitle', 'notifyMessageFail')) {
                 if ($rn.ContainsKey($k) -and $null -ne $rn[$k]) { $cfg[$k] = $rn[$k] }
             }
         }
@@ -117,41 +116,28 @@ function Get-WauConfigDeployerRemovalNotifySettings {
             foreach ($p in $rn.PSObject.Properties) { $cfg[$p.Name] = $p.Value }
         }
     }
-    # Aliases for notifyTitle / notifyMessage
+    # Alias for notifyTitle
     if ($cfg.ContainsKey('notifyTitle') -and -not $cfg.ContainsKey('title')) { $cfg['title'] = $cfg['notifyTitle'] }
-    if ($cfg.ContainsKey('notifyMessage') -and -not $cfg.ContainsKey('messageBefore')) { $cfg['messageBefore'] = $cfg['notifyMessage'] }
 
     $app = @{}
     if ($AppEntry -is [hashtable] -or $AppEntry -is [System.Collections.IDictionary]) {
-        foreach ($k in @('notify', 'notifyTitle', 'notifyMessage', 'notificationMessage', 'notifyMessageAfter', 'notifyMessageFail', 'notifyAfter')) {
+        foreach ($k in @('notify', 'notifyTitle', 'notifyMessageAfter', 'notifyMessageFail', 'notifyAfter')) {
             if ($AppEntry.ContainsKey($k) -and $null -ne $AppEntry[$k]) { $app[$k] = $AppEntry[$k] }
         }
     }
     elseif ($AppEntry -and $AppEntry.PSObject) {
         foreach ($p in $AppEntry.PSObject.Properties) {
-            if ($p.Name -match '^(notify|notificationMessage)') { $app[$p.Name] = $p.Value }
+            if ($p.Name -match '^notify') { $app[$p.Name] = $p.Value }
         }
-    }
-    # Unified schema: notificationMessage (GUI/main) aliases notifyMessage (body override)
-    if ($app.ContainsKey('notificationMessage') -and -not $app.ContainsKey('notifyMessage')) {
-        $app['notifyMessage'] = $app['notificationMessage']
     }
 
     $enabled = $defaults.enabled
     if ($cfg.ContainsKey('enabled')) { $enabled = [bool]$cfg.enabled }
     if ($app.ContainsKey('notify')) { $enabled = [bool]$app.notify }
-    # Presence of notificationMessage implies notify unless explicitly false
-    if (-not $app.ContainsKey('notify') -and $app.ContainsKey('notificationMessage') -and $app.notificationMessage) {
-        $enabled = $true
-    }
 
     $title = [string]$defaults.title
     if ($cfg.ContainsKey('title') -and $cfg.title) { $title = [string]$cfg.title }
     if ($app.ContainsKey('notifyTitle') -and $app.notifyTitle) { $title = [string]$app.notifyTitle }
-
-    $before = [string]$defaults.messageBefore
-    if ($cfg.ContainsKey('messageBefore') -and $cfg.messageBefore) { $before = [string]$cfg.messageBefore }
-    if ($app.ContainsKey('notifyMessage') -and $app.notifyMessage) { $before = [string]$app.notifyMessage }
 
     $after = [string]$defaults.messageAfter
     if ($cfg.ContainsKey('messageAfter') -and $cfg.messageAfter) { $after = [string]$cfg.messageAfter }
@@ -181,7 +167,6 @@ function Get-WauConfigDeployerRemovalNotifySettings {
     return [pscustomobject]@{
         Enabled       = $enabled
         Title         = (& $expand $title $name $AppId)
-        MessageBefore = (& $expand $before $name $AppId)
         MessageAfter  = (& $expand $after $name $AppId)
         MessageFail   = (& $expand $fail $name $AppId)
         NotifyAfter   = $notifyAfter

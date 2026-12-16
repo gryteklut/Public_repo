@@ -9,9 +9,6 @@ BeforeAll {
     $script:SampleList = @'
 Name                           Id                                                                 Version      Source
 ------------------------------------------------------------------------------------------------------------------------
-Mozilla Firefox                MSIX\Mozilla.Firefox_162.0.1.0_x64__n80bbvh6b1yt2                   162.0.1
-Mozilla Firefox (x64 en-US)    Mozilla.Firefox                                                    135.0.1       winget
-Mozilla Firefox ESR (x64 en-US) Mozilla.Firefox.ESR                                               128.7.0       winget
 WinRAR 7.01 (64-bit)           RARLab.WinRAR                                                      7.01.0        winget
 7-Zip 24.08 (x64)              7zip.7zip                                                          24.08         winget
 Adobe Acrobat (64-bit)         Adobe.Acrobat.Reader.64-bit                                        24.005.20320  winget
@@ -26,28 +23,21 @@ Describe 'UI watcher' {
         Test-WauConfigDeployerUninstallerWindow -ProcessName 'Notepad' -MainWindowTitle 'removal_list.json' | Should -BeFalse
     }
 
-    It 'detects Firefox refresh / helper uninstall UI' {
-        Test-WauConfigDeployerUninstallerWindow -ProcessName 'helper' -MainWindowTitle 'Firefox' | Should -BeTrue
-        Test-WauConfigDeployerUninstallerWindow -ProcessName 'firefox' -MainWindowTitle 'Refresh Firefox Instead?' | Should -BeTrue
+    It 'detects helper uninstall UI' {
+        Test-WauConfigDeployerUninstallerWindow -ProcessName 'helper' -MainWindowTitle 'Uninstall' | Should -BeTrue
     }
 
-    It 'does not treat a running Firefox browser window as uninstall UI' {
-        Test-WauConfigDeployerUninstallerWindow -ProcessName 'firefox' -MainWindowTitle 'Mozilla Firefox' | Should -BeFalse
+    It 'does not treat an unrelated editor window as uninstall UI' {
+        Test-WauConfigDeployerUninstallerWindow -ProcessName 'code' -MainWindowTitle 'removal_list.json - Visual Studio Code' | Should -BeFalse
     }
 }
 
 Describe 'MSIX / Store identity' {
-    It 'parses Kim screenshot MSIX winget id' {
-        $p = ConvertFrom-WauConfigDeployerMsixPackageId -Id 'MSIX\Mozilla.Firefox_162.0.1.0_x64__n80bbvh6b1yt2'
-        $p.Name | Should -Be 'Mozilla.Firefox'
-        $p.PackageFamilyName | Should -Be 'Mozilla.Firefox_n80bbvh6b1yt2'
-        $p.Version | Should -Be '162.0.1.0'
-        Test-WauConfigDeployerMsixWingetId -Id 'MSIX\Mozilla.Firefox_162.0.1.0_x64__n80bbvh6b1yt2' | Should -BeTrue
-        Test-WauConfigDeployerStoreProductId -Id '9NZVDKPMR9RD' | Should -BeTrue
-        Get-WauConfigDeployerKnownStoreAppxName -Id '9NZVDKPMR9RD' | Should -Be 'Mozilla.Firefox'
+    It 'parses Store Acrobat Reader product and Appx names' {
         Test-WauConfigDeployerStoreProductId -Id 'XPDP273C0XHQH2' | Should -BeTrue
         Get-WauConfigDeployerKnownStoreAppxName -Id 'XPDP273C0XHQH2' | Should -Be 'AdobeAcrobatReaderCoreApp'
         Get-WauConfigDeployerKnownStoreAppxName -Id 'Adobe.ExpressPhotos' | Should -Be 'AdobeSystemsIncorporated.AdobePhotoshopExpress'
+        Get-WauConfigDeployerKnownStoreAppxName -Id '9WZDNCRFJ27N' | Should -Be 'AdobeSystemsIncorporated.AdobePhotoshopExpress'
     }
 
     It 'parses truncated and full Adobe Reader MSIX winget ids' {
@@ -55,38 +45,30 @@ Describe 'MSIX / Store identity' {
         $full.Name | Should -Be 'AdobeAcrobatReaderCoreApp'
         $full.PackageFamilyName | Should -Be 'AdobeAcrobatReaderCoreApp_33qsgwvbcw8mw'
         Test-WauConfigDeployerMsixWingetId -Id 'MSIX\AdobeAcrobatReaderCoreAp...' | Should -BeTrue
+        Get-WauConfigDeployerKnownStoreAppxName -Id 'MSIX\AdobeAcrobatReaderCoreApp_24.005.20320.0_x64__33qsgwvbcw8mw' | Should -Be 'AdobeAcrobatReaderCoreApp'
     }
 }
 
 Describe 'winget list name search' {
-    It 'returns every Mozilla Firefox match including MSIX, not only the first hit' {
+    It 'returns every Adobe Acrobat match including MSIX, not only the first hit' {
         $rows = @(ConvertFrom-WauConfigDeployerWingetListText -Text $script:SampleList)
         $rows.Count | Should -BeGreaterThan 3
-        $hits = @(Find-WauConfigDeployerWingetListMatches -Query 'Mozilla Firefox' -Packages $rows)
+        $hits = @(Find-WauConfigDeployerWingetListMatches -Query 'Adobe Acrobat' -Packages $rows)
         $ids = @($hits | ForEach-Object { $_.Id })
-        $ids | Should -Contain 'MSIX\Mozilla.Firefox_162.0.1.0_x64__n80bbvh6b1yt2'
-        $ids | Should -Contain 'Mozilla.Firefox'
-        $ids | Should -Not -Contain 'Mozilla.Firefox.ESR'
+        $ids | Should -Contain 'Adobe.Acrobat.Reader.64-bit'
+        $ids | Should -Contain 'MSIX\AdobeAcrobatReaderCoreApp_24.005.20320.0_x64__33qsgwvbcw8mw'
         $hits.Count | Should -Be 2
     }
 
-    It 'matches mozilla.firefox id case-insensitively when the list shows the winget id' {
+    It 'matches rarlab.winrar id case-insensitively when the list shows the winget id' {
         $rows = @(
-            [pscustomobject]@{ Name = 'mozilla.firefox'; Id = 'mozilla.firefox'; Version = '162.0'; Source = 'winget'; Line = 'mozilla.firefox mozilla.firefox' },
-            [pscustomobject]@{ Name = 'Mozilla Firefox'; Id = 'Mozilla.Firefox'; Version = '162.0'; Source = 'winget'; Line = 'Mozilla Firefox Mozilla.Firefox' }
+            [pscustomobject]@{ Name = 'rarlab.winrar'; Id = 'rarlab.winrar'; Version = '7.01'; Source = 'winget'; Line = 'rarlab.winrar rarlab.winrar' },
+            [pscustomobject]@{ Name = 'WinRAR 7.01 (64-bit)'; Id = 'RARLab.WinRAR'; Version = '7.01'; Source = 'winget'; Line = 'WinRAR 7.01 (64-bit) RARLab.WinRAR' }
         )
-        $idHits = @(Find-WauConfigDeployerWingetListMatches -Query 'Mozilla.Firefox' -Packages $rows)
-        @($idHits | ForEach-Object { $_.Id }) | Should -Contain 'mozilla.firefox'
-        @($idHits | ForEach-Object { $_.Id }) | Should -Contain 'Mozilla.Firefox'
-        Test-WauConfigDeployerPackageIdEquals -Left 'Mozilla.Firefox' -Right 'mozilla.firefox' | Should -BeTrue
-    }
-
-    It 'matches firefox substring across Store and classic rows' {
-        $rows = @(ConvertFrom-WauConfigDeployerWingetListText -Text $script:SampleList)
-        $hits = @(Find-WauConfigDeployerWingetListMatches -Query 'firefox' -Packages $rows)
-        @($hits | ForEach-Object { $_.Id }) | Should -Contain 'MSIX\Mozilla.Firefox_162.0.1.0_x64__n80bbvh6b1yt2'
-        @($hits | ForEach-Object { $_.Id }) | Should -Contain 'Mozilla.Firefox'
-        $hits.Count | Should -BeGreaterThan 1
+        $idHits = @(Find-WauConfigDeployerWingetListMatches -Query 'RARLab.WinRAR' -Packages $rows)
+        @($idHits | ForEach-Object { $_.Id }) | Should -Contain 'rarlab.winrar'
+        @($idHits | ForEach-Object { $_.Id }) | Should -Contain 'RARLab.WinRAR'
+        Test-WauConfigDeployerPackageIdEquals -Left 'RARLab.WinRAR' -Right 'rarlab.winrar' | Should -BeTrue
     }
 
     It 'matches Store/MSIX Acrobat Reader by AdobeAcrobatReaderCoreAp substring' {
@@ -135,73 +117,36 @@ Describe 'SYSTEM winget path candidates' {
 
 Describe 'Removal presence and product keys' {
     It 'treats empty ARP, Appx, and winget fixtures as not installed' {
-        Test-WauConfigDeployerRemovalAppPresent -Id 'RARLab.WinRAR' -DisplayNameMatch 'WinRAR' -NameQuery 'WinRAR' `
-            -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages @() |
-            Should -BeFalse
-        Test-WauConfigDeployerRemovalAppPresent -Id 'Mozilla.Firefox' -DisplayNameMatch 'Mozilla Firefox' -NameQuery 'Mozilla Firefox' `
-            -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages @() |
-            Should -BeFalse
+        $left = @(Get-WauConfigDeployerRemainingInstalls -Id 'RARLab.WinRAR' -DisplayNameMatch 'WinRAR' -NameQuery 'WinRAR' `
+                -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages @())
+        $left.Count | Should -Be 0
     }
 
     It 'detects WinRAR from ARP or winget list' {
         $arp = @([pscustomobject]@{ DisplayName = 'WinRAR 7.01 (64-bit)' })
-        Test-WauConfigDeployerRemovalAppPresent -Id 'RARLab.WinRAR' -DisplayNameMatch 'WinRAR' -NameQuery 'WinRAR' `
-            -UseArpEntries -ArpEntries $arp -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages @() |
-            Should -BeTrue
+        $arpLeft = @(Get-WauConfigDeployerRemainingInstalls -Id 'RARLab.WinRAR' -DisplayNameMatch 'WinRAR' -NameQuery 'WinRAR' `
+                -UseArpEntries -ArpEntries $arp -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages @())
+        $arpLeft.Count | Should -BeGreaterThan 0
 
         $rows = @(ConvertFrom-WauConfigDeployerWingetListText -Text $script:SampleList)
-        Test-WauConfigDeployerRemovalAppPresent -Id 'RARLab.WinRAR' -DisplayNameMatch 'WinRAR' -NameQuery 'WinRAR' `
-            -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages $rows |
-            Should -BeTrue
+        $wgLeft = @(Get-WauConfigDeployerRemainingInstalls -Id 'RARLab.WinRAR' -DisplayNameMatch 'WinRAR' -NameQuery 'WinRAR' `
+                -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages $rows)
+        $wgLeft.Count | Should -BeGreaterThan 0
     }
 
-    It 'detects Store Firefox from MSIX winget id and Appx' {
-        $rows = @(ConvertFrom-WauConfigDeployerWingetListText -Text $script:SampleList)
-        $left = @(Get-WauConfigDeployerRemainingInstalls -Id '9NZVDKPMR9RD' -DisplayNameMatch 'Mozilla Firefox' `
-                -AppxName 'Mozilla.Firefox' -PackageFamilyName 'Mozilla.Firefox_n80bbvh6b1yt2' -NameQuery 'Mozilla Firefox' `
+    It 'detects RARLab.WinRAR by winget id when the display name is missing' {
+        $rows = @([pscustomobject]@{ Name = ''; Id = 'RARLab.WinRAR'; Version = '7.01'; Source = 'winget'; Line = 'RARLab.WinRAR' })
+        $left = @(Get-WauConfigDeployerRemainingInstalls -Id 'RARLab.WinRAR' -DisplayNameMatch 'WinRAR' -NameQuery 'WinRAR' `
                 -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages $rows)
-        ($left -join ' ') | Should -Match 'MSIX\\Mozilla\.Firefox_'
+        ($left -join ' ') | Should -Match 'RARLab\.WinRAR'
 
-        $appx = @([pscustomobject]@{
-                Name              = 'Mozilla.Firefox'
-                PackageFamilyName = 'Mozilla.Firefox_n80bbvh6b1yt2'
-                PackageFullName   = 'Mozilla.Firefox_162.0.1.0_x64__n80bbvh6b1yt2'
-            })
-        Test-WauConfigDeployerRemovalAppPresent -Id 'Mozilla.Firefox' -DisplayNameMatch 'Mozilla Firefox' -NameQuery 'Mozilla Firefox' `
-            -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages $appx -UseWingetPackages -WingetPackages @() |
-            Should -BeTrue
-    }
-
-    It 'detects Mozilla.Firefox by winget id when the display name is missing' {
-        $rows = @([pscustomobject]@{ Name = ''; Id = 'Mozilla.Firefox'; Version = '162.0'; Source = 'winget'; Line = 'Mozilla.Firefox' })
-        $left = @(Get-WauConfigDeployerRemainingInstalls -Id 'Mozilla.Firefox' -DisplayNameMatch 'Mozilla Firefox' -NameQuery 'Mozilla Firefox' `
-                -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages $rows)
-        ($left -join ' ') | Should -Match 'Mozilla\.Firefox'
-
-        $lower = @([pscustomobject]@{ Name = 'mozilla.firefox'; Id = 'mozilla.firefox'; Version = '162.0'; Source = 'winget'; Line = 'mozilla.firefox' })
-        $leftLower = @(Get-WauConfigDeployerRemainingInstalls -Id 'Mozilla.Firefox' -DisplayNameMatch 'Mozilla Firefox' -NameQuery 'Mozilla Firefox' `
+        $lower = @([pscustomobject]@{ Name = 'rarlab.winrar'; Id = 'rarlab.winrar'; Version = '7.01'; Source = 'winget'; Line = 'rarlab.winrar' })
+        $leftLower = @(Get-WauConfigDeployerRemainingInstalls -Id 'RARLab.WinRAR' -DisplayNameMatch 'WinRAR' -NameQuery 'WinRAR' `
                 -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages $lower)
-        ($leftLower -join ' ') | Should -Match 'mozilla\.firefox'
-        Test-WauConfigDeployerRemovalAppPresent -Id 'Mozilla.Firefox' -DisplayNameMatch 'Mozilla Firefox' -NameQuery 'Mozilla Firefox' `
-            -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages $lower |
-            Should -BeTrue
+        ($leftLower -join ' ') | Should -Match 'rarlab\.winrar'
     }
 
-    It 'does not treat Firefox ESR ARP as classic Mozilla Firefox' {
-        $arp = @([pscustomobject]@{ DisplayName = 'Mozilla Firefox ESR 128.7.0 (x64 en-US)' })
-        Test-WauConfigDeployerRemovalAppPresent -Id 'Mozilla.Firefox' -DisplayNameMatch 'Mozilla Firefox' -NameQuery 'Mozilla Firefox' `
-            -UseArpEntries -ArpEntries $arp -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages @() |
-            Should -BeFalse
-        Test-WauConfigDeployerRemovalAppPresent -Id 'Mozilla.Firefox.ESR' -DisplayNameMatch 'Firefox ESR' -NameQuery 'Firefox ESR' `
-            -UseArpEntries -ArpEntries $arp -UseAppxPackages -AppxPackages @() -UseWingetPackages -WingetPackages @() |
-            Should -BeTrue
-    }
-
-    It 'maps classic, Store, and MSIX Firefox to one product and keeps ESR separate' {
-        Get-WauConfigDeployerRemovalProductKey -Id 'Mozilla.Firefox' -DisplayNameMatch 'Mozilla Firefox' | Should -Be 'Mozilla.Firefox'
-        Get-WauConfigDeployerRemovalProductKey -Id '9NZVDKPMR9RD' -AppxName 'Mozilla.Firefox' -DisplayNameMatch 'Mozilla Firefox' | Should -Be 'Mozilla.Firefox'
-        Get-WauConfigDeployerRemovalProductKey -Id 'MSIX\Mozilla.Firefox_162.0.1.0_x64__n80bbvh6b1yt2' | Should -Be 'Mozilla.Firefox'
-        Get-WauConfigDeployerRemovalProductKey -Id 'Mozilla.Firefox.ESR' -DisplayNameMatch 'Firefox ESR' | Should -Be 'Mozilla.Firefox.ESR'
+    It 'maps WinRAR and classic / Store / MSIX Acrobat Reader product keys' {
         Get-WauConfigDeployerRemovalProductKey -Id 'RARLab.WinRAR' -DisplayNameMatch 'WinRAR' | Should -Be 'RARLab.WinRAR'
         Get-WauConfigDeployerRemovalProductKey -Id 'Adobe.Acrobat.Reader.64-bit' | Should -Be 'Adobe.Acrobat.Reader.64-bit'
         Get-WauConfigDeployerRemovalProductKey -Id 'XPDP273C0XHQH2' -AppxName 'AdobeAcrobatReaderCoreApp' | Should -Be 'Adobe.Acrobat.Reader.64-bit'
@@ -226,11 +171,11 @@ Adobe Acrobat                  MSIX\AdobeAcrobatReaderCoreAp...                 
                 PackageFamilyName = 'AdobeAcrobatReaderCoreApp_33qsgwvbcw8mw'
                 PackageFullName   = 'AdobeAcrobatReaderCoreApp_24.005.20320.0_x64__33qsgwvbcw8mw'
             })
-        Test-WauConfigDeployerRemovalAppPresent -Id 'XPDP273C0XHQH2' -DisplayNameMatch 'AdobeAcrobatReaderCoreApp' `
-            -AppxName 'AdobeAcrobatReaderCoreApp' -PackageFamilyName 'AdobeAcrobatReaderCoreApp_33qsgwvbcw8mw' `
-            -NameQuery 'AdobeAcrobatReaderCoreAp' `
-            -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages $appx -UseWingetPackages -WingetPackages @() |
-            Should -BeTrue
+        $appxLeft = @(Get-WauConfigDeployerRemainingInstalls -Id 'XPDP273C0XHQH2' -DisplayNameMatch 'AdobeAcrobatReaderCoreApp' `
+                -AppxName 'AdobeAcrobatReaderCoreApp' -PackageFamilyName 'AdobeAcrobatReaderCoreApp_33qsgwvbcw8mw' `
+                -NameQuery 'AdobeAcrobatReaderCoreAp' `
+                -UseArpEntries -ArpEntries @() -UseAppxPackages -AppxPackages $appx -UseWingetPackages -WingetPackages @())
+        $appxLeft.Count | Should -BeGreaterThan 0
     }
 }
 

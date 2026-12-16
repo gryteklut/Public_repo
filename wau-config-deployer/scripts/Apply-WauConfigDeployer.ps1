@@ -262,10 +262,12 @@ try {
 
     $sampleMods = Join-Path $root 'config\mods'
     if (Test-Path -LiteralPath $sampleMods) {
-        Get-ChildItem -LiteralPath $sampleMods -File -ErrorAction SilentlyContinue | ForEach-Object {
-            Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $modsDir $_.Name) -Force
-            Write-ApplyLog "Copied sample mod $($_.Name)" 'INFO' $logPath
-        }
+        Get-ChildItem -LiteralPath $sampleMods -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -ne 'README.md' } |
+            ForEach-Object {
+                Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $modsDir $_.Name) -Force
+                Write-ApplyLog "Copied sample mod $($_.Name)" 'INFO' $logPath
+            }
     }
 
     Set-WauConfigDeployerSelfUpdateRegistry -LogPath $logPath

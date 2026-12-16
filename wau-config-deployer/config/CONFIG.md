@@ -23,7 +23,7 @@ The apply script generates stock WAU files:
 | (install default) | MSI `DISABLEWAUAUTOUPDATE=0` — WAU self-update ON. Apply also sets registry `WAU_DisableAutoUpdate=0`. After a WAU self-update, re-run Apply if the weekday trigger or settings reset. WAU Config Deployer files under `ProgramData\WauConfigDeployer` are unaffected. |
 | `removal_list.json` + `removalSchedule` | Separate task `\WauConfigDeployer\Remove-UnwantedApps`. `frequency` / `localTime` set the calendar trigger. `atLogon`: `true` also starts the task at logon. Sample: weekly Sunday 11:00 plus logon. Weekly does not roll to Monday; logon is the catch-up if Sunday was missed. Apply copies `config.json`; run `Register-RemovalTask.ps1` to rebuild the task. |
 
-## Sample schedules (configVersion 15)
+## Sample schedules (configVersion 16)
 
 ```json
 "schedule": {
@@ -43,7 +43,7 @@ The apply script generates stock WAU files:
 
 Times are device local. Keep both `atLogon` values `true`. Weekly Sunday does not move to Monday; a missed Sunday run catches up at the next boot or logon. After changing `schedule.localTime` or `schedule.atLogon` on a weekly install, run Apply. After changing `removalSchedule`, run Apply then `Register-RemovalTask.ps1`.
 
-## Sample `excludedApps` (configVersion 15)
+## Sample `excludedApps` (configVersion 16)
 
 Stock WAU loads only one exclude source. When `excluded_apps.txt` exists, WAU ignores `config\default_excluded_apps.txt`. The sample therefore copies the WAU 2.12.0 defaults, keeps upstream wildcards, and applies WAU Config Deployer policy:
 
@@ -68,12 +68,12 @@ Omit `TeamViewer.TeamViewer*` so TeamViewer stays updatable. Omit `Romanitho.Win
 
 Do not add Acrobat, Express Photos, Notepad++, 7-Zip, or WinRAR to `excludedApps` just because they are on `removal_list.json`.
 
-## Major locks
+## Series maps
 
-Stock WAU has no dedicated major-lock engine. This package maps the existing fields as far as WAU files allow:
+Stock WAU has no dedicated major-lock engine. This package maps series policy onto WAU files:
 
 - `seriesMaps` excludes `fromId` (sample: keep KeePass 1.x from jumping to the 2.x id `DominikReichl.KeePass`).
-- `majorLockedApps` is recorded in config. To freeze a series, pin an exact version in `pinnedApps` or add the ID to `excludedApps`.
+- To freeze a series, pin an exact version in `pinnedApps` or add the ID to `excludedApps`.
 - Re-run Apply after policy changes. WAU itself is left unmodified.
 
 ## Uninstall list (`removal_list.json`)
@@ -92,4 +92,4 @@ The SYSTEM scheduled task resolves `winget.exe` from the machine App Installer p
 
 ## `removalNotify`
 
-English toast defaults: title `{AppName}`, body `Removed from your computer` after a successful uninstall, body `Could not be removed from your computer` when the product is still present. Package ids that start with `Microsoft` or `Windows` (case-insensitive) are not notified. All other removal-list apps toast on success and on failure. The removal task does not send a pre-uninstall toast. `messageBefore` remains in config for compatibility and is unused. Per-app overrides: `notify`, `notifyTitle`, `notifyAfter`, `notifyMessageAfter`, `notifyMessageFail`. Optional removal fields: `source`, `appxName`, `packageFamilyName`, `wingetNameQuery`. Classic Acrobat Reader (`Adobe.Acrobat.Reader.64-bit`), Store id `XPDP273C0XHQH2`, and MSIX Acrobat Reader share one toast per outcome. This package does not wrap WAU or install `_WAU-mods.ps1`, so WAU update toasts stay at the global WAU `notificationLevel`.
+English toast defaults: title `{AppName}`, body `Removed from your computer` after a successful uninstall, body `Could not be removed from your computer` when the product is still present. Package ids that start with `Microsoft` or `Windows` (case-insensitive) are not notified. All other removal-list apps toast on success and on failure. The removal task does not send a pre-uninstall toast. Per-app overrides: `notify`, `notifyTitle`, `notifyAfter`, `notifyMessageAfter`, `notifyMessageFail`. Optional removal fields: `source`, `appxName`, `packageFamilyName`, `wingetNameQuery`. Classic Acrobat Reader (`Adobe.Acrobat.Reader.64-bit`), Store id `XPDP273C0XHQH2`, and MSIX Acrobat Reader share one toast per outcome. This package does not wrap WAU or install `_WAU-mods.ps1`, so WAU update toasts stay at the global WAU `notificationLevel`.
