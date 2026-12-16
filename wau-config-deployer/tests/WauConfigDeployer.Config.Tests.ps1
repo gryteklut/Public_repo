@@ -44,7 +44,7 @@ Describe 'WauConfigDeployer config parse' {
         @($cfg.excludedApps) | Should -Not -Contain 'RARLab.WinRAR'
         $cfg.updateMode | Should -Be 'all'
         $cfg.paused | Should -BeFalse
-        [int]$cfg.configVersion | Should -Be 20
+        [int]$cfg.configVersion | Should -Be 21
         $cfg.ContainsKey('removeApps') | Should -BeFalse
         $cfg.ContainsKey('ring') | Should -BeFalse
         $cfg.ContainsKey('lockMajorVersion') | Should -BeFalse
