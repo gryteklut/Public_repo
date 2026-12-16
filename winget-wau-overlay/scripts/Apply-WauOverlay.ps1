@@ -10,6 +10,7 @@
   installed with self-update off pick up the overlay default.
   Does not modify winget-upgrade.ps1 or other WAU engine files.
   Re-run after editing config.json / removal_list.json.
+  Uninstalls are sourced only from removal_list.json.
   After a WAU self-update, re-run this script if the weekday trigger or settings reset.
 .NOTES
   Exit codes: 0 success, 1 failure, 2 config invalid

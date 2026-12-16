@@ -1,6 +1,8 @@
 # Overlay config
 
-Edit `config/config.json` (and optionally `config/removal_list.json`). Then run `scripts/Apply-WauOverlay.ps1`. After changing `removalSchedule`, also run `scripts/Register-RemovalTask.ps1`. There is no GUI in this fork; edit the JSON by hand.
+Edit `config/config.json` for WAU policy and `config/removal_list.json` for uninstalls. Then run `scripts/Apply-WauOverlay.ps1`. After changing `removalSchedule`, also run `scripts/Register-RemovalTask.ps1`. There is no GUI in this fork; edit the JSON by hand.
+
+`removal_list.json` is the only uninstall list. `config.json` has no `removeApps` field. A leftover `removeApps` key in an older `config.json` is ignored.
 
 The apply script generates stock WAU files:
 
@@ -28,6 +30,8 @@ Stock WAU has no dedicated major-lock engine. This overlay maps the existing fie
 - Re-apply overlay after policy changes. WAU itself is left unmodified.
 
 ## Uninstall list (`removal_list.json`)
+
+Maintain uninstalls only in `config/removal_list.json`. Add or remove an app there, then Apply. The removal task reads `removal_list.json` and does not read a `removeApps` list from `config.json`. Those IDs are not written to `excluded_apps.txt`.
 
 The removal task searches `winget list` by display name (same idea as `winget list | Select-String 'firefox'`) and uninstalls **every** matching ID, not only the first hit. Store Firefox on a typical PC shows Name `Mozilla Firefox` and an ID like `MSIX\Mozilla.Firefox_162.0.1.0_x64__n80bbvh6b1yt2`. Classic Firefox is `Mozilla.Firefox`. The sample list includes both, plus Store product id `9NZVDKPMR9RD`. After winget, remaining Appx packages are removed for all users.
 
