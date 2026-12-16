@@ -1,0 +1,9 @@
+{
+  "packageVersion": "0.1.0",
+  "wau": {
+    "version": "2.12.0",
+    "msiUrl": "https://github.com/Romanitho/Winget-AutoUpdate/releases/download/v2.12.0/WAU.msi",
+    "msiSha256": "f5ab2303fdf82fbfcb2248cca4f96479fe17d74584a528b0f86b3dbe9f9e9718",
+    "notes": "Official WAU MSI from Romanitho/Winget-AutoUpdate. Overlay does not include or patch WAU scripts."
+  }
+}

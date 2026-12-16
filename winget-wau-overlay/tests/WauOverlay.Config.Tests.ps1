@@ -1,0 +1,133 @@
+#Requires -Version 5.1
+# Pester 5 — cross-platform (Linux pwsh OK)
+
+BeforeAll {
+    $root = Split-Path -Parent $PSScriptRoot
+    . (Join-Path $root 'Shared/WauOverlay.Config.ps1')
+    $script:Root = $root
+    $script:TestRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("wau-overlay-test-" + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $script:TestRoot -Force | Out-Null
+}
+
+AfterAll {
+    if (Test-Path -LiteralPath $script:TestRoot) {
+        Remove-Item -LiteralPath $script:TestRoot -Recurse -Force
+    }
+}
+
+Describe 'WauOverlay config parse' {
+    It 'parses sample config.json' {
+        $cfg = Read-WauOverlayConfig -Path (Join-Path $script:Root 'config/config.json')
+        $v = Test-WauOverlayConfig -Config $cfg
+        $v.IsValid | Should -BeTrue
+        $cfg.ring | Should -Be 'pilot'
+        @($cfg.excludedApps) | Should -Contain 'Git.Git'
+        $cfg.updateMode | Should -Be 'all'
+        $cfg.paused | Should -BeFalse
+    }
+
+    It 'rejects updateMode=selected without includedApps' {
+        $cfg = @{
+            schemaVersion = 1
+            configVersion = 1
+            paused        = $false
+            excludedApps  = @()
+            updateMode    = 'selected'
+            includedApps  = @()
+        }
+        $v = Test-WauOverlayConfig -Config $cfg
+        $v.IsValid | Should -BeFalse
+        ($v.Errors -join ' ') | Should -Match 'includedApps'
+    }
+
+    It 'parses removal_list.json toast schema' {
+        $list = Read-WauOverlayJsonFile -Path (Join-Path $script:Root 'config/removal_list.json')
+        $v = Test-WauOverlayRemovalList -RemovalList $list
+        $v.IsValid | Should -BeTrue
+        $ids = @(Get-WauOverlayRemovalIds $list)
+        $ids | Should -Contain 'Mozilla.Firefox'
+        $ids | Should -Contain '7zip.7zip'
+        $cfg = Read-WauOverlayConfig -Path (Join-Path $script:Root 'config/config.json')
+        $cfg.removalNotify.title | Should -Be '{AppName}'
+        $cfg.removalNotify.messageBefore | Should -Be 'Being removed from your computer'
+    }
+}
+
+Describe 'WAU native file generation' {
+    It 'builds excluded_apps including Git.Git, removal ids, and KeePass series fromId' {
+        $cfg = Read-WauOverlayConfig -Path (Join-Path $script:Root 'config/config.json')
+        $list = Read-WauOverlayJsonFile -Path (Join-Path $script:Root 'config/removal_list.json')
+        $ids = @(Get-WauOverlayExcludedIds -Config $cfg -RemovalList $list)
+        $ids | Should -Contain 'Git.Git'
+        $ids | Should -Contain 'Mozilla.Firefox'
+        $ids | Should -Contain 'DominikReichl.KeePass'
+        $path = Join-Path $script:TestRoot 'excluded_apps.txt'
+        $null = Write-WauOverlayListFile -Path $path -Ids $ids
+        $text = Get-Content -LiteralPath $path -Raw
+        $text | Should -Match 'Git\.Git'
+    }
+
+    It 'writes pin argument mods for pinnedApps' {
+        $cfg = @{
+            schemaVersion = 1
+            configVersion = 1
+            excludedApps  = @()
+            pinnedApps    = @(@{ id = 'VideoLAN.VLC'; version = '3.0.21' })
+            updateMode    = 'all'
+        }
+        $pins = @(Get-WauOverlayPinEntries -Config $cfg)
+        $pins.Count | Should -Be 1
+        $mods = Join-Path $script:TestRoot 'mods'
+        $written = @(Write-WauOverlayPinMods -ModsDirectory $mods -Pins $pins)
+        $written.Count | Should -Be 1
+        (Get-Content -LiteralPath $written[0] -Raw) | Should -Match '--version 3.0.21'
+    }
+
+    It 'maps weekly Sunday schedule to WAU MSI Weekly + 11:00' {
+        $cfg = Read-WauOverlayConfig -Path (Join-Path $script:Root 'config/config.json')
+        $intent = Get-WauOverlayScheduleIntent -Config $cfg
+        $intent.WauInterval | Should -Be 'Weekly'
+        $intent.LocalTime | Should -Be '11:00:00'
+        @($intent.Weekday) | Should -Contain 'Sunday'
+        $props = Get-WauOverlayMsiPropertyMap -Config $cfg
+        $props.UPDATESINTERVAL | Should -Be 'Weekly'
+        $props.USEWHITELIST | Should -Be '0'
+        $props.USERCONTEXT | Should -Be '1'
+        $props.UPDATESATTIMEDELAY | Should -Be '02:00:00'
+        (ConvertTo-WauOverlayTaskDuration -Value $intent.RandomDelay) | Should -Be 'PT2H'
+        (ConvertTo-WauOverlayTaskDuration -Value '00:30:00') | Should -Be 'PT30M'
+        (ConvertTo-WauOverlayTaskDuration -Value 'PT2H') | Should -Be 'PT2H'
+    }
+
+    It 'maps selected mode to whitelist MSI property' {
+        $cfg = @{
+            schemaVersion    = 1
+            configVersion    = 1
+            excludedApps     = @()
+            updateMode       = 'selected'
+            includedApps     = @('Mozilla.Firefox')
+            notificationLevel = 'Full'
+            schedule         = @{ frequency = 'biweekly'; weekday = @('Wednesday'); localTime = '11:00:00'; atLogon = $true }
+        }
+        $inc = @(Get-WauOverlayIncludedIds -Config $cfg)
+        $inc | Should -Contain 'Mozilla.Firefox'
+        $props = Get-WauOverlayMsiPropertyMap -Config $cfg
+        $props.USEWHITELIST | Should -Be '1'
+        $props.UPDATESINTERVAL | Should -Be 'BiWeekly'
+        $intent = Get-WauOverlayScheduleIntent -Config $cfg
+        @($intent.Weekday) | Should -Contain 'Wednesday'
+    }
+}
+
+Describe 'PowerShell parser' {
+    It 'parses every overlay .ps1 without errors' {
+        $files = Get-ChildItem -LiteralPath $script:Root -Recurse -Filter '*.ps1' -File
+        $files.Count | Should -BeGreaterThan 5
+        foreach ($f in $files) {
+            $tokens = $null
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$tokens, [ref]$errors)
+            $errors.Count | Should -Be 0 -Because "$($f.FullName) should parse"
+        }
+    }
+}

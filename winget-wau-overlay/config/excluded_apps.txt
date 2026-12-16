@@ -1,0 +1,7 @@
+Git.Git
+DominikReichl.KeePass
+Mozilla.Firefox
+Mozilla.Firefox.ESR
+Adobe.Acrobat.Reader.64-bit
+Notepad++.Notepad++
+7zip.7zip

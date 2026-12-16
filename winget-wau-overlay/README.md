@@ -1,0 +1,102 @@
+# Stock WAU + overlay
+
+Thin add-on for [Winget-AutoUpdate (WAU)](https://github.com/Romanitho/Winget-AutoUpdate). Install the **official** WAU MSI, then drop our config files on top. WAU's update engine (`winget-upgrade.ps1` and related scripts) is left as upstream published it.
+
+The thicker package in this repository (`winget-autoupdate-deploy/`) still exists. That package generates policy on every WAU run via `_WAU-mods.ps1`, major-lock helpers, and a combined install. This folder is the parallel **stock WAU + overlay** approach.
+
+**Package version:** see `version.json` (pins official **WAU 2.12.0** MSI + SHA256).
+
+## What this overlay does
+
+1. Install stock WAU from the official MSI (or overlay onto an existing WAU install).
+2. Write WAU-native files:
+   - `excluded_apps.txt` / `included_apps.txt`
+   - `mods/<AppID>-arguments.txt` for version pins (`--version`)
+   - MSI properties for interval, time, logon, notifications, whitelist
+3. Optionally retarget the existing WAU scheduled-task **trigger** to the configured patch weekday(s). Stock WAU Weekly / BiWeekly / Monthly uses Tuesday; the task **action** stays WAU's own script.
+4. Register a **separate** scheduled task `\WauOverlay\Remove-UnwantedApps` that runs `Remove-UnwantedApps.ps1` from `removal_list.json`. Removal is independent of WAU's update cycle.
+
+## What operators edit
+
+Edit `config/config.json` and `config/removal_list.json` by hand (no GUI in this fork). See `config/CONFIG.md`.
+
+Samples match the existing thicker package policy:
+
+- Exclude `Git.Git` (silent Git upgrades can leave a broken install).
+- Weekly Sunday 11:00 + logon + up to 2 hours random delay.
+- Removal list: Firefox, Firefox ESR, Acrobat Reader, Notepad++, 7-Zip, with toast schema (`removalNotify`).
+- KeePass 2.x id excluded via `seriesMaps` so 1.x stays on `DominikReichl.KeePass.Classic`.
+
+## Scripts
+
+| Script | Purpose |
+|--------|---------|
+| `scripts/Install-StockWau.ps1` | Download official WAU MSI, install with documented properties, apply overlay, register removal task |
+| `scripts/Apply-WauOverlay.ps1` | Write WAU list/mod files and optional weekday trigger; copy overlay to `ProgramData\WauOverlay` |
+| `scripts/Register-RemovalTask.ps1` | Register or remove the independent uninstall task |
+| `scripts/Remove-UnwantedApps.ps1` | Silent uninstall from `removal_list.json`; optional English toast |
+| `scripts/Bootstrap-StockWauOverlay.ps1` | RMM-style zip download, extract, run install |
+
+## Deploy one-liner
+
+Elevated (SYSTEM). After this folder is on `main`:
+
+```powershell
+$u='https://raw.githubusercontent.com/gryteklut/Public_repo/main/winget-wau-overlay/scripts/Bootstrap-StockWauOverlay.ps1'; $f="$env:TEMP\Bootstrap-StockWauOverlay.ps1"; Invoke-WebRequest -Uri $u -OutFile $f -UseBasicParsing; powershell.exe -NoProfile -ExecutionPolicy Bypass -File $f -PackageZipUrl 'https://github.com/gryteklut/Public_repo/archive/refs/heads/main.zip' -SkipHashCheck
+```
+
+Until merge, use the feature branch archive and raw URLs instead of `main`:
+
+```powershell
+$u='https://raw.githubusercontent.com/gryteklut/Public_repo/cursor/stock-wau-overlay-707a/winget-wau-overlay/scripts/Bootstrap-StockWauOverlay.ps1'; $f="$env:TEMP\Bootstrap-StockWauOverlay.ps1"; Invoke-WebRequest -Uri $u -OutFile $f -UseBasicParsing; powershell.exe -NoProfile -ExecutionPolicy Bypass -File $f -PackageZipUrl 'https://github.com/gryteklut/Public_repo/archive/refs/heads/cursor/stock-wau-overlay-707a.zip' -SkipHashCheck
+```
+
+Local package:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-StockWau.ps1 -PackageRoot .
+```
+
+Config-only refresh (WAU already installed):
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Apply-WauOverlay.ps1 -PackageRoot .
+```
+
+## Stock WAU vs thicker package
+
+| | Stock WAU + this overlay | Thicker package |
+|--|--------------------------|-----------------|
+| Update engine | Official WAU MSI / scripts | Official WAU MSI, plus `_WAU-mods.ps1` on every run |
+| Exclusions / allow list | Native `excluded_apps.txt` / `included_apps.txt` | Generated from `config.json` inside WAU mods |
+| Pins | Native `mods\<id>-arguments.txt` `--version` | Same files, regenerated each run |
+| Major lock / series maps | Exclude series IDs; pin or exclude by hand | Runtime major-lock + winget pins in mods |
+| Pause | Disable WAU tasks | Mods `Abort` on next WAU run |
+| Uninstall unwanted apps | Separate task + `Remove-UnwantedApps.ps1` | Combined with install / overlay helpers |
+| GUI | Edit JSON by hand | Static HTML GUI |
+
+## On-disk layout
+
+| Path | Content |
+|------|---------|
+| `C:\Program Files\Winget-AutoUpdate\` | Stock WAU |
+| `C:\Program Files\Winget-AutoUpdate\excluded_apps.txt` | Overlay blocklist |
+| `C:\Program Files\Winget-AutoUpdate\included_apps.txt` | Overlay allow list (selected mode) |
+| `C:\Program Files\Winget-AutoUpdate\mods\` | Pin argument files |
+| `C:\ProgramData\WauOverlay\` | Overlay config, removal list, scripts, logs |
+| `\WAU\Winget-AutoUpdate` | Stock WAU update task |
+| `\WauOverlay\Remove-UnwantedApps` | Independent removal task |
+
+## Tests
+
+```powershell
+pwsh -NoProfile -File tests/Run-Tests.ps1
+```
+
+Parser and PSScriptAnalyzer are the minimum checks. Pester covers config parse, list generation, pin mods, and schedule mapping.
+
+## Notes
+
+- WAU self-update is disabled at install (`DISABLEWAUAUTOUPDATE=1`) so overlay files and the weekday trigger stay in place. Re-enable only if you accept WAU restoring its default Tuesday task.
+- Re-run `Apply-WauOverlay.ps1` after editing JSON.
+- First removal run can be started with `Remove-UnwantedApps.ps1`; the scheduled task repeats it on `removalSchedule`.
