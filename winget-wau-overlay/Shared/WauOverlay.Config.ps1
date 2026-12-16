@@ -337,6 +337,13 @@ function Get-WauOverlayRemovalIds {
 }
 
 function Get-WauOverlayExcludedIds {
+    <#
+    .SYNOPSIS
+      Build WAU excluded_apps.txt from the explicit exclude list plus seriesMaps fromId.
+    .DESCRIPTION
+      Removal-list and removeApps IDs are not excluded. Stock WAU may still update those
+      apps until the independent removal task uninstalls them.
+    #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
@@ -349,8 +356,6 @@ function Get-WauOverlayExcludedIds {
         if (-not $ids.Contains($Id)) { [void]$ids.Add($Id) }
     }
     foreach ($id in @(ConvertTo-WauOverlayStringList $Config.excludedApps)) { Add-Id $id }
-    foreach ($id in @(ConvertTo-WauOverlayStringList $Config.removeApps)) { Add-Id $id }
-    foreach ($id in @(Get-WauOverlayRemovalIds $RemovalList)) { Add-Id $id }
 
     foreach ($map in @($Config.seriesMaps)) {
         if ($null -eq $map) { continue }

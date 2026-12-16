@@ -10,7 +10,7 @@ The thicker package in this repository (`winget-autoupdate-deploy/`) still exist
 
 1. Install stock WAU from the official MSI (or overlay onto an existing WAU install).
 2. Write WAU-native files:
-   - `excluded_apps.txt` / `included_apps.txt`
+   - `excluded_apps.txt` / `included_apps.txt` (`excluded_apps.txt` is `excludedApps` plus `seriesMaps.fromId` only; uninstall-list IDs stay updatable until the removal task)
    - `mods/<AppID>-arguments.txt` for version pins (`--version`)
    - MSI properties for interval, time, logon, notifications, whitelist
 3. Optionally retarget the existing WAU scheduled-task **trigger** to the configured patch weekday(s). Stock WAU Weekly / BiWeekly / Monthly uses Tuesday; the task **action** stays WAU's own script.
@@ -24,7 +24,7 @@ Samples match the existing thicker package policy:
 
 - Exclude `Git.Git` (silent Git upgrades can leave a broken install).
 - Weekly Sunday 11:00 + logon + up to 2 hours random delay.
-- Removal list: Firefox, Firefox ESR, Acrobat Reader, Notepad++, 7-Zip, with toast schema (`removalNotify`).
+- Removal list: Firefox, Firefox ESR, Acrobat Reader, Notepad++, 7-Zip, with toast schema (`removalNotify`). Those IDs are uninstalled by the separate removal task; they are not added to `excluded_apps.txt`.
 - KeePass 2.x id excluded via `seriesMaps` so 1.x stays on `DominikReichl.KeePass.Classic`.
 
 ## Scripts

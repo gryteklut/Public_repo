@@ -6,7 +6,7 @@ The apply script generates stock WAU files:
 
 | Overlay field | Stock WAU file / setting |
 |---------------|--------------------------|
-| `excludedApps` + removal IDs + `seriesMaps.fromId` | `excluded_apps.txt` (one ID per line) |
+| `excludedApps` + `seriesMaps.fromId` | `excluded_apps.txt` (one ID per line). Removal-list IDs are not excluded. |
 | `updateMode`: `all` | blacklist mode (`USEWHITELIST=0`) |
 | `updateMode`: `selected` + `includedApps` | `included_apps.txt` (one ID per line) + `USEWHITELIST=1` |
 | `pinnedApps` `{id, version}` | `mods/<id>-arguments.txt` with `--version` |

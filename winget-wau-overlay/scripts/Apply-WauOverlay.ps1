@@ -4,6 +4,7 @@
   Overlay WAU-native config files onto an existing stock WAU install.
 .DESCRIPTION
   Writes excluded_apps.txt, included_apps.txt, and mods\<AppID>-arguments.txt pins.
+  excluded_apps.txt is excludedApps plus seriesMaps.fromId only; uninstall-list IDs stay updatable.
   Optionally adjusts the existing WAU scheduled-task trigger for patch weekdays.
   Does not modify winget-upgrade.ps1 or other WAU engine files.
   Re-run after editing config.json / removal_list.json.
@@ -189,7 +190,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $root 'scripts\Remove-UnwantedApps.ps1') -Destination (Join-Path $paths.ScriptsDirectory 'Remove-UnwantedApps.ps1') -Force
     Copy-Item -LiteralPath (Join-Path $root 'version.json') -Destination (Join-Path $paths.PolicyRoot 'version.json') -Force
 
-    $excluded = @(Get-WauOverlayExcludedIds -Config $config -RemovalList $removal)
+    $excluded = @(Get-WauOverlayExcludedIds -Config $config)
     $included = @(Get-WauOverlayIncludedIds -Config $config)
     $excludedPath = Join-Path $wauDir 'excluded_apps.txt'
     $includedPath = Join-Path $wauDir 'included_apps.txt'
