@@ -57,7 +57,10 @@ if ($env:OS -eq 'Windows_NT' -and [Environment]::Is64BitOperatingSystem -and -no
         if (-not [string]::IsNullOrWhiteSpace($ExpectedSha256)) {
             $argList += @('-ExpectedSha256', $ExpectedSha256)
         }
-        $argList += @('-SkipHashCheck', ([string]$SkipHashCheck))
+        # Default is $true; omit the switch. PS 5.1 does not coerce "True"/"False" strings to [bool].
+        if (-not $SkipHashCheck) {
+            $argList += '-SkipHashCheck:$false'
+        }
         if (-not [string]::IsNullOrWhiteSpace($PackageFolderName)) {
             $argList += @('-PackageFolderName', $PackageFolderName)
         }
