@@ -1,8 +1,7 @@
 {
   "schemaVersion": 1,
-  "configVersion": 21,
+  "configVersion": 22,
   "paused": false,
-  "mode": "blocklist",
   "updateMode": "all",
   "includedApps": [],
   "excludedApps": [
@@ -30,7 +29,6 @@
   ],
   "schedule": {
     "frequency": "weekly",
-    "monthlyWeek": "Second",
     "weekday": ["Sunday"],
     "localTime": "11:30:00",
     "randomDelayMax": "02:00:00",

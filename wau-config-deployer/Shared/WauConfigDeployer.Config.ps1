@@ -110,12 +110,7 @@ function Read-WauConfigDeployerConfig {
     }
 
     if (-not $config.ContainsKey('updateMode') -or [string]::IsNullOrWhiteSpace([string]$config['updateMode'])) {
-        if ($config.ContainsKey('mode') -and [string]$config['mode'] -eq 'allowlist') {
-            $config['updateMode'] = 'selected'
-        }
-        else {
-            $config['updateMode'] = 'all'
-        }
+        $config['updateMode'] = 'all'
     }
     if (-not $config.ContainsKey('paused') -or $null -eq $config['paused']) {
         $config['paused'] = $false
@@ -159,6 +154,10 @@ function Test-WauConfigDeployerConfig {
     $freq = Get-WauConfigDeployerScheduleIntent -Config $Config
     if ($freq.Frequency -notin @('daily', 'bidaily', 'weekly', 'biweekly', 'monthly', 'never')) {
         $errors.Add("schedule.frequency must be daily, bidaily, weekly, biweekly, monthly, or never")
+    }
+    $removalFreq = Get-WauConfigDeployerRemovalScheduleIntent -Config $Config
+    if ($removalFreq.Frequency -notin @('daily', 'bidaily', 'weekly', 'biweekly', 'monthly', 'never')) {
+        $errors.Add("removalSchedule.frequency must be daily, bidaily, weekly, biweekly, monthly, or never")
     }
     return [pscustomobject]@{
         IsValid = ($errors.Count -eq 0)
@@ -214,6 +213,35 @@ function ConvertTo-WauConfigDeployerTimeSpan {
     return [TimeSpan]::Zero
 }
 
+function ConvertTo-WauConfigDeployerScheduleFrequency {
+    <#
+    .SYNOPSIS
+      Normalize schedule frequency strings (schedule and removalSchedule share this).
+    #>
+    [CmdletBinding()]
+    param([string]$Value)
+    $f = ([string]$Value).Trim().ToLowerInvariant()
+    if ([string]::IsNullOrWhiteSpace($f)) { return 'weekly' }
+    switch -Regex ($f) {
+        '^(daily|day)$' { return 'daily' }
+        '^(bidaily|every2days)$' { return 'bidaily' }
+        '^(biweekly|fortnightly|every2weeks)$' { return 'biweekly' }
+        '^(monthly|month)$' { return 'monthly' }
+        '^(never|none)$' { return 'never' }
+        default { return 'weekly' }
+    }
+}
+
+function Get-WauConfigDeployerScheduleWeeksInterval {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Frequency)
+    switch ($Frequency) {
+        'biweekly' { return 2 }
+        'monthly' { return 4 }
+        default { return 1 }
+    }
+}
+
 function ConvertTo-WauConfigDeployerTaskDuration {
     <#
     .SYNOPSIS
@@ -236,20 +264,11 @@ function Get-WauConfigDeployerScheduleIntent {
     $randomDelay = '02:00:00'
     $atLogon = $true
     $weekday = @('Sunday')
-    $monthlyWeek = 'Second'
 
     if ($Config.ContainsKey('schedule') -and $Config.schedule) {
         $s = ConvertTo-WauConfigDeployerHashtable $Config.schedule
         if ($s.ContainsKey('frequency') -and $s.frequency) {
-            $f = ([string]$s.frequency).ToLowerInvariant()
-            switch -Regex ($f) {
-                '^(daily|day)$' { $frequency = 'daily' }
-                '^(bidaily|every2days)$' { $frequency = 'bidaily' }
-                '^(biweekly|fortnightly|every2weeks)$' { $frequency = 'biweekly' }
-                '^(monthly|month)$' { $frequency = 'monthly' }
-                '^(never|none)$' { $frequency = 'never' }
-                default { $frequency = 'weekly' }
-            }
+            $frequency = ConvertTo-WauConfigDeployerScheduleFrequency -Value ([string]$s.frequency)
         }
         if ($s.ContainsKey('localTime') -and $s.localTime) { $localTime = [string]$s.localTime }
         if ($s.ContainsKey('randomDelayMax') -and $s.randomDelayMax) { $randomDelay = [string]$s.randomDelayMax }
@@ -257,8 +276,9 @@ function Get-WauConfigDeployerScheduleIntent {
             $atLogon = [bool]($s.atLogon -in @($true, 1, 'true', 'True'))
         }
         if ($s.ContainsKey('weekday')) { $weekday = @(Get-WauConfigDeployerWeekdayList $s.weekday) }
-        if ($s.ContainsKey('monthlyWeek') -and $s.monthlyWeek) { $monthlyWeek = [string]$s.monthlyWeek }
     }
+
+    $weeksInterval = Get-WauConfigDeployerScheduleWeeksInterval -Frequency $frequency
 
     $wauInterval = switch ($frequency) {
         'daily' { 'Daily' }
@@ -276,7 +296,7 @@ function Get-WauConfigDeployerScheduleIntent {
         RandomDelay   = $randomDelay
         AtLogon       = $atLogon
         Weekday       = @($weekday)
-        MonthlyWeek   = $monthlyWeek
+        WeeksInterval = $weeksInterval
     }
 }
 
@@ -302,7 +322,7 @@ function Get-WauConfigDeployerRemovalScheduleIntent {
     if ($Config.ContainsKey('removalSchedule') -and $Config.removalSchedule) {
         $rs = ConvertTo-WauConfigDeployerHashtable $Config.removalSchedule
         if ($rs.ContainsKey('frequency') -and $rs.frequency) {
-            $frequency = ([string]$rs.frequency).ToLowerInvariant()
+            $frequency = ConvertTo-WauConfigDeployerScheduleFrequency -Value ([string]$rs.frequency)
         }
         if ($rs.ContainsKey('localTime') -and $rs.localTime) {
             $localTime = [string]$rs.localTime
@@ -315,9 +335,7 @@ function Get-WauConfigDeployerRemovalScheduleIntent {
         }
     }
 
-    $weeksInterval = 1
-    if ($frequency -eq 'biweekly') { $weeksInterval = 2 }
-    elseif ($frequency -eq 'monthly') { $weeksInterval = 4 }
+    $weeksInterval = Get-WauConfigDeployerScheduleWeeksInterval -Frequency $frequency
 
     return [pscustomobject]@{
         Frequency     = $frequency
