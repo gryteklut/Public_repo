@@ -1,2 +1,11 @@
+Google.Chrome*
+Microsoft.Edge*
+Microsoft.Office
+Microsoft.OneDrive
+Microsoft.RemoteDesktopClient
+Microsoft.WindowsApp
+Microsoft.Teams*
+KnifMelti.WAU-Settings-GUI
 Git.Git
+Microsoft.Windows.Terminal
 DominikReichl.KeePass

@@ -1,13 +1,22 @@
 {
   "schemaVersion": 1,
-  "configVersion": 10,
+  "configVersion": 11,
   "ring": "pilot",
   "paused": false,
   "mode": "blocklist",
   "updateMode": "all",
   "includedApps": [],
   "excludedApps": [
-    "Git.Git"
+    "Google.Chrome*",
+    "Microsoft.Edge*",
+    "Microsoft.Office",
+    "Microsoft.OneDrive",
+    "Microsoft.RemoteDesktopClient",
+    "Microsoft.WindowsApp",
+    "Microsoft.Teams*",
+    "KnifMelti.WAU-Settings-GUI",
+    "Git.Git",
+    "Microsoft.Windows.Terminal"
   ],
   "pinnedApps": [],
   "lockMajorVersion": false,
