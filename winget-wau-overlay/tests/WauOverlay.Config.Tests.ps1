@@ -189,6 +189,27 @@ Describe 'Removal schedule intent' {
     }
 }
 
+Describe 'Bootstrap operator settings' {
+    It 'exposes PackageZipUrl and hash settings as top-of-script defaults' {
+        $scriptPath = Join-Path $script:Root 'scripts/Bootstrap-StockWauOverlay.ps1'
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($scriptPath, [ref]$null, [ref]$null)
+        $paramBlock = $ast.ParamBlock
+        $paramBlock | Should -Not -BeNullOrEmpty
+        $names = @($paramBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
+        $names | Should -Contain 'PackageZipUrl'
+        $names | Should -Contain 'ExpectedSha256'
+        $names | Should -Contain 'SkipHashCheck'
+
+        $zip = $paramBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq 'PackageZipUrl' }
+        $zip.DefaultValue.Extent.Text | Should -Match 'PackageZipUrl|github.com/gryteklut/Public_repo/archive'
+        $text = Get-Content -LiteralPath $scriptPath -Raw
+        $text | Should -Match "\[string\]\`$PackageZipUrl = 'https://github.com/gryteklut/Public_repo/archive/refs/heads/main.zip'"
+        $text | Should -Match '\[bool\]\$SkipHashCheck = \$true'
+        $text | Should -Match 'Install-StockWau\.ps1'
+        $text | Should -Not -Match 'raw\.githubusercontent\.com/.*/Bootstrap-StockWauOverlay\.ps1'
+    }
+}
+
 Describe 'PowerShell parser' {
     It 'parses every overlay .ps1 without errors' {
         $files = Get-ChildItem -LiteralPath $script:Root -Recurse -Filter '*.ps1' -File

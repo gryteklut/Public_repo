@@ -35,21 +35,38 @@ Samples match the existing thicker package policy:
 | `scripts/Apply-WauOverlay.ps1` | Write WAU list/mod files and optional weekday trigger; copy overlay to `ProgramData\WauOverlay` |
 | `scripts/Register-RemovalTask.ps1` | Register or remove the independent uninstall task |
 | `scripts/Remove-UnwantedApps.ps1` | Silent uninstall from `removal_list.json`; skip if already gone (ARP/winget/Appx); winget list name search (all matching IDs, including MSIX); Appx fallback; SYSTEM-safe winget path; English toast only after a successful removal |
-| `scripts/Bootstrap-StockWauOverlay.ps1` | RMM-style zip download, extract, run install |
+| `scripts/Bootstrap-StockWauOverlay.ps1` | Upload-and-run RMM bootstrap: read `PackageZipUrl` from the top of the script, fetch/extract the package, install WAU, apply overlay, register removal |
 
-## Deploy one-liner
+## Deploy (upload and run)
 
-Elevated (SYSTEM). After this folder is on `main`:
+Primary model: upload **this** bootstrap script to the RMM / endpoint tool and run it elevated (SYSTEM or Administrator). Do not host a second stub that downloads the bootstrap.
+
+1. Copy `scripts/Bootstrap-StockWauOverlay.ps1` from the package.
+2. Edit the operator settings at the top of that file:
+   - `PackageZipUrl` — HTTPS zip URL, local zip path, or local package folder. Default is the public `main` archive (no thinner overlay zip is published yet). Until this change is on `main`, point it at this branch archive if you need the new bootstrap from GitHub: `https://github.com/gryteklut/Public_repo/archive/refs/heads/cursor/wau-overlay-bootstrap-upload-dfeb.zip`
+   - `ExpectedSha256` — optional pin. When set, the zip hash is always checked.
+   - `SkipHashCheck` — default `$true` because branch archives change. Set `$false` and fill `ExpectedSha256` to pin.
+3. Upload the edited script and run it as SYSTEM / Administrator. Timeout ≥ 1800 s on first install (WAU MSI download). No extra arguments are required.
 
 ```powershell
-$u='https://raw.githubusercontent.com/gryteklut/Public_repo/main/winget-wau-overlay/scripts/Bootstrap-StockWauOverlay.ps1'; $f="$env:TEMP\Bootstrap-StockWauOverlay.ps1"; Invoke-WebRequest -Uri $u -OutFile $f -UseBasicParsing; powershell.exe -NoProfile -ExecutionPolicy Bypass -File $f -PackageZipUrl 'https://github.com/gryteklut/Public_repo/archive/refs/heads/main.zip' -SkipHashCheck
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Bootstrap-StockWauOverlay.ps1
 ```
 
-Until merge, use the feature branch archive and raw URLs instead of `main`:
+Command-line values override the top defaults when supplied (`-PackageZipUrl`, `-ExpectedSha256`, `-SkipHashCheck:$false`).
+
+Optional secondary one-liner (only fetches **this same script**, then runs it). Change `PackageZipUrl` inside the downloaded file if the default archive is wrong:
 
 ```powershell
-$u='https://raw.githubusercontent.com/gryteklut/Public_repo/cursor/stock-wau-overlay-707a/winget-wau-overlay/scripts/Bootstrap-StockWauOverlay.ps1'; $f="$env:TEMP\Bootstrap-StockWauOverlay.ps1"; Invoke-WebRequest -Uri $u -OutFile $f -UseBasicParsing; powershell.exe -NoProfile -ExecutionPolicy Bypass -File $f -PackageZipUrl 'https://github.com/gryteklut/Public_repo/archive/refs/heads/cursor/stock-wau-overlay-707a.zip' -SkipHashCheck
+$u='https://raw.githubusercontent.com/gryteklut/Public_repo/main/winget-wau-overlay/scripts/Bootstrap-StockWauOverlay.ps1'; $f="$env:TEMP\Bootstrap-StockWauOverlay.ps1"; Invoke-WebRequest -Uri $u -OutFile $f -UseBasicParsing; powershell.exe -NoProfile -ExecutionPolicy Bypass -File $f
 ```
+
+Until merge, fetch the same script from this branch instead of `main`:
+
+```powershell
+$u='https://raw.githubusercontent.com/gryteklut/Public_repo/cursor/wau-overlay-bootstrap-upload-dfeb/winget-wau-overlay/scripts/Bootstrap-StockWauOverlay.ps1'; $f="$env:TEMP\Bootstrap-StockWauOverlay.ps1"; Invoke-WebRequest -Uri $u -OutFile $f -UseBasicParsing; powershell.exe -NoProfile -ExecutionPolicy Bypass -File $f
+```
+
+If you use that branch one-liner, also set `PackageZipUrl` at the top of the downloaded script to the matching branch zip, or upload an edited copy.
 
 Local package:
 
