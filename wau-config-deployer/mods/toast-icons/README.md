@@ -1,0 +1,20 @@
+# Toast icons
+
+Standalone overlay for stock Winget-AutoUpdate toast badges. Apply copies these PNG files over:
+
+`C:\Program Files\Winget-AutoUpdate\icons\`
+
+WAU scripts are not patched. Toast XML still loads `{InstallLocation}\icons\<MessageType>.png`.
+
+| File | Look | Used by |
+| --- | --- | --- |
+| `success.png` | Solid green circle, white check | Removal success; summary finish when every app updated |
+| `error.png` | Red circle, white X | Removal still present |
+| `info.png` | Filled green circle, white check, white progress ring | Summary start (`N apps updating`) |
+| `warning.png` | Same updating badge as `info.png` | Summary finish when any app failed |
+
+The package does not ship a `!` warning glyph. Finish-fail still looks up `warning.png`, so that file is the updating badge.
+
+All files are 128×128 PNG with alpha. Pixels outside the circle are transparent.
+
+A WAU self-update can restore the stock MSI icons. The next Apply, or the next `\WauConfigDeployer\Remove-UnwantedApps` run, copies these files again from `ProgramData\WauConfigDeployer\mods\toast-icons`.
