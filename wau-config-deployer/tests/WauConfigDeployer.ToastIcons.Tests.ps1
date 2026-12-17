@@ -43,23 +43,23 @@ Describe 'Toast icon package assets' {
         }
     }
 
-    It 'uses the red X PNG for warning.png and ships no bang glyph file' {
+    It 'uses the orange exclamation PNG for warning.png and keeps info distinct' {
         $info = [System.IO.File]::ReadAllBytes((Join-Path $script:IconDir 'info.png'))
         $errorIcon = [System.IO.File]::ReadAllBytes((Join-Path $script:IconDir 'error.png'))
         $warning = [System.IO.File]::ReadAllBytes((Join-Path $script:IconDir 'warning.png'))
+        $success = [System.IO.File]::ReadAllBytes((Join-Path $script:IconDir 'success.png'))
         $errorIcon.Length | Should -Be $warning.Length
         [System.Linq.Enumerable]::SequenceEqual($errorIcon, $warning) | Should -BeTrue
         [System.Linq.Enumerable]::SequenceEqual($info, $warning) | Should -BeFalse
+        [System.Linq.Enumerable]::SequenceEqual($success, $info) | Should -BeFalse
         Test-Path -LiteralPath $script:IgnoredBang | Should -BeFalse
-        Get-ChildItem -LiteralPath $script:IconDir -Filter '*.png' | ForEach-Object { $_.Name } |
-            Should -Not -Contain 'warning-bang.png'
     }
 
     It 'documents the overlay destination in English' {
         $readme = Get-Content -LiteralPath (Join-Path $script:IconDir 'README.md') -Raw
         $readme | Should -Match 'Winget-AutoUpdate\\icons'
         $readme | Should -Match 'white dashed and solid sync arrow'
-        $readme | Should -Match 'does not ship a `!` warning glyph'
+        $readme | Should -Match 'white exclamation'
     }
 }
 
