@@ -198,7 +198,7 @@ Describe 'Summary toast package wiring' {
         [string]$cfg.notificationLevel | Should -Be 'None'
         [int]$cfg.configVersion | Should -Be 25
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.24'
+        [string]$ver.packageVersion | Should -Be '0.1.25'
     }
 
     It 'Apply writes WAU_NotificationLevel and installs summary mods' {
