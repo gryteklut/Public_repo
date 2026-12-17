@@ -1,0 +1,23 @@
+#################################################################
+#    12/17/2026 - CHECK FOR APP UPDATES (System context - Connected user)
+#################################################################
+12:00:01 - Reading WAUConfig
+12:00:02 - Notification Level: None. Notification Language: English
+12:00:03 - Checking application updates on Winget Repository named 'winget' ..
+-> Available update : 7-Zip. Current version : 24.08. Available version : 24.09.
+-> Available update : Google Chrome. Current version : 131.0. Available version : 132.0.
+-> Available update : Xbox Game Bar. Current version : 5.0. Available version : 5.1.
+-> Available update : Visual Studio Code. Current version : 1.96.0. Available version : 1.96.1.
+-> Available update : Mozilla Firefox. Current version : 133.0. Available version : 133.0.1.
+12:00:10 - Updating 7-Zip from 24.08 to 24.09...
+12:00:40 - 7-Zip updated to 24.09!
+12:00:41 - Updating Google Chrome from 131.0 to 132.0...
+12:01:10 - Google Chrome updated to 132.0!
+12:01:11 - Updating Xbox Game Bar from 5.0 to 5.1...
+12:01:30 - Xbox Game Bar updated to 5.1!
+12:01:31 - Updating Visual Studio Code from 1.96.0 to 1.96.1...
+12:02:00 - Visual Studio Code updated to 1.96.1!
+12:02:01 - Updating Mozilla Firefox from 133.0 to 133.0.1...
+12:02:40 - Mozilla Firefox updated to 133.0.1!
+12:02:41 - 5 apps updated ! No more update.
+12:02:42 - End of process!

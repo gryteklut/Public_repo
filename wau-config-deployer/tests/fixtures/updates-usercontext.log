@@ -1,0 +1,10 @@
+#################################################################
+#    12/17/2026 - CHECK FOR APP UPDATES (System context - Connected user)
+#################################################################
+12:00:03 - Checking application updates on Winget Repository named 'winget' ..
+-> Available update : 7-Zip. Current version : 24.08. Available version : 24.09.
+12:00:10 - Updating 7-Zip from 24.08 to 24.09...
+12:00:40 - 7-Zip updated to 24.09!
+12:00:41 - 1 apps updated ! No more update.
+12:00:42 - User logged on, get a list of installed Winget apps in System context...
+12:00:43 - Starting WAU in User context...

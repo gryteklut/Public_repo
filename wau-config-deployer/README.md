@@ -12,7 +12,9 @@ A thicker `winget-autoupdate-deploy/` package (policy generated on every WAU run
 2. Write WAU-native files:
    - `excluded_apps.txt` / `included_apps.txt` (`excluded_apps.txt` is `excludedApps` plus `seriesMaps.fromId` only; uninstall-list IDs stay updatable until the removal task)
    - `mods/<AppID>-arguments.txt` for version pins (`--version`)
+   - official WAU summary-toast hooks `mods/_WAU-mods.ps1` and `mods/_WAU-mods-postsys.ps1`
    - MSI properties for interval, time, logon, notifications, whitelist, and WAU self-update (`DISABLEWAUAUTOUPDATE=0`)
+   - registry `WAU_NotificationLevel` from `notificationLevel` (sample `None`)
 3. Optionally retarget the existing WAU scheduled-task **trigger** to the configured patch weekday(s). Stock WAU Weekly / BiWeekly / Monthly uses Tuesday; the task **action** stays WAU's own script.
 4. Register a **separate** scheduled task `\WauConfigDeployer\Remove-UnwantedApps` that runs `Remove-UnwantedApps.ps1` from `removal_list.json`. Removal is independent of WAU's update cycle. Sample `removalSchedule` is weekly Sunday 11:00 plus logon (`atLogon`: true).
 
@@ -47,7 +49,7 @@ Sample policy:
 
 ## Notifications
 
-WAU update toasts follow `notificationLevel` (sample: `Full`). The removal task shows an English toast after a successful or failed uninstall. Both appear in the Windows notification center as **Application Update**.
+Sample `notificationLevel` is `None`, so stock WAU per-app update toasts stay muted. Apply and the removal task write registry `WAU_NotificationLevel` after install, including machines that skipped the MSI. This package installs official WAU hooks `_WAU-mods.ps1` and `_WAU-mods-postsys.ps1` plus a hidden watcher that reads `updates.log`. Each update batch then shows one English Windows start toast (`N apps updating` plus names) and one finish toast (`N apps updated`, or `X of N apps updated` with Updated vs Failed names). The removal task still shows an English toast after a successful or failed uninstall. Both appear in the Windows notification center as **Application Update**.
 
 ![Windows notification center with Application Update toasts: Adobe Express Photos removed, Autodesk Access and 7-Zip pending updates, and Notepad++ updated.](docs/wau-config-deployer-toasts.png)
 
@@ -102,7 +104,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Apply-WauConfi
 
 | | Stock WAU + WAU Config Deployer | Thicker package |
 |--|-------------------------------|-----------------|
-| Update engine | Official WAU MSI / scripts | Official WAU MSI, plus `_WAU-mods.ps1` on every run |
+| Update engine | Official WAU MSI / scripts, plus summary-toast mods | Official WAU MSI, plus `_WAU-mods.ps1` on every run |
 | Exclusions / allow list | Native `excluded_apps.txt` / `included_apps.txt` | Generated from `config.json` inside WAU mods |
 | Pins | Native `mods\<id>-arguments.txt` `--version` | Same files, regenerated each run |
 | Major lock / series maps | Exclude series IDs; pin or exclude by hand | Runtime major-lock + winget pins in mods |
@@ -159,5 +161,5 @@ Parser and PSScriptAnalyzer are the minimum checks. Pester covers config parse, 
 - WAU self-update is enabled at install (`DISABLEWAUAUTOUPDATE=0`). `Apply-WauConfigDeployer.ps1` also sets registry `WAU_DisableAutoUpdate=0` on machines that were previously installed with self-update off.
 - After a WAU self-update, the MSI may restore WAU's default Tuesday task. Each run of the scheduled `Remove-UnwantedApps` task re-syncs the WAU weekday trigger and `WAU_UpdatesAtLogon` from `config.json`. Pin files in `mods` and list files are kept by WAU on upgrade. WAU Config Deployer files under `ProgramData\WauConfigDeployer` are unaffected.
 - Re-run `Apply-WauConfigDeployer.ps1` after editing JSON. Change uninstall apps in `removal_list.json` only; `config.json` has no `removeApps` list.
-- Package version **0.1.21** (`version.json`); sample `configVersion` is **24**.
+- Package version **0.1.23** (`version.json`); sample `configVersion` is **25**.
 - First removal run can be started with `Remove-UnwantedApps.ps1`; the scheduled task repeats it on `removalSchedule`. Re-run `Register-RemovalTask.ps1` after changing that schedule. `atLogon`: true registers both the calendar trigger and an at-logon trigger. Weekly Sunday does not roll to Monday; logon is the catch-up if that Sunday run was missed. On machines that already have this package, Apply updates the WAU Sunday 11:30 trigger, keeps `schedule.atLogon` true, and sets `WAU_UpdatesAtLogon=1`; `Register-RemovalTask.ps1` is still required so the removal task picks up weekly Sunday 11:00 plus logon.

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "configVersion": 24,
+  "configVersion": 25,
   "paused": false,
   "updateMode": "all",
   "includedApps": [],
@@ -42,7 +42,7 @@
     "localTime": "11:00:00",
     "atLogon": true
   },
-  "notificationLevel": "Full",
+  "notificationLevel": "None",
   "removalNotify": {
     "enabled": true,
     "title": "{AppName}",

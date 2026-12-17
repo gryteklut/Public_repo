@@ -26,6 +26,8 @@ Describe 'WAU schedule resync (item 16)' {
         $script:RemoveSource | Should -Match 'Refreshed excluded_apps\.txt'
         $script:RemoveSource | Should -Match 'Set-WauConfigDeployerLogonRegistry'
         $script:RemoveSource | Should -Match 'Set-WauConfigDeployerPatchWeekdays'
+        $script:RemoveSource | Should -Match 'Set-WauConfigDeployerNotificationLevelRegistry'
+        $script:RemoveSource | Should -Match 'Install-WauConfigDeployerSummaryMods'
         $idxExcluded = $script:RemoveSource.IndexOf('Refreshed excluded_apps.txt')
         $idxLogon = $script:RemoveSource.IndexOf('Set-WauConfigDeployerLogonRegistry')
         $idxWeek = $script:RemoveSource.IndexOf('Set-WauConfigDeployerPatchWeekdays')
