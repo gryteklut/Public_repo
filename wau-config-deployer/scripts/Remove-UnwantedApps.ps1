@@ -12,6 +12,7 @@
   (including MSIX\... Store packages). Appx/MSIX fallback covers packages winget still lists after ARP is gone.
   After removal, WAU excluded_apps.txt is rewritten from excludedApps and seriesMaps only.
   Re-syncs WAU patch weekday and logon registry from config.json (covers WAU self-update reset).
+  Recopies package toast icons over the WAU icons folder after a WAU self-update.
   Removal-list IDs are not added to the WAU blocklist, so stock WAU can still update those
   apps until this task uninstalls them.
 .NOTES
@@ -40,6 +41,8 @@ try {
     . (Join-Path $shared 'WauConfigDeployer.SilentUninstall.ps1')
     $summaryToast = Join-Path $shared 'WauConfigDeployer.SummaryToast.ps1'
     if (Test-Path -LiteralPath $summaryToast) { . $summaryToast }
+    $toastIcons = Join-Path $shared 'WauConfigDeployer.ToastIcons.ps1'
+    if (Test-Path -LiteralPath $toastIcons) { . $toastIcons }
 
     $root = Resolve-WauConfigDeployerPackageRoot -PackageRoot $PackageRoot -ScriptRoot $PSScriptRoot
     $notifyScript = Join-Path $shared 'WauConfigDeployer.Notify.ps1'
@@ -96,6 +99,13 @@ try {
             if ([string]::IsNullOrWhiteSpace($notifyLevel)) { $notifyLevel = 'None' }
             Set-WauConfigDeployerNotificationLevelRegistry -Level $notifyLevel -LogPath $logPath
             Install-WauConfigDeployerSummaryMods -PackageRoot $root -WauInstallDir $wauDir -LogPath $logPath
+        }
+    }
+
+    if (Get-Command Install-WauConfigDeployerToastIcons -ErrorAction SilentlyContinue) {
+        $toastWauDir = if ($wauDir) { $wauDir } else { Resolve-WauConfigDeployerWauInstallDir }
+        if ($toastWauDir -and (Test-Path -LiteralPath $toastWauDir)) {
+            Install-WauConfigDeployerToastIcons -PackageRoot $root -WauInstallDir $toastWauDir -LogPath $logPath
         }
     }
 
