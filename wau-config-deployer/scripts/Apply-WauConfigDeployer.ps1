@@ -10,6 +10,7 @@
   installed with self-update off pick up the package default.
   Writes WAU_UpdatesAtLogon from schedule.atLogon (sample true) so a missed
   weekly Sunday run can catch up at the next logon. Weekly does not roll to Monday.
+  Copies mods\toast-icons PNG files over the stock WAU icons folder.
   Does not modify winget-upgrade.ps1 or other WAU engine files.
   Re-run after editing config.json / removal_list.json.
   Uninstalls are sourced only from removal_list.json.
@@ -78,6 +79,7 @@ try {
     . (Join-Path $hintRoot 'Shared\WauConfigDeployer.Config.ps1')
     . (Join-Path $hintRoot 'Shared\WauConfigDeployer.WauTasks.ps1')
     . (Join-Path $hintRoot 'Shared\WauConfigDeployer.SummaryToast.ps1')
+    . (Join-Path $hintRoot 'Shared\WauConfigDeployer.ToastIcons.ps1')
 
     $root = Resolve-WauConfigDeployerPackageRoot -PackageRoot $PackageRoot -ScriptRoot $PSScriptRoot
     $paths = Get-WauConfigDeployerPathBag
@@ -124,7 +126,7 @@ try {
     }
     New-WauConfigDeployerSecureDirectory -Path $paths.SharedDirectory -Empty
     New-WauConfigDeployerSecureDirectory -Path $paths.ScriptsDirectory -Empty
-    foreach ($name in @('WauConfigDeployer.Paths.ps1', 'WauConfigDeployer.Config.ps1', 'WauConfigDeployer.WauTasks.ps1', 'WauConfigDeployer.SilentUninstall.ps1', 'WauConfigDeployer.Notify.ps1', 'WauConfigDeployer.SummaryToast.ps1')) {
+    foreach ($name in @('WauConfigDeployer.Paths.ps1', 'WauConfigDeployer.Config.ps1', 'WauConfigDeployer.WauTasks.ps1', 'WauConfigDeployer.SilentUninstall.ps1', 'WauConfigDeployer.Notify.ps1', 'WauConfigDeployer.SummaryToast.ps1', 'WauConfigDeployer.ToastIcons.ps1')) {
         Copy-Item -LiteralPath (Join-Path $root "Shared\$name") -Destination (Join-Path $paths.SharedDirectory $name)
     }
     Copy-Item -LiteralPath (Join-Path $root 'scripts\Remove-UnwantedApps.ps1') -Destination (Join-Path $paths.ScriptsDirectory 'Remove-UnwantedApps.ps1')
@@ -133,6 +135,14 @@ try {
     New-Item -ItemType Directory -Path $policyMods -Force | Out-Null
     foreach ($modName in @('_WAU-mods.ps1', '_WAU-mods-postsys.ps1')) {
         Copy-Item -LiteralPath (Join-Path $root "mods\$modName") -Destination (Join-Path $policyMods $modName) -Force
+    }
+    $policyToastIcons = Join-Path $policyMods 'toast-icons'
+    New-Item -ItemType Directory -Path $policyToastIcons -Force | Out-Null
+    foreach ($iconName in @(Get-WauConfigDeployerToastIconNames)) {
+        $iconSrc = Join-Path $root "mods\toast-icons\$iconName"
+        if (Test-Path -LiteralPath $iconSrc) {
+            Copy-Item -LiteralPath $iconSrc -Destination (Join-Path $policyToastIcons $iconName) -Force
+        }
     }
 
     $excluded = @(Get-WauConfigDeployerExcludedIds -Config $config)
@@ -159,6 +169,7 @@ try {
     $written = @(Write-WauConfigDeployerPinMods -ModsDirectory $modsDir -Pins $pins)
     Write-WauConfigDeployerLog ("Wrote {0} pin argument mod(s)" -f $written.Count) -Level 'INFO' -LogPath $logPath
     Install-WauConfigDeployerSummaryMods -PackageRoot $root -WauInstallDir $wauDir -LogPath $logPath
+    Install-WauConfigDeployerToastIcons -PackageRoot $root -WauInstallDir $wauDir -LogPath $logPath
 
     Set-WauConfigDeployerSelfUpdateRegistry -LogPath $logPath
     $notifyLevel = [string]$config.notificationLevel
