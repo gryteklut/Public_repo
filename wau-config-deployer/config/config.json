@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "configVersion": 23,
+  "configVersion": 24,
   "paused": false,
   "updateMode": "all",
   "includedApps": [],
@@ -16,7 +16,9 @@
     "Microsoft.Teams*",
     "KnifMelti.WAU-Settings-GUI",
     "Git.Git",
-    "Microsoft.Windows.Terminal"
+    "Microsoft.Windows.Terminal",
+    "TeamViewer.TeamViewer",
+    "TeamViewer.TeamViewer.Host"
   ],
   "pinnedApps": [],
   "seriesMaps": [

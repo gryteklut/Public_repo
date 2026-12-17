@@ -23,7 +23,7 @@ The apply script generates stock WAU files:
 | (install default) | MSI `DISABLEWAUAUTOUPDATE=0` — WAU self-update ON. Apply also sets registry `WAU_DisableAutoUpdate=0`. The removal scheduled task re-syncs weekday and logon settings from `config.json` on each run. WAU Config Deployer files under `ProgramData\WauConfigDeployer` are unaffected. |
 | `removal_list.json` + `removalSchedule` | Separate task `\WauConfigDeployer\Remove-UnwantedApps`. `frequency` / `localTime` set the calendar trigger. `atLogon`: `true` also starts the task at logon. Sample: weekly Sunday 11:00 plus logon. Weekly does not roll to Monday; logon is the catch-up if Sunday was missed. Apply copies `config.json`; run `Register-RemovalTask.ps1` to rebuild the task. |
 
-## Sample schedules (configVersion 23)
+## Sample schedules (configVersion 24)
 
 ```json
 "schedule": {
@@ -45,7 +45,7 @@ Times are device local. Keep both `atLogon` values `true`. Weekly Sunday does no
 
 `schedule` and `removalSchedule` share the same `frequency` synonyms (`day`/`daily`, `fortnightly`/`biweekly`, `month`/`monthly`, and so on). In this package, `monthly` means **every 4 weeks** (`WeeksInterval` 4), not a calendar month. For `removalSchedule.weekday`, only the **first** array entry sets the removal task day.
 
-## Sample `excludedApps` (configVersion 23)
+## Sample `excludedApps` (configVersion 24)
 
 Stock WAU loads only one exclude source. When `excluded_apps.txt` exists, WAU ignores `config\default_excluded_apps.txt`. The sample therefore copies the WAU 2.12.0 defaults, keeps upstream wildcards, and applies WAU Config Deployer policy:
 
@@ -62,11 +62,13 @@ Stock WAU loads only one exclude source. When `excluded_apps.txt` exists, WAU ig
   "Microsoft.Teams*",
   "KnifMelti.WAU-Settings-GUI",
   "Git.Git",
-  "Microsoft.Windows.Terminal"
+  "Microsoft.Windows.Terminal",
+  "TeamViewer.TeamViewer",
+  "TeamViewer.TeamViewer.Host"
 ]
 ```
 
-Omit `TeamViewer.TeamViewer*` so TeamViewer stays updatable. Omit `Romanitho.Winget-AutoUpdate` so winget can upgrade WAU; WAU self-update remains ON separately. Omit `Mozilla.Firefox*`, `Brave.Brave*`, and `Opera.Opera*` so those browsers stay updatable. Keep `KnifMelti.WAU-Settings-GUI`. Keep `Git.Git`. Add `Microsoft.Windows.Terminal`. Add Windows App as `Microsoft.WindowsApp` (winget-pkgs PackageName `Windows App`; this is not the same ID as the older `Microsoft.RemoteDesktopClient`). Add `Microsoft.WindowsAppRuntime*` and `Microsoft.VCRedist*` so WAU does not try to update Windows App Runtime or VC++ redistributables; winget upgrades for those packages fail, and Windows Update covers them. They are not removal-list entries. `seriesMaps` still appends `DominikReichl.KeePass`.
+Keep `TeamViewer.TeamViewer` and `TeamViewer.TeamViewer.Host` excluded so WAU does not auto-update TeamViewer. Omit the WAU default wildcard `TeamViewer.TeamViewer*`. Omit `Romanitho.Winget-AutoUpdate` so winget can upgrade WAU; WAU self-update remains ON separately. Omit `Mozilla.Firefox*`, `Brave.Brave*`, and `Opera.Opera*` so those browsers stay updatable. Keep `KnifMelti.WAU-Settings-GUI`. Keep `Git.Git`. Add `Microsoft.Windows.Terminal`. Add Windows App as `Microsoft.WindowsApp` (winget-pkgs PackageName `Windows App`; this is not the same ID as the older `Microsoft.RemoteDesktopClient`). Add `Microsoft.WindowsAppRuntime*` and `Microsoft.VCRedist*` so WAU does not try to update Windows App Runtime or VC++ redistributables; winget upgrades for those packages fail, and Windows Update covers them. They are not removal-list entries. `seriesMaps` still appends `DominikReichl.KeePass`.
 
 Do not add Acrobat, Express Photos, Notepad++, 7-Zip, or WinRAR to `excludedApps` just because they are on `removal_list.json`.
 

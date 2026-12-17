@@ -36,6 +36,8 @@ Describe 'WauConfigDeployer config parse' {
         @($cfg.excludedApps) | Should -Not -Contain 'Mozilla.Firefox'
         @($cfg.excludedApps) | Should -Contain 'KnifMelti.WAU-Settings-GUI'
         @($cfg.excludedApps) | Should -Contain 'Microsoft.Windows.Terminal'
+        @($cfg.excludedApps) | Should -Contain 'TeamViewer.TeamViewer'
+        @($cfg.excludedApps) | Should -Contain 'TeamViewer.TeamViewer.Host'
         @($cfg.excludedApps) | Should -Not -Contain 'TeamViewer.TeamViewer*'
         @($cfg.excludedApps) | Should -Not -Contain 'Romanitho.Winget-AutoUpdate'
         @($cfg.excludedApps) | Should -Not -Contain 'Adobe.Acrobat.Reader.64-bit'
@@ -44,7 +46,7 @@ Describe 'WauConfigDeployer config parse' {
         @($cfg.excludedApps) | Should -Not -Contain 'RARLab.WinRAR'
         $cfg.updateMode | Should -Be 'all'
         $cfg.paused | Should -BeFalse
-        [int]$cfg.configVersion | Should -Be 23
+        [int]$cfg.configVersion | Should -Be 24
         $cfg.ContainsKey('removeApps') | Should -BeFalse
         $cfg.ContainsKey('ring') | Should -BeFalse
         $cfg.ContainsKey('lockMajorVersion') | Should -BeFalse
@@ -166,6 +168,8 @@ Describe 'WAU native file generation' {
         $ids | Should -Contain 'Microsoft.VCRedist*'
         $ids | Should -Contain 'Microsoft.RemoteDesktopClient'
         $ids | Should -Contain 'KnifMelti.WAU-Settings-GUI'
+        $ids | Should -Contain 'TeamViewer.TeamViewer'
+        $ids | Should -Contain 'TeamViewer.TeamViewer.Host'
         $ids | Should -Not -Contain 'Mozilla.Firefox*'
         $ids | Should -Not -Contain 'Brave.Brave*'
         $ids | Should -Not -Contain 'Opera.Opera*'
@@ -189,10 +193,13 @@ Describe 'WAU native file generation' {
         $text | Should -Match 'Microsoft\.WindowsApp'
         $text | Should -Match 'Microsoft\.WindowsAppRuntime\*'
         $text | Should -Match 'Microsoft\.VCRedist\*'
+        $generated = @($text -split '\r?\n' | Where-Object { $_ })
+        $generated | Should -Contain 'TeamViewer.TeamViewer'
+        $generated | Should -Contain 'TeamViewer.TeamViewer.Host'
+        $generated | Should -Not -Contain 'TeamViewer.TeamViewer*'
         $text | Should -Not -Match 'Mozilla\.Firefox'
         $text | Should -Not -Match 'Brave\.Brave'
         $text | Should -Not -Match 'Opera\.Opera'
-        $text | Should -Not -Match 'TeamViewer'
         $text | Should -Not -Match 'Romanitho\.Winget-AutoUpdate'
         $text | Should -Not -Match 'RARLab\.WinRAR'
         $text | Should -Not -Match 'Adobe\.Acrobat'
