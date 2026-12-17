@@ -58,7 +58,7 @@ Describe 'Toast icon package assets' {
     It 'documents the overlay destination in English' {
         $readme = Get-Content -LiteralPath (Join-Path $script:IconDir 'README.md') -Raw
         $readme | Should -Match 'Winget-AutoUpdate\\icons'
-        $readme | Should -Match 'white clockwise progress arrow'
+        $readme | Should -Match 'white dashed and solid sync arrow'
         $readme | Should -Match 'does not ship a `!` warning glyph'
     }
 }
