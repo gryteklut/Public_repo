@@ -345,28 +345,161 @@ function Get-WauConfigDeployerUpdatesLogOffset {
     }
 }
 
+function Read-WauConfigDeployerUpdatesLogBytes {
+    param([Parameter(Mandatory)][string]$LogPath)
+    if (-not (Test-Path -LiteralPath $LogPath)) { return [byte[]]@() }
+    $fs = $null
+    $ms = $null
+    try {
+        $fs = [System.IO.File]::Open($LogPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+        $ms = New-Object System.IO.MemoryStream
+        $fs.CopyTo($ms)
+        return $ms.ToArray()
+    }
+    finally {
+        if ($ms) { $ms.Dispose() }
+        if ($fs) { $fs.Dispose() }
+    }
+}
+
+function Test-WauConfigDeployerBytePrefix {
+    param(
+        [byte[]]$Bytes,
+        [byte[]]$Prefix
+    )
+    if ($null -eq $Bytes -or $null -eq $Prefix) { return $false }
+    if ($Bytes.Length -lt $Prefix.Length) { return $false }
+    for ($i = 0; $i -lt $Prefix.Length; $i++) {
+        if ($Bytes[$i] -ne $Prefix[$i]) { return $false }
+    }
+    return $true
+}
+
+function Get-WauConfigDeployerUpdatesLogEncoding {
+    <#
+    .SYNOPSIS
+      Detect updates.log encoding from the start of the file, not from a seek position.
+    #>
+    param([byte[]]$Bytes = @())
+    if ($null -eq $Bytes -or $Bytes.Length -eq 0) { return [System.Text.Encoding]::UTF8 }
+    if (Test-WauConfigDeployerBytePrefix -Bytes $Bytes -Prefix ([byte[]](0xFF, 0xFE))) {
+        return [System.Text.Encoding]::Unicode
+    }
+    if (Test-WauConfigDeployerBytePrefix -Bytes $Bytes -Prefix ([byte[]](0xFE, 0xFF))) {
+        return [System.Text.Encoding]::BigEndianUnicode
+    }
+    if (Test-WauConfigDeployerBytePrefix -Bytes $Bytes -Prefix ([byte[]](0xEF, 0xBB, 0xBF))) {
+        return [System.Text.Encoding]::UTF8
+    }
+
+    $sample = [Math]::Min($Bytes.Length, 64)
+    $pairs = 0
+    $leZeros = 0
+    $beZeros = 0
+    for ($i = 0; $i -lt ($sample - 1); $i += 2) {
+        $pairs++
+        if ($Bytes[$i + 1] -eq 0 -and $Bytes[$i] -ne 0) { $leZeros++ }
+        if ($Bytes[$i] -eq 0 -and $Bytes[$i + 1] -ne 0) { $beZeros++ }
+    }
+    if ($pairs -gt 0 -and $leZeros -ge [Math]::Ceiling($pairs * 0.6)) {
+        return [System.Text.Encoding]::Unicode
+    }
+    if ($pairs -gt 0 -and $beZeros -ge [Math]::Ceiling($pairs * 0.6)) {
+        return [System.Text.Encoding]::BigEndianUnicode
+    }
+    return [System.Text.Encoding]::UTF8
+}
+
+function Get-WauConfigDeployerEncodingBomLength {
+    param(
+        [Parameter(Mandatory)]$Encoding,
+        [byte[]]$Bytes = @()
+    )
+    $preamble = @($Encoding.GetPreamble())
+    if ($preamble.Count -eq 0) { return 0 }
+    if (Test-WauConfigDeployerBytePrefix -Bytes $Bytes -Prefix ([byte[]]$preamble)) {
+        return [int]$preamble.Count
+    }
+    return 0
+}
+
+function Test-WauConfigDeployerUtf16Encoding {
+    param($Encoding)
+    if ($null -eq $Encoding) { return $false }
+    return ($Encoding.CodePage -in @(1200, 1201))
+}
+
+function ConvertFrom-WauConfigDeployerLogBytes {
+    param(
+        [byte[]]$Bytes = @(),
+        [int64]$Offset = 0
+    )
+    if ($null -eq $Bytes -or $Bytes.Length -eq 0) { return '' }
+    $encoding = Get-WauConfigDeployerUpdatesLogEncoding -Bytes $Bytes
+    $bom = Get-WauConfigDeployerEncodingBomLength -Encoding $encoding -Bytes $Bytes
+    if ($Offset -lt 0 -or $Offset -gt $Bytes.Length) { $Offset = 0 }
+    if ((Test-WauConfigDeployerUtf16Encoding -Encoding $encoding) -and (($Offset % 2) -eq 1)) {
+        $Offset--
+    }
+    if ($Offset -lt $bom) { $Offset = $bom }
+    $count = [int]($Bytes.Length - $Offset)
+    if ($count -le 0) { return '' }
+    return $encoding.GetString($Bytes, [int]$Offset, $count)
+}
+
+function Split-WauConfigDeployerLogText {
+    param([string]$Text)
+    if ([string]::IsNullOrEmpty($Text)) { return @() }
+    return @($Text -split '\r?\n')
+}
+
 function Read-WauConfigDeployerUpdatesLogFromOffset {
     param(
         [Parameter(Mandatory)][string]$LogPath,
         [int64]$Offset = 0
     )
-    if (-not (Test-Path -LiteralPath $LogPath)) { return @() }
-    $len = [int64](Get-Item -LiteralPath $LogPath).Length
-    if ($Offset -lt 0 -or $Offset -gt $len) { $Offset = 0 }
-    $fs = $null
-    $reader = $null
-    try {
-        $fs = [System.IO.File]::Open($LogPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
-        if ($Offset -gt 0) { [void]$fs.Seek($Offset, [System.IO.SeekOrigin]::Begin) }
-        $reader = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8, $true)
-        $text = $reader.ReadToEnd()
-        if ([string]::IsNullOrEmpty($text)) { return @() }
-        return @($text -split '\r?\n')
+    $bytes = Read-WauConfigDeployerUpdatesLogBytes -LogPath $LogPath
+    $text = ConvertFrom-WauConfigDeployerLogBytes -Bytes $bytes -Offset $Offset
+    return @(Split-WauConfigDeployerLogText -Text $text)
+}
+
+function Read-WauConfigDeployerUpdatesLog {
+    param([Parameter(Mandatory)][string]$LogPath)
+    return @(Read-WauConfigDeployerUpdatesLogFromOffset -LogPath $LogPath -Offset 0)
+}
+
+function Get-WauConfigDeployerUpdatesLogRunOffset {
+    <#
+    .SYNOPSIS
+      Byte offset of the last SYSTEM CHECK FOR APP UPDATES header.
+      Pre-mod runs after that header is written, so EOF is the wrong start.
+    #>
+    param([string]$LogPath)
+    if (-not $LogPath -or -not (Test-Path -LiteralPath $LogPath)) { return [int64]0 }
+    $bytes = Read-WauConfigDeployerUpdatesLogBytes -LogPath $LogPath
+    if ($bytes.Length -eq 0) { return [int64]0 }
+    $encoding = Get-WauConfigDeployerUpdatesLogEncoding -Bytes $bytes
+    $bom = Get-WauConfigDeployerEncodingBomLength -Encoding $encoding -Bytes $bytes
+    $text = ConvertFrom-WauConfigDeployerLogBytes -Bytes $bytes -Offset 0
+    if ([string]::IsNullOrEmpty($text)) { return [int64]$bom }
+
+    $last = -1
+    $searchFrom = 0
+    while ($true) {
+        $found = $text.IndexOf('CHECK FOR APP UPDATES', $searchFrom)
+        if ($found -lt 0) { break }
+        $lineEnd = $text.IndexOf("`n", $found)
+        if ($lineEnd -lt 0) { $lineEnd = $text.Length }
+        $line = $text.Substring($found, $lineEnd - $found)
+        if ($line -notmatch 'User context') {
+            $lineStart = $text.LastIndexOf("`n", $found)
+            $last = if ($lineStart -lt 0) { 0 } else { $lineStart + 1 }
+        }
+        $searchFrom = $found + 1
     }
-    finally {
-        if ($reader) { $reader.Dispose() }
-        elseif ($fs) { $fs.Dispose() }
-    }
+    if ($last -lt 0) { return [int64]$bom }
+    $before = $text.Substring(0, $last)
+    return [int64]($bom + $encoding.GetByteCount($before))
 }
 
 function Send-WauConfigDeployerSummaryToast {

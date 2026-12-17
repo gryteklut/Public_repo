@@ -31,8 +31,7 @@ try {
 
     while ((Get-Date) -lt $deadline) {
         $state = Read-WauConfigDeployerSummaryState
-        $offset = [int64]$state.logOffset
-        $lines = @(Read-WauConfigDeployerUpdatesLogFromOffset -LogPath $logFile -Offset $offset)
+        $lines = @(Read-WauConfigDeployerUpdatesLog -LogPath $logFile)
         $run = Get-WauConfigDeployerSummaryRunState -Lines $lines
 
         $upgradeStarted = $false
@@ -79,7 +78,7 @@ try {
 
     $state = Read-WauConfigDeployerSummaryState
     if (-not $state.finishSent) {
-        $lines = @(Read-WauConfigDeployerUpdatesLogFromOffset -LogPath $logFile -Offset ([int64]$state.logOffset))
+        $lines = @(Read-WauConfigDeployerUpdatesLog -LogPath $logFile)
         $run = Get-WauConfigDeployerSummaryRunState -Lines $lines
         $updated = @($run.UpdatedNames)
         $failed = @($run.FailedNames)

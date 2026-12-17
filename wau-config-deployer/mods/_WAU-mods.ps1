@@ -38,7 +38,7 @@ try {
 
     $wauDir = Resolve-WauConfigDeployerWauInstallDir
     $logFile = Get-WauConfigDeployerUpdatesLogPath -WauInstallDir $wauDir
-    $offset = Get-WauConfigDeployerUpdatesLogOffset -LogPath $logFile
+    $offset = Get-WauConfigDeployerUpdatesLogRunOffset -LogPath $logFile
 
     $state = Read-WauConfigDeployerSummaryState
     $watcherAlive = $false
