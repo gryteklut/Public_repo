@@ -8,12 +8,12 @@ WAU scripts are not patched. Toast XML still loads `{InstallLocation}\icons\<Mes
 
 | File | Look | Used by |
 | --- | --- | --- |
-| `success.png` | Green circle, white ring, white check | Removal success; summary finish when every app updated |
-| `error.png` | Orange circle, white ring, white exclamation | Removal still present |
-| `info.png` | Green circle, white ring, white dashed and solid sync arrow | Summary start (`N apps updating`) |
+| `success.png` | Green filled circle, white check | Removal success; summary finish when every app updated |
+| `error.png` | Orange filled circle, white exclamation | Removal still present |
+| `info.png` | Green filled circle, white lowercase i | Summary start (`N apps updating`) |
 | `warning.png` | Same orange exclamation as `error.png` | Summary finish when any app failed |
 
-The in-progress badge uses the same green as the success check. Finish-fail and removal failure use the orange exclamation. All three badges use the same white ring and stroke weight.
+The badges are solid filled circles with no white ring. Each white glyph is about two-thirds of the circle, with padding inside the fill. Finish-fail still looks up `warning.png`, so that file matches `error.png`. The red X is not used for fail toasts.
 
 All files are 128×128 PNG with alpha. Pixels outside the circle are transparent.
 

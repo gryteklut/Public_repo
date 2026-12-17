@@ -43,23 +43,27 @@ Describe 'Toast icon package assets' {
         }
     }
 
-    It 'uses the orange exclamation PNG for warning.png and keeps info distinct' {
+    It 'uses the orange bang PNG for warning.png and keeps info distinct' {
         $info = [System.IO.File]::ReadAllBytes((Join-Path $script:IconDir 'info.png'))
+        $success = [System.IO.File]::ReadAllBytes((Join-Path $script:IconDir 'success.png'))
         $errorIcon = [System.IO.File]::ReadAllBytes((Join-Path $script:IconDir 'error.png'))
         $warning = [System.IO.File]::ReadAllBytes((Join-Path $script:IconDir 'warning.png'))
-        $success = [System.IO.File]::ReadAllBytes((Join-Path $script:IconDir 'success.png'))
         $errorIcon.Length | Should -Be $warning.Length
         [System.Linq.Enumerable]::SequenceEqual($errorIcon, $warning) | Should -BeTrue
         [System.Linq.Enumerable]::SequenceEqual($info, $warning) | Should -BeFalse
-        [System.Linq.Enumerable]::SequenceEqual($success, $info) | Should -BeFalse
+        [System.Linq.Enumerable]::SequenceEqual($info, $success) | Should -BeFalse
         Test-Path -LiteralPath $script:IgnoredBang | Should -BeFalse
+        Get-ChildItem -LiteralPath $script:IconDir -Filter '*.png' | ForEach-Object { $_.Name } |
+            Should -Not -Contain 'warning-bang.png'
     }
 
     It 'documents the overlay destination in English' {
         $readme = Get-Content -LiteralPath (Join-Path $script:IconDir 'README.md') -Raw
         $readme | Should -Match 'Winget-AutoUpdate\\icons'
-        $readme | Should -Match 'white dashed and solid sync arrow'
+        $readme | Should -Match 'white lowercase i'
         $readme | Should -Match 'white exclamation'
+        $readme | Should -Match 'no white ring'
+        $readme | Should -Match 'red X is not used for fail toasts'
     }
 }
 
