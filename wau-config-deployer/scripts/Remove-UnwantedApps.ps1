@@ -38,6 +38,8 @@ try {
     . (Join-Path $shared 'WauConfigDeployer.Config.ps1')
     . (Join-Path $shared 'WauConfigDeployer.WauTasks.ps1')
     . (Join-Path $shared 'WauConfigDeployer.SilentUninstall.ps1')
+    $summaryToast = Join-Path $shared 'WauConfigDeployer.SummaryToast.ps1'
+    if (Test-Path -LiteralPath $summaryToast) { . $summaryToast }
 
     $root = Resolve-WauConfigDeployerPackageRoot -PackageRoot $PackageRoot -ScriptRoot $PSScriptRoot
     $notifyScript = Join-Path $shared 'WauConfigDeployer.Notify.ps1'
@@ -89,6 +91,12 @@ try {
         $intent = Get-WauConfigDeployerScheduleIntent -Config $cfg
         Set-WauConfigDeployerLogonRegistry -AtLogon:([bool]$intent.AtLogon) -LogPath $logPath
         Set-WauConfigDeployerPatchWeekdays -Intent $intent -LogPath $logPath
+        if (Get-Command Set-WauConfigDeployerNotificationLevelRegistry -ErrorAction SilentlyContinue) {
+            $notifyLevel = [string]$cfg.notificationLevel
+            if ([string]::IsNullOrWhiteSpace($notifyLevel)) { $notifyLevel = 'None' }
+            Set-WauConfigDeployerNotificationLevelRegistry -Level $notifyLevel -LogPath $logPath
+            Install-WauConfigDeployerSummaryMods -PackageRoot $root -WauInstallDir $wauDir -LogPath $logPath
+        }
     }
 
     $failures = 0

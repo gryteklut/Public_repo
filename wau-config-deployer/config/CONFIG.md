@@ -23,7 +23,7 @@ The apply script generates stock WAU files:
 | (install default) | MSI `DISABLEWAUAUTOUPDATE=0` — WAU self-update ON. Apply also sets registry `WAU_DisableAutoUpdate=0`. The removal scheduled task re-syncs weekday and logon settings from `config.json` on each run. WAU Config Deployer files under `ProgramData\WauConfigDeployer` are unaffected. |
 | `removal_list.json` + `removalSchedule` | Separate task `\WauConfigDeployer\Remove-UnwantedApps`. `frequency` / `localTime` set the calendar trigger. `atLogon`: `true` also starts the task at logon. Sample: weekly Sunday 11:00 plus logon. Weekly does not roll to Monday; logon is the catch-up if Sunday was missed. Apply copies `config.json`; run `Register-RemovalTask.ps1` to rebuild the task. |
 
-## Sample schedules (configVersion 24)
+## Sample schedules (configVersion 25)
 
 ```json
 "schedule": {
@@ -45,7 +45,7 @@ Times are device local. Keep both `atLogon` values `true`. Weekly Sunday does no
 
 `schedule` and `removalSchedule` share the same `frequency` synonyms (`day`/`daily`, `fortnightly`/`biweekly`, `month`/`monthly`, and so on). In this package, `monthly` means **every 4 weeks** (`WeeksInterval` 4), not a calendar month. For `removalSchedule.weekday`, only the **first** array entry sets the removal task day.
 
-## Sample `excludedApps` (configVersion 24)
+## Sample `excludedApps` (configVersion 25)
 
 Stock WAU loads only one exclude source. When `excluded_apps.txt` exists, WAU ignores `config\default_excluded_apps.txt`. The sample therefore copies the WAU 2.12.0 defaults, keeps upstream wildcards, and applies WAU Config Deployer policy:
 
@@ -96,4 +96,4 @@ The SYSTEM scheduled task resolves `winget.exe` from the machine App Installer p
 
 ## `removalNotify`
 
-English toast defaults: title `{AppName}`, body `Removed from your computer` after a successful uninstall, body `Could not be removed from your computer` when the product is still present. Package ids that start with `Microsoft` or `Windows` (case-insensitive) are not notified. All other removal-list apps toast on success and on failure. The removal task does not send a pre-uninstall toast. Per-app overrides: `notify`, `notifyTitle`, `notifyAfter`, `notifyMessageAfter`, `notifyMessageFail`. Optional removal fields: `appxName`, `packageFamilyName`, `wingetNameQuery`. Classic Acrobat Reader (`Adobe.Acrobat.Reader.64-bit`), Store id `XPDP273C0XHQH2`, and MSIX Acrobat Reader share one toast per outcome. This package does not wrap WAU or install `_WAU-mods.ps1`, so WAU update toasts stay at the global WAU `notificationLevel`.
+English toast defaults: title `{AppName}`, body `Removed from your computer` after a successful uninstall, body `Could not be removed from your computer` when the product is still present. Package ids that start with `Microsoft` or `Windows` (case-insensitive) are not notified. All other removal-list apps toast on success and on failure. The removal task does not send a pre-uninstall toast. Per-app overrides: `notify`, `notifyTitle`, `notifyAfter`, `notifyMessageAfter`, `notifyMessageFail`. Optional removal fields: `appxName`, `packageFamilyName`, `wingetNameQuery`. Classic Acrobat Reader (`Adobe.Acrobat.Reader.64-bit`), Store id `XPDP273C0XHQH2`, and MSIX Acrobat Reader share one toast per outcome. Sample `notificationLevel` is `None`. Apply and the removal task write `WAU_NotificationLevel` so the mute is not MSI-only. Official WAU mods `_WAU-mods.ps1` and `_WAU-mods-postsys.ps1` start a watcher that shows one summary toast when updates begin and one when the batch ends. Removal toast text is unchanged.

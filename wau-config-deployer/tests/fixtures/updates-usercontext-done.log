@@ -1,0 +1,16 @@
+#################################################################
+#    12/17/2026 - CHECK FOR APP UPDATES (System context - Connected user)
+#################################################################
+12:00:03 - Checking application updates on Winget Repository named 'winget' ..
+-> Available update : 7-Zip. Current version : 24.08. Available version : 24.09.
+12:00:10 - Updating 7-Zip from 24.08 to 24.09...
+12:00:40 - 7-Zip updated to 24.09!
+12:00:41 - Starting WAU in User context...
+#################################################################
+#    12/17/2026 - CHECK FOR APP UPDATES (User context)
+#################################################################
+12:00:50 - Checking application updates on Winget Repository named 'winget' ..
+-> Available update : Visual Studio Code. Current version : 1.96.0. Available version : 1.96.1.
+12:00:55 - Updating Visual Studio Code from 1.96.0 to 1.96.1...
+12:01:20 - Visual Studio Code updated to 1.96.1!
+12:01:21 - End of process!

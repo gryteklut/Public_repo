@@ -77,6 +77,7 @@ try {
     . (Join-Path $hintRoot 'Shared\WauConfigDeployer.Paths.ps1')
     . (Join-Path $hintRoot 'Shared\WauConfigDeployer.Config.ps1')
     . (Join-Path $hintRoot 'Shared\WauConfigDeployer.WauTasks.ps1')
+    . (Join-Path $hintRoot 'Shared\WauConfigDeployer.SummaryToast.ps1')
 
     $root = Resolve-WauConfigDeployerPackageRoot -PackageRoot $PackageRoot -ScriptRoot $PSScriptRoot
     $paths = Get-WauConfigDeployerPathBag
@@ -123,10 +124,16 @@ try {
     }
     New-WauConfigDeployerSecureDirectory -Path $paths.SharedDirectory -Empty
     New-WauConfigDeployerSecureDirectory -Path $paths.ScriptsDirectory -Empty
-    foreach ($name in @('WauConfigDeployer.Paths.ps1', 'WauConfigDeployer.Config.ps1', 'WauConfigDeployer.WauTasks.ps1', 'WauConfigDeployer.SilentUninstall.ps1', 'WauConfigDeployer.Notify.ps1')) {
+    foreach ($name in @('WauConfigDeployer.Paths.ps1', 'WauConfigDeployer.Config.ps1', 'WauConfigDeployer.WauTasks.ps1', 'WauConfigDeployer.SilentUninstall.ps1', 'WauConfigDeployer.Notify.ps1', 'WauConfigDeployer.SummaryToast.ps1')) {
         Copy-Item -LiteralPath (Join-Path $root "Shared\$name") -Destination (Join-Path $paths.SharedDirectory $name)
     }
     Copy-Item -LiteralPath (Join-Path $root 'scripts\Remove-UnwantedApps.ps1') -Destination (Join-Path $paths.ScriptsDirectory 'Remove-UnwantedApps.ps1')
+    Copy-Item -LiteralPath (Join-Path $root 'scripts\Watch-WauSummaryToast.ps1') -Destination (Join-Path $paths.ScriptsDirectory 'Watch-WauSummaryToast.ps1')
+    $policyMods = Join-Path $paths.PolicyRoot 'mods'
+    New-Item -ItemType Directory -Path $policyMods -Force | Out-Null
+    foreach ($modName in @('_WAU-mods.ps1', '_WAU-mods-postsys.ps1')) {
+        Copy-Item -LiteralPath (Join-Path $root "mods\$modName") -Destination (Join-Path $policyMods $modName) -Force
+    }
 
     $excluded = @(Get-WauConfigDeployerExcludedIds -Config $config)
     $included = @(Get-WauConfigDeployerIncludedIds -Config $config)
@@ -151,8 +158,12 @@ try {
     $pins = @(Get-WauConfigDeployerPinEntries -Config $config)
     $written = @(Write-WauConfigDeployerPinMods -ModsDirectory $modsDir -Pins $pins)
     Write-WauConfigDeployerLog ("Wrote {0} pin argument mod(s)" -f $written.Count) -Level 'INFO' -LogPath $logPath
+    Install-WauConfigDeployerSummaryMods -PackageRoot $root -WauInstallDir $wauDir -LogPath $logPath
 
     Set-WauConfigDeployerSelfUpdateRegistry -LogPath $logPath
+    $notifyLevel = [string]$config.notificationLevel
+    if ([string]::IsNullOrWhiteSpace($notifyLevel)) { $notifyLevel = 'None' }
+    Set-WauConfigDeployerNotificationLevelRegistry -Level $notifyLevel -LogPath $logPath
 
     $intent = Get-WauConfigDeployerScheduleIntent -Config $config
     Set-WauConfigDeployerLogonRegistry -AtLogon:([bool]$intent.AtLogon) -LogPath $logPath

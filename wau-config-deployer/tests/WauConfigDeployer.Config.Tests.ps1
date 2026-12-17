@@ -46,7 +46,8 @@ Describe 'WauConfigDeployer config parse' {
         @($cfg.excludedApps) | Should -Not -Contain 'RARLab.WinRAR'
         $cfg.updateMode | Should -Be 'all'
         $cfg.paused | Should -BeFalse
-        [int]$cfg.configVersion | Should -Be 24
+        [int]$cfg.configVersion | Should -Be 25
+        $cfg.notificationLevel | Should -Be 'None'
         $cfg.ContainsKey('removeApps') | Should -BeFalse
         $cfg.ContainsKey('ring') | Should -BeFalse
         $cfg.ContainsKey('lockMajorVersion') | Should -BeFalse
@@ -150,9 +151,9 @@ Describe 'WauConfigDeployer config parse' {
         $removalIds | Should -Contain 'RARLab.WinRAR'
     }
 
-    It 'sample packageVersion is 0.1.21' {
+    It 'sample packageVersion is 0.1.22' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.21'
+        [string]$ver.packageVersion | Should -Be '0.1.22'
     }
 }
 
@@ -235,6 +236,7 @@ Describe 'WAU native file generation' {
         $props.USEWHITELIST | Should -Be '0'
         $props.USERCONTEXT | Should -Be '1'
         $props.DISABLEWAUAUTOUPDATE | Should -Be '0'
+        $props.NOTIFICATIONLEVEL | Should -Be 'None'
         $props.UPDATESATTIMEDELAY | Should -Be '02:00:00'
         (ConvertTo-WauConfigDeployerTaskDuration -Value $intent.RandomDelay) | Should -Be 'PT2H'
         (ConvertTo-WauConfigDeployerTaskDuration -Value '00:30:00') | Should -Be 'PT30M'

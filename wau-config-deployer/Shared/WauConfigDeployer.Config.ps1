@@ -119,7 +119,7 @@ function Read-WauConfigDeployerConfig {
         $config['paused'] = ($config['paused'] -in @($true, 1, 'true', 'True'))
     }
     if (-not $config.ContainsKey('notificationLevel') -or [string]::IsNullOrWhiteSpace([string]$config['notificationLevel'])) {
-        $config['notificationLevel'] = 'Full'
+        $config['notificationLevel'] = 'None'
     }
     return $config
 }
@@ -356,7 +356,7 @@ function Get-WauConfigDeployerMsiPropertyMap {
     $intent = Get-WauConfigDeployerScheduleIntent -Config $Config
     $useWhite = if ("$($Config.updateMode)" -eq 'selected') { '1' } else { '0' }
     $level = [string]$Config.notificationLevel
-    if ($level -notin @('Full', 'SuccessOnly', 'ErrorsOnly', 'None')) { $level = 'Full' }
+    if ($level -notin @('Full', 'SuccessOnly', 'ErrorsOnly', 'None')) { $level = 'None' }
     return [ordered]@{
         USERCONTEXT            = '1'
         NOTIFICATIONLEVEL      = $level
