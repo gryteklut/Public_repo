@@ -8,21 +8,23 @@ A thicker `winget-autoupdate-deploy/` package (policy generated on every WAU run
 
 ## Layers and composition entrypoints
 
-One Intune package for now. Three logical layers (product order) behind five composition scripts at the package root:
+One Intune package for now. Logical layers (product order) behind composition scripts at the package root:
 
 | # | Layer | Stamp (`layers.json`) | Responsibility |
 |---|-------|------------------------|----------------|
 | 1 | **Core with settings** | `core` | Stock WAU MSI + lists, pins, schedule, pause. No uninstall task. No Toast Mod. |
-| 2 | **Toast Mod** | `toastMod` | Summary-toast mods (`_WAU-mods*.ps1`), `mods/toast-icons` overlay, `WAU_NotificationLevel` (sample **SuccessOnly**). |
-| 3 | **Uninstall addon** | `uninstallAddon` | `removal_list.json`, ProgramData removal scripts, `\WauConfigDeployer\Remove-UnwantedApps` task registration only. |
+| 2 | **Toast Mod** | `toastMod` | Summary-toast mods (`_WAU-mods*.ps1`), `mods/toast-icons` overlay, `WAU_NotificationLevel` (sample **SuccessOnly**). Default copy: `N apps updating` / `N apps updated`. |
+| 3 | **Simplistic** (optional) | `simplistic` | Progress toast: top `Software update`, mid app names, status `Updating`, override `Updating N / M apps`; finish `Updated X apps` (successes only). No glyphs. Not in Deploy-All. |
+| 4 | **Uninstall addon** | `uninstallAddon` | `removal_list.json`, ProgramData removal scripts, `\WauConfigDeployer\Remove-UnwantedApps` task registration only. |
 
 | Script | What it deploys |
 |--------|-----------------|
 | `Deploy-Core.ps1` | Core with settings only |
 | `Deploy-ToastMod.ps1` | Toast Mod only (requires WAU already installed) |
+| `Deploy-Simplistic.ps1` | Simplistic presentation only (requires Toast Mod; **not** included in Deploy-All) |
 | `Deploy-UninstallAddon.ps1` | Uninstall addon only (registers the task; does not run removal immediately) |
-| `Deploy-All.ps1` | Core with settings → Toast Mod → Uninstall addon (Bootstrap uses this) |
-| `Deploy-CoreAndToastMod.ps1` | Core with settings + Toast Mod (**never** registers or runs Uninstall addon) |
+| `Deploy-All.ps1` | Core with settings → Toast Mod → Uninstall addon (Bootstrap uses this; no Simplistic) |
+| `Deploy-CoreAndToastMod.ps1` | Core with settings + Toast Mod (**never** registers or runs Uninstall addon; no Simplistic) |
 
 Re-running one layer refreshes only that layer. That avoids the Apply side effect where a Core / Toast Mod refresh re-registered removal and uninstalled apps.
 
@@ -32,7 +34,8 @@ Layer presence is stamped in `ProgramData\WauConfigDeployer\layers.json`.
 
 1. **Core with settings:** Install stock WAU from the official MSI (or apply onto an existing WAU install). Write `excluded_apps.txt` / `included_apps.txt` (`excludedApps` plus `seriesMaps.fromId` only), pin mods, MSI properties for interval/time/logon/whitelist/self-update, and optional weekday trigger retarget. Stock WAU Weekly default is Tuesday; the task action stays WAU's own script.
 2. **Toast Mod (optional):** Install `_WAU-mods.ps1` / `_WAU-mods-postsys.ps1`, copy toast icons onto WAU `icons\`, set `WAU_NotificationLevel` from `notificationLevel` (sample **`SuccessOnly`** — not Full, not None — to limit helpdesk noise from per-app failure/partial toasts).
-3. **Uninstall addon (optional):** Register `\WauConfigDeployer\Remove-UnwantedApps` from `removal_list.json`. Sample `removalSchedule` is weekly Sunday 11:00 plus logon. Independent of WAU's update cycle.
+3. **Simplistic (optional, on Toast Mod):** MS-style static `<progress>` summary toasts (`Updating N / M apps` / `Updated N / M apps`) plus a newline name list. Optional per-app version lines when `simplisticShowVersions` is true. No check / ! / X status glyphs. WAU notif.xml cannot live-update via UpdateAsync; mid-run re-fires a new toast. Enable with `Deploy-Simplistic.ps1` after Toast Mod; not part of Deploy-All.
+4. **Uninstall addon (optional):** Register `\WauConfigDeployer\Remove-UnwantedApps` from `removal_list.json`. Sample `removalSchedule` is weekly Sunday 11:00 plus logon. Independent of WAU's update cycle.
 
 ## What operators edit
 
@@ -59,7 +62,7 @@ Sample policy:
 |--------|---------|
 | `Deploy-*.ps1` (package root) | Composition entrypoints — prefer these |
 | `scripts/Install-StockWau.ps1` | MSI only (official WAU). Does not Apply or Register. `-ToastMod` only when a composition path also deploys Toast Mod |
-| `scripts/Apply-WauConfigDeployer.ps1` | Layer apply (`-Layer Core`, `ToastMod`, and/or `UninstallAddon`; default Core). Does not register or run removal |
+| `scripts/Apply-WauConfigDeployer.ps1` | Layer apply (`-Layer Core`, `ToastMod`, `Simplistic`, and/or `UninstallAddon`; default Core). Does not register or run removal |
 | `scripts/Register-RemovalTask.ps1` | Register or remove the Uninstall addon scheduled task |
 | `scripts/Remove-UnwantedApps.ps1` | Silent uninstall from `removal_list.json` only; skip if already gone (ARP/winget/Appx); silent `winget uninstall --id`; winget list name search (all matching IDs, including MSIX); Appx fallback; SYSTEM-safe winget path; English success or failure toast except Microsoft* / Windows* ids. Does not re-apply Toast Mod |
 | `scripts/Bootstrap-WauConfigDeployer.ps1` | RMM bootstrap: fetch/extract the package, then run `Deploy-All.ps1` |
@@ -69,6 +72,8 @@ Sample policy:
 Sample `notificationLevel` is **`SuccessOnly`**. That policy applies only when **Toast Mod** is deployed (`Deploy-ToastMod`, `Deploy-All`, or `Deploy-CoreAndToastMod`). It is the default operator path: stock WAU per-app toasts on success only, not Full (failures/partials) and not None (fully muted). Core with settings alone leaves stock WAU at `NOTIFICATIONLEVEL=Full` on the MSI until Toast Mod is applied.
 
 Toast Mod installs `_WAU-mods.ps1` and `_WAU-mods-postsys.ps1` plus a hidden watcher that reads `updates.log`. Each update batch then shows one English Windows start toast (`N apps updating` plus names) and one finish toast (`N apps updated`, or `X of N apps updated` with Updated vs Failed names). The Uninstall addon still shows an English toast after a successful or failed uninstall. Both appear in the Windows notification center as **Application Update**.
+
+**Simplistic** (optional): after Toast Mod, run `Deploy-Simplistic.ps1`. Layout: top `Software update`, mid app names, status `Updating`, progress `Updating N / M apps`; finish `Updated X apps` (successful count only — failures omitted). ASCII-only; no status glyph icons. Limit: WAU Notify only Show()s `notif.xml` (no UpdateAsync). Stock per-app toasts muted (`WAU_NotificationLevel=None`) so only the summary shows. Empty Simplistic body text is coerced so Mandatory Message never binds `''`. Default Toast Mod alone stays SuccessOnly. 
 
 `Deploy-ToastMod` copies `mods/toast-icons` over the stock WAU `icons` folder. Success uses a green circle and a white check. Removal failure uses an orange circle and a white exclamation. The start toast uses `info.png`: a cyan circle and white sync arrows. Summary finish-fail still looks up `warning.png`; that file is the same orange exclamation as `error.png`. After a WAU self-update restores stock icons, re-run `Deploy-ToastMod`. Details: `mods/toast-icons/README.md`.
 
@@ -122,6 +127,7 @@ Layer refresh (WAU already installed):
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Apply-WauConfigDeployer.ps1 -PackageRoot . -Layer Core
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Deploy-ToastMod.ps1 -PackageRoot .
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Deploy-Simplistic.ps1 -PackageRoot .
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Deploy-UninstallAddon.ps1 -PackageRoot .
 ```
 
@@ -185,6 +191,6 @@ Parser and PSScriptAnalyzer are the minimum checks. Pester covers config parse, 
 
 - WAU self-update is enabled at install (`DISABLEWAUAUTOUPDATE=0`). Core Apply also sets registry `WAU_DisableAutoUpdate=0` on machines that were previously installed with self-update off.
 - After a WAU self-update, the MSI may restore WAU's default Tuesday task. Each run of the scheduled `Remove-UnwantedApps` task re-syncs the WAU weekday trigger and `WAU_UpdatesAtLogon` from `config.json`. Pin files in `mods` and list files are kept by WAU on upgrade. Re-run `Deploy-ToastMod` to restore toast icons after a WAU self-update. WAU Config Deployer files under `ProgramData\WauConfigDeployer` are unaffected.
-- After editing JSON: Core with settings → `Apply -Layer Core` or `Deploy-Core`; Toast Mod → `Deploy-ToastMod`; Uninstall addon → `Deploy-UninstallAddon`. Change uninstall apps in `removal_list.json` only; `config.json` has no `removeApps` list.
-- Package version **0.1.26** (`version.json`); sample `configVersion` is **26** (`notificationLevel`: `SuccessOnly`).
+- After editing JSON: Core with settings → `Apply -Layer Core` or `Deploy-Core`; Toast Mod → `Deploy-ToastMod`; Simplistic → `Deploy-Simplistic`; Uninstall addon → `Deploy-UninstallAddon`. Change uninstall apps in `removal_list.json` only; `config.json` has no `removeApps` list.
+- Package version **0.1.33** (`version.json`); sample `configVersion` is **33** (`notificationLevel`: `SuccessOnly`; `simplisticShowVersions`: false).
 - First removal run can be started with `Remove-UnwantedApps.ps1`; the scheduled task repeats it on `removalSchedule`. Re-run `Deploy-UninstallAddon` (or `Register-RemovalTask.ps1`) after changing that schedule. `atLogon`: true registers both the calendar trigger and an at-logon trigger. Weekly Sunday does not roll to Monday; logon is the catch-up if that Sunday run was missed.

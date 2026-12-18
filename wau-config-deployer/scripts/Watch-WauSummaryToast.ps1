@@ -5,6 +5,9 @@
 .DESCRIPTION
   Started hidden by the WAU pre-mod. Parses the current run, sends English summary toasts,
   and waits for the user-context pass when WAU starts it. Never throws to the caller.
+  Simplistic presentation: static MS-style <progress> toasts (no live UpdateAsync), NoIcon,
+  and mid-run re-fires when completed app count changes.
+  Never pass empty Message into toast helpers (Mandatory [string] rejects '').
 #>
 [CmdletBinding()]
 param(
@@ -14,11 +17,32 @@ param(
 
 $ErrorActionPreference = 'Continue'
 
+function Send-WauConfigDeployerWatcherToast {
+    param(
+        [Parameter(Mandatory)]$Text,
+        [ValidateSet('info', 'success', 'warning', 'error')]
+        [string]$MessageType = 'info',
+        [switch]$NoIcon
+    )
+    # Simplistic body is often ''; names live in <progress title>. Never bind Message=''.
+    $message = Get-WauConfigDeployerNonEmptyToastMessage -Message ([string]$Text.Message)
+    $sendArgs = @{
+        Title       = $Text.Title
+        Message     = $message
+        MessageType = $MessageType
+    }
+    if ($NoIcon) { $sendArgs['NoIcon'] = $true }
+    if ($Text.Progress) { $sendArgs['Progress'] = $Text.Progress }
+    return Send-WauConfigDeployerSummaryToast @sendArgs
+}
+
 try {
     $programData = if ($env:ProgramData) { $env:ProgramData } else { 'C:\ProgramData' }
     $shared = Join-Path $programData 'WauConfigDeployer\Shared'
     . (Join-Path $shared 'WauConfigDeployer.Paths.ps1')
     . (Join-Path $shared 'WauConfigDeployer.SummaryToast.ps1')
+    $simplistic = Join-Path $shared 'WauConfigDeployer.SimplisticToast.ps1'
+    if (Test-Path -LiteralPath $simplistic) { . $simplistic }
     $notify = Join-Path $shared 'WauConfigDeployer.Notify.ps1'
     if (Test-Path -LiteralPath $notify) { . $notify }
 
@@ -28,6 +52,15 @@ try {
     $poll = [Math]::Max($PollSeconds, 1)
 
     Write-WauConfigDeployerSummaryLog -Message 'watcher started'
+
+    # Simplistic: cleaner copy, static progress bar XML, no status glyph icons.
+    $presentationStyle = 'default'
+    if (Get-Command Read-WauConfigDeployerPresentation -ErrorAction SilentlyContinue) {
+        $presentationStyle = [string](Read-WauConfigDeployerPresentation).style
+    }
+    $omitStatusIcon = ($presentationStyle -eq 'simplistic')
+    $lastProgressKey = ''
+    Write-WauConfigDeployerSummaryLog -Message ("presentation={0} noIcon={1}" -f $presentationStyle, $omitStatusIcon)
 
     while ((Get-Date) -lt $deadline) {
         $state = Read-WauConfigDeployerSummaryState
@@ -39,10 +72,29 @@ try {
             $msg = ConvertTo-WauConfigDeployerLogMessage -Line ([string]$raw)
             if ($msg -match '^Updating .+ from .+ to .+\.\.\.$') { $upgradeStarted = $true; break }
         }
-        if (-not $state.startSent -and $upgradeStarted -and @($run.UpdatingNames).Count -gt 0) {
-            $text = Get-WauConfigDeployerSummaryToastText -Phase start -UpdatingNames $run.UpdatingNames
+
+        if ($omitStatusIcon -and $upgradeStarted -and @($run.UpdatingNames).Count -gt 0 -and -not $run.Finished) {
+            $completed = @($run.UpdatedNames).Count + @($run.FailedNames).Count
+            $total = @($run.UpdatingNames).Count
+            $progressKey = ('{0}/{1}' -f $completed, $total)
+            if ($progressKey -ne $lastProgressKey) {
+                $phase = if (-not $state.startSent) { 'start' } else { 'progress' }
+                $text = Get-WauConfigDeployerPresentedToastText -Phase $phase -UpdatingNames $run.UpdatingNames -UpdatingDetails $run.UpdatingDetails -CompletedCount $completed
+                if ($text.ShouldSend) {
+                    $null = Send-WauConfigDeployerWatcherToast -Text $text -MessageType 'info' -NoIcon:$omitStatusIcon
+                    Write-WauConfigDeployerSummaryLog -Message ("progress toast: {0} | {1}" -f $text.Progress.ValueStringOverride, $text.Message)
+                }
+                $lastProgressKey = $progressKey
+                if (-not $state.startSent) {
+                    $state.startSent = $true
+                    Write-WauConfigDeployerSummaryState -State $state
+                }
+            }
+        }
+        elseif (-not $omitStatusIcon -and -not $state.startSent -and $upgradeStarted -and @($run.UpdatingNames).Count -gt 0) {
+            $text = Get-WauConfigDeployerPresentedToastText -Phase start -UpdatingNames $run.UpdatingNames -UpdatingDetails $run.UpdatingDetails
             if ($text.ShouldSend) {
-                $null = Send-WauConfigDeployerSummaryToast -Title $text.Title -Message $text.Message -MessageType 'info'
+                $null = Send-WauConfigDeployerWatcherToast -Text $text -MessageType 'info'
                 Write-WauConfigDeployerSummaryLog -Message ("start toast: {0} | {1}" -f $text.Title, $text.Message)
             }
             $state.startSent = $true
@@ -60,10 +112,10 @@ try {
                 if ($updated.Count -eq 0 -and $failed.Count -eq 0) {
                     $failed = @($planned)
                 }
-                $text = Get-WauConfigDeployerSummaryToastText -Phase finish -UpdatingNames $planned -UpdatedNames $updated -FailedNames $failed
+                $text = Get-WauConfigDeployerPresentedToastText -Phase finish -UpdatingNames $planned -UpdatedNames $updated -FailedNames $failed -UpdatingDetails $run.UpdatingDetails -UpdatedDetails $run.UpdatedDetails
                 if ($text.ShouldSend) {
                     $kind = if ($failed.Count -gt 0) { 'warning' } else { 'success' }
-                    $null = Send-WauConfigDeployerSummaryToast -Title $text.Title -Message $text.Message -MessageType $kind
+                    $null = Send-WauConfigDeployerWatcherToast -Text $text -MessageType $kind -NoIcon:$omitStatusIcon
                     Write-WauConfigDeployerSummaryLog -Message ("finish toast: {0} | {1}" -f $text.Title, $text.Message)
                 }
             }
@@ -83,10 +135,10 @@ try {
         $updated = @($run.UpdatedNames)
         $failed = @($run.FailedNames)
         if (($updated.Count + $failed.Count) -gt 0) {
-            $text = Get-WauConfigDeployerSummaryToastText -Phase finish -UpdatingNames $run.UpdatingNames -UpdatedNames $updated -FailedNames $failed
+            $text = Get-WauConfigDeployerPresentedToastText -Phase finish -UpdatingNames $run.UpdatingNames -UpdatedNames $updated -FailedNames $failed -UpdatingDetails $run.UpdatingDetails -UpdatedDetails $run.UpdatedDetails
             if ($text.ShouldSend) {
                 $kind = if ($failed.Count -gt 0) { 'warning' } else { 'success' }
-                $null = Send-WauConfigDeployerSummaryToast -Title $text.Title -Message $text.Message -MessageType $kind
+                $null = Send-WauConfigDeployerWatcherToast -Text $text -MessageType $kind -NoIcon:$omitStatusIcon
                 Write-WauConfigDeployerSummaryLog -Message ("timeout finish toast: {0}" -f $text.Title)
             }
         }

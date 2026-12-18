@@ -12,12 +12,14 @@ Describe 'Layer stamp helpers' {
         New-Item -ItemType Directory -Path $dir | Out-Null
         try {
             $path = Join-Path $dir 'layers.json'
-            Write-WauConfigDeployerLayerStamp -Layer core -PackageVersion '0.1.26' -Path $path
-            Write-WauConfigDeployerLayerStamp -Layer toastMod -PackageVersion '0.1.26' -Path $path
+            Write-WauConfigDeployerLayerStamp -Layer core -PackageVersion '0.1.33' -Path $path
+            Write-WauConfigDeployerLayerStamp -Layer toastMod -PackageVersion '0.1.33' -Path $path
+            Write-WauConfigDeployerLayerStamp -Layer simplistic -PackageVersion '0.1.33' -Path $path
             $got = Read-WauConfigDeployerLayers -Path $path
-            [string]$got.core | Should -Be '0.1.26'
+            [string]$got.core | Should -Be '0.1.33'
             $got.uninstallAddon | Should -BeNullOrEmpty
-            [string]$got.toastMod | Should -Be '0.1.26'
+            [string]$got.toastMod | Should -Be '0.1.33'
+            [string]$got.simplistic | Should -Be '0.1.33'
             [string]$got.updatedUtc | Should -Match '^\d{4}-'
         }
         finally {
@@ -100,11 +102,11 @@ Describe 'Composition Deploy scripts' {
         $text | Should -Not -Match "Join-Path .*Remove-UnwantedApps"
     }
 
-    It 'Apply defines Layer ValidateSet Core ToastMod UninstallAddon' {
+    It 'Apply defines Layer ValidateSet Core ToastMod Simplistic UninstallAddon' {
         $text = Get-Content -LiteralPath (Join-Path $script:Root 'scripts/Apply-WauConfigDeployer.ps1') -Raw
-        $text | Should -Match "ValidateSet\('Core', 'ToastMod', 'UninstallAddon'\)"
+        $text | Should -Match "ValidateSet\('Core', 'ToastMod', 'Simplistic', 'UninstallAddon'\)"
         $text | Should -Match "\[string\[\]\]\`$Layer = @\('Core'\)"
-        $text | Should -Match "\$order = @\('Core', 'ToastMod', 'UninstallAddon'\)"
+        $text | Should -Match "\$order = @\('Core', 'ToastMod', 'Simplistic', 'UninstallAddon'\)"
     }
 
     It 'Install-StockWau is MSI-only and does not chain Apply or Register' {
@@ -133,9 +135,15 @@ Describe 'Composition Deploy scripts' {
         $idxInstallFallback | Should -BeGreaterThan $idxDeploy
     }
 
-    It 'packageVersion is 0.1.26' {
+    It 'packageVersion is 0.1.33' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.26'
+        [string]$ver.packageVersion | Should -Be '0.1.33'
+    }
+
+    It 'Deploy-Simplistic exists and Apply Simplistic is optional' {
+        Test-Path -LiteralPath (Join-Path $script:Root 'Deploy-Simplistic.ps1') | Should -BeTrue
+        $all = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-All.ps1') -Raw
+        $all | Should -Not -Match 'Simplistic'
     }
 
     It 'old Deploy script names are removed' {

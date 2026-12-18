@@ -6,6 +6,7 @@
   Layers (pass -Layer):
     Core           — Core with settings: lists, pins, schedule, pause, self-update. No Uninstall addon, no Toast Mod.
     ToastMod       — Toast Mod: summary-toast mods, toast-icons overlay, WAU_NotificationLevel (sample SuccessOnly).
+    Simplistic     — Optional Simplistic presentation on Toast Mod (cleaner copy). Requires Toast Mod.
     UninstallAddon — Uninstall addon: ProgramData removal scripts + removal_list.json. Does not register or run removal.
 
   Default is Core only. Composition entrypoints (Deploy-*.ps1) select layers.
@@ -17,7 +18,7 @@
 param(
     [string]$PackageRoot = '',
     [string]$WauInstallDir = '',
-    [ValidateSet('Core', 'ToastMod', 'UninstallAddon')]
+    [ValidateSet('Core', 'ToastMod', 'Simplistic', 'UninstallAddon')]
     [string[]]$Layer = @('Core')
 )
 
@@ -71,7 +72,7 @@ function Set-WauConfigDeployerPausedState {
 
 function Get-WauConfigDeployerOrderedLayers {
     param([string[]]$Requested)
-    $order = @('Core', 'ToastMod', 'UninstallAddon')
+    $order = @('Core', 'ToastMod', 'Simplistic', 'UninstallAddon')
     $seen = @{}
     $out = New-Object System.Collections.Generic.List[string]
     foreach ($name in $order) {
@@ -93,11 +94,12 @@ try {
     . (Join-Path $hintRoot 'Shared\WauConfigDeployer.Layers.ps1')
 
     $layers = @(Get-WauConfigDeployerOrderedLayers -Requested $Layer)
-    if ($layers.Count -eq 0) { throw 'No Apply layers requested. Pass -Layer Core, ToastMod, and/or UninstallAddon.' }
+    if ($layers.Count -eq 0) { throw 'No Apply layers requested. Pass -Layer Core, ToastMod, Simplistic, and/or UninstallAddon.' }
 
     $needWauTasks = ($layers -contains 'Core')
-    $needSummary = ($layers -contains 'ToastMod')
+    $needSummary = ($layers -contains 'ToastMod' -or $layers -contains 'Simplistic')
     $needToastIcons = ($layers -contains 'ToastMod')
+    $needSimplistic = ($layers -contains 'Simplistic')
     if ($needWauTasks) {
         . (Join-Path $hintRoot 'Shared\WauConfigDeployer.WauTasks.ps1')
     }
@@ -106,6 +108,9 @@ try {
     }
     if ($needToastIcons) {
         . (Join-Path $hintRoot 'Shared\WauConfigDeployer.ToastIcons.ps1')
+    }
+    if ($needSimplistic) {
+        . (Join-Path $hintRoot 'Shared\WauConfigDeployer.SimplisticToast.ps1')
     }
 
     $root = Resolve-WauConfigDeployerPackageRoot -PackageRoot $PackageRoot -ScriptRoot $PSScriptRoot
@@ -147,7 +152,7 @@ try {
     }
 
     $wauDir = $null
-    if ($layers -contains 'Core' -or $layers -contains 'ToastMod') {
+    if ($layers -contains 'Core' -or $layers -contains 'ToastMod' -or $layers -contains 'Simplistic') {
         $wauDir = if ($WauInstallDir) { $WauInstallDir } else { Resolve-WauConfigDeployerWauInstallDir -Preferred $paths.WauInstallDir }
         if (-not (Test-WauConfigDeployerWauInstallDir -Path $wauDir)) {
             throw "Stock WAU is not installed (winget-upgrade.ps1 missing under $wauDir). Run Deploy-Core.ps1 / Install-StockWau.ps1 first."
@@ -280,10 +285,69 @@ try {
 
                 $notifyLevel = [string]$config.notificationLevel
                 if ([string]::IsNullOrWhiteSpace($notifyLevel)) { $notifyLevel = 'SuccessOnly' }
+                # If Simplistic is already on, keep stock per-app toasts muted (None).
+                if (-not ($layers -contains 'Simplistic')) {
+                    $presPath = Join-Path $paths.PolicyRoot 'presentation.json'
+                    if (Test-Path -LiteralPath $presPath) {
+                        try {
+                            $pres = Get-Content -LiteralPath $presPath -Raw | ConvertFrom-Json
+                            if ([string]$pres.style -eq 'simplistic') { $notifyLevel = 'None' }
+                        }
+                        catch { }
+                    }
+                }
                 Set-WauConfigDeployerNotificationLevelRegistry -Level $notifyLevel -LogPath $logPath
 
                 Write-WauConfigDeployerLayerStamp -Layer toastMod -PackageVersion $packageVersion -LogPath $logPath
                 Write-WauConfigDeployerLog 'Toast Mod applied' -Level 'INFO' -LogPath $logPath
+            }
+            'Simplistic' {
+                $layerStamps = Read-WauConfigDeployerLayers
+                $toastModPresent = -not [string]::IsNullOrWhiteSpace([string]$layerStamps.toastMod)
+                $modsHook = Join-Path $wauDir 'mods\_WAU-mods.ps1'
+                if (-not $toastModPresent -and -not (Test-Path -LiteralPath $modsHook)) {
+                    throw 'Simplistic requires Toast Mod. Run Deploy-ToastMod.ps1 (or Deploy-CoreAndToastMod / Deploy-All) first.'
+                }
+
+                if (-not (Test-Path -LiteralPath $paths.SharedDirectory)) {
+                    New-WauConfigDeployerSecureDirectory -Path $paths.SharedDirectory
+                }
+                foreach ($name in @(
+                        'WauConfigDeployer.Paths.ps1',
+                        'WauConfigDeployer.Config.ps1',
+                        'WauConfigDeployer.SummaryToast.ps1',
+                        'WauConfigDeployer.SimplisticToast.ps1',
+                        'WauConfigDeployer.Notify.ps1',
+                        'WauConfigDeployer.Layers.ps1'
+                    )) {
+                    Copy-Item -LiteralPath (Join-Path $root "Shared\$name") -Destination (Join-Path $paths.SharedDirectory $name) -Force
+                }
+                if (-not (Test-Path -LiteralPath $paths.ScriptsDirectory)) {
+                    New-WauConfigDeployerSecureDirectory -Path $paths.ScriptsDirectory
+                }
+                Copy-Item -LiteralPath (Join-Path $root 'scripts\Watch-WauSummaryToast.ps1') -Destination (Join-Path $paths.ScriptsDirectory 'Watch-WauSummaryToast.ps1') -Force
+
+                $policyMods = Join-Path $paths.PolicyRoot 'mods'
+                New-Item -ItemType Directory -Path $policyMods -Force | Out-Null
+                foreach ($modName in @('_WAU-mods.ps1', '_WAU-mods-postsys.ps1')) {
+                    Copy-Item -LiteralPath (Join-Path $root "mods\$modName") -Destination (Join-Path $policyMods $modName) -Force
+                }
+                Install-WauConfigDeployerSummaryMods -PackageRoot $root -WauInstallDir $wauDir -LogPath $logPath
+
+                $showVersions = $false
+                if ($config -is [hashtable] -or $config -is [System.Collections.IDictionary]) {
+                    if ($config.ContainsKey('simplisticShowVersions')) { $showVersions = [bool]$config['simplisticShowVersions'] }
+                }
+                elseif ($config -and $config.PSObject -and $config.PSObject.Properties['simplisticShowVersions']) {
+                    $showVersions = [bool]$config.simplisticShowVersions
+                }
+                Write-WauConfigDeployerPresentation -Style simplistic -ShowVersions:$showVersions -LogPath $logPath
+
+                # Mute all stock WAU per-app toasts; Simplistic summary uses notif.xml Notify path instead.
+                Set-WauConfigDeployerNotificationLevelRegistry -Level 'None' -LogPath $logPath
+
+                Write-WauConfigDeployerLayerStamp -Layer simplistic -PackageVersion $packageVersion -LogPath $logPath
+                Write-WauConfigDeployerLog 'Simplistic presentation applied (stock per-app toasts muted)' -Level 'INFO' -LogPath $logPath
             }
         }
     }

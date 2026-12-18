@@ -182,11 +182,16 @@ function Send-WauConfigDeployerWauToast {
     #>
     param(
         [Parameter(Mandatory)][string]$Title,
-        [Parameter(Mandatory)][string]$Message,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Message,
         [string]$MessageType = 'info',
         [string]$Tag = 'WauConfigDeployer',
-        [int]$TimeoutSeconds = 8
+        [int]$TimeoutSeconds = 8,
+        [switch]$NoIcon,
+        # Optional static ToastGeneric <progress> (WAU-Notify Show only — no live UpdateAsync).
+        [hashtable]$Progress = $null
     )
+    # Mandatory [string] rejects ''; Simplistic progress toasts often have empty body text.
+    if ([string]::IsNullOrEmpty($Message)) { $Message = ' ' }
     $wauRoot = $null
     try {
         $wauRoot = [string](Get-ItemPropertyValue -Path 'HKLM:\SOFTWARE\Romanitho\Winget-AutoUpdate\' -Name InstallLocation -ErrorAction Stop)
@@ -205,24 +210,56 @@ function Send-WauConfigDeployerWauToast {
         New-Item -ItemType Directory -Path $configDir -Force | Out-Null
     }
 
-    $iconPath = Join-Path $wauRoot "icons\$MessageType.png"
+    # Simplistic (and other NoIcon callers) omit status glyph overlays (check / ! / X).
     $iconXml = ''
-    if (Test-Path -LiteralPath $iconPath) {
-        $iconXml = "<image placement=`"appLogoOverride`" src=`"$iconPath`"/>"
+    if (-not $NoIcon) {
+        $iconPath = Join-Path $wauRoot "icons\$MessageType.png"
+        if (Test-Path -LiteralPath $iconPath) {
+            $iconXml = "<image placement=`"appLogoOverride`" src=`"$iconPath`"/>"
+        }
     }
     # Escape XML text
     function Esc([string]$s) {
         if ($null -eq $s) { return '' }
         return ($s -replace '&', '&amp;' -replace '<', '&lt;' -replace '>', '&gt;' -replace '"', '&quot;')
     }
+
+    $progressXml = ''
+    if ($Progress -and $Progress.ContainsKey('Status') -and -not [string]::IsNullOrWhiteSpace([string]$Progress['Status'])) {
+        $pStatus = Esc ([string]$Progress['Status'])
+        $pValue = 'indeterminate'
+        if ($Progress.ContainsKey('Value') -and -not [string]::IsNullOrWhiteSpace([string]$Progress['Value'])) {
+            $pValue = Esc ([string]$Progress['Value'])
+        }
+        $pTitleAttr = ''
+        if ($Progress.ContainsKey('Title') -and -not [string]::IsNullOrWhiteSpace([string]$Progress['Title'])) {
+            $pTitleAttr = " title=`"$(Esc ([string]$Progress['Title']))`""
+        }
+        $pOverrideAttr = ''
+        if ($Progress.ContainsKey('ValueStringOverride') -and -not [string]::IsNullOrWhiteSpace([string]$Progress['ValueStringOverride'])) {
+            $pOverrideAttr = " valueStringOverride=`"$(Esc ([string]$Progress['ValueStringOverride']))`""
+        }
+        $progressXml = "<progress$pTitleAttr status=`"$pStatus`" value=`"$pValue`"$pOverrideAttr/>"
+    }
+
+    $bodyXml = "<text>$(Esc $Title)</text>"
+    if ($progressXml) {
+        $bodyXml += "`n      $progressXml"
+        if (-not [string]::IsNullOrWhiteSpace($Message)) {
+            $bodyXml += "`n      <text hint-wrap=`"true`">$(Esc $Message)</text>"
+        }
+    }
+    else {
+        $bodyXml += "`n      <text hint-wrap=`"true`">$(Esc $Message)</text>"
+    }
+
     $xml = @"
 <?xml version="1.0" encoding="utf-8"?>
 <toast>
   <visual>
     <binding template="ToastGeneric">
       $iconXml
-      <text>$(Esc $Title)</text>
-      <text hint-wrap="true">$(Esc $Message)</text>
+      $bodyXml
     </binding>
   </visual>
   <actions></actions>
@@ -358,16 +395,27 @@ function Send-WauConfigDeployerRemovalNotify {
     #>
     param(
         [Parameter(Mandatory)][string]$Title,
-        [Parameter(Mandatory)][string]$Message,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Message,
         [ValidateSet('info', 'success', 'warning', 'error')]
         [string]$MessageType = 'info',
-        [int]$TimeoutSeconds = 8
+        [int]$TimeoutSeconds = 8,
+        [switch]$NoIcon,
+        [hashtable]$Progress = $null
     )
     try {
+        if ([string]::IsNullOrEmpty($Message)) { $Message = ' ' }
         if (-not (Test-WauConfigDeployerInteractiveSession)) {
             return [pscustomobject]@{ Ok = $true; Skipped = $true; Method = 'none'; Detail = 'no interactive session' }
         }
-        $wau = Send-WauConfigDeployerWauToast -Title $Title -Message $Message -MessageType $MessageType -TimeoutSeconds $TimeoutSeconds
+        $wauArgs = @{
+            Title          = $Title
+            Message        = $Message
+            MessageType    = $MessageType
+            TimeoutSeconds = $TimeoutSeconds
+        }
+        if ($NoIcon) { $wauArgs['NoIcon'] = $true }
+        if ($Progress) { $wauArgs['Progress'] = $Progress }
+        $wau = Send-WauConfigDeployerWauToast @wauArgs
         if ($wau.Ok) { return $wau }
         $ut = Send-WauConfigDeployerUserTaskToast -Title $Title -Message $Message -TimeoutSeconds ([Math]::Max($TimeoutSeconds, 10))
         if ($ut.Ok) { return $ut }

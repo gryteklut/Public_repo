@@ -4,8 +4,8 @@
   Layer stamps and child-script runner for WAU Config Deployer composition.
 .DESCRIPTION
   Tracks which logical layers are present under ProgramData\WauConfigDeployer\layers.json:
-  core (Core with settings), toastMod (Toast Mod), uninstallAddon (Uninstall addon).
-  Used by Apply and Deploy-*.ps1.
+  core (Core with settings), toastMod (Toast Mod), simplistic (Simplistic presentation),
+  uninstallAddon (Uninstall addon). Used by Apply and Deploy-*.ps1.
 #>
 
 function Get-WauConfigDeployerLayersPath {
@@ -20,10 +20,11 @@ function Read-WauConfigDeployerLayers {
     param([string]$Path = '')
     if ([string]::IsNullOrWhiteSpace($Path)) { $Path = Get-WauConfigDeployerLayersPath }
     $empty = [ordered]@{
-        core            = $null
-        toastMod        = $null
-        uninstallAddon  = $null
-        updatedUtc      = $null
+        core           = $null
+        toastMod       = $null
+        simplistic     = $null
+        uninstallAddon = $null
+        updatedUtc     = $null
     }
     if (-not (Test-Path -LiteralPath $Path)) {
         return [pscustomobject]$empty
@@ -56,9 +57,14 @@ function Read-WauConfigDeployerLayers {
         elseif ($obj.PSObject.Properties['uninstall'] -and $null -ne $obj.uninstall) {
             $uninstallAddon = $obj.uninstall
         }
+        $simplistic = $null
+        if ($obj.PSObject.Properties['simplistic'] -and $null -ne $obj.simplistic) {
+            $simplistic = $obj.simplistic
+        }
         return [pscustomobject]@{
             core           = $(if ($obj.PSObject.Properties['core']) { $obj.core } else { $null })
             toastMod       = $toastMod
+            simplistic     = $simplistic
             uninstallAddon = $uninstallAddon
             updatedUtc     = $updatedUtc
         }
@@ -72,7 +78,7 @@ function Write-WauConfigDeployerLayerStamp {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
-        [ValidateSet('core', 'toastMod', 'uninstallAddon')]
+        [ValidateSet('core', 'toastMod', 'simplistic', 'uninstallAddon')]
         [string]$Layer,
         [Parameter(Mandatory)]
         [string]$PackageVersion,
@@ -88,6 +94,7 @@ function Write-WauConfigDeployerLayerStamp {
     $map = [ordered]@{
         core           = $current.core
         toastMod       = $current.toastMod
+        simplistic     = $current.simplistic
         uninstallAddon = $current.uninstallAddon
         updatedUtc     = [DateTime]::UtcNow.ToString('o')
     }

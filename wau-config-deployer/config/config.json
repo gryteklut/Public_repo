@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "configVersion": 26,
+  "configVersion": 33,
   "paused": false,
   "updateMode": "all",
   "includedApps": [],
@@ -43,6 +43,7 @@
     "atLogon": true
   },
   "notificationLevel": "SuccessOnly",
+  "simplisticShowVersions": false,
   "removalNotify": {
     "enabled": true,
     "title": "{AppName}",

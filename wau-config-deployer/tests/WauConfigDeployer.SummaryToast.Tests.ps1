@@ -196,9 +196,9 @@ Describe 'Summary toast package wiring' {
     It 'sample config uses SuccessOnly stock WAU notification policy' {
         $cfg = Get-Content -LiteralPath (Join-Path $script:Root 'config/config.json') -Raw | ConvertFrom-Json
         [string]$cfg.notificationLevel | Should -Be 'SuccessOnly'
-        [int]$cfg.configVersion | Should -Be 26
+        [int]$cfg.configVersion | Should -Be 33
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.26'
+        [string]$ver.packageVersion | Should -Be '0.1.33'
     }
 
     It 'Apply Toast Mod writes WAU_NotificationLevel and installs summary mods' {

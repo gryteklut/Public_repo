@@ -65,6 +65,25 @@ function Add-WauConfigDeployerUniqueName {
     [void]$List.Add($trim)
 }
 
+function Add-WauConfigDeployerUniqueDetail {
+    param(
+        [System.Collections.ArrayList]$List,
+        [string]$Name,
+        [string]$From = '',
+        [string]$To = ''
+    )
+    if ([string]::IsNullOrWhiteSpace($Name)) { return }
+    $trim = $Name.Trim()
+    foreach ($existing in $List) {
+        if ([string]$existing.Name -eq $trim) { return }
+    }
+    [void]$List.Add([pscustomobject]@{
+            Name = $trim
+            From = $(if ($null -eq $From) { '' } else { [string]$From.Trim() })
+            To   = $(if ($null -eq $To) { '' } else { [string]$To.Trim() })
+        })
+}
+
 function Get-WauConfigDeployerSummaryRunState {
     param([string[]]$Lines = @())
     $slice = @(Get-WauConfigDeployerSummaryRunSlice -Lines $Lines)
@@ -73,6 +92,8 @@ function Get-WauConfigDeployerSummaryRunState {
     $failed = New-Object System.Collections.Generic.List[string]
     $available = New-Object System.Collections.Generic.List[string]
     $skipped = New-Object System.Collections.Generic.List[string]
+    $updatingDetails = New-Object System.Collections.ArrayList
+    $updatedDetails = New-Object System.Collections.ArrayList
     $userContextStarted = $false
     $userContextHeader = $false
     $endAfterUserHeader = $false
@@ -101,12 +122,14 @@ function Get-WauConfigDeployerSummaryRunState {
             Add-WauConfigDeployerUniqueName -List $skipped -Name $Matches[1]
             continue
         }
-        if ($msg -match '^Updating (.+) from .+ to .+\.\.\.$') {
+        if ($msg -match '^Updating (.+) from (.+) to (.+)\.\.\.$') {
             Add-WauConfigDeployerUniqueName -List $updating -Name $Matches[1]
+            Add-WauConfigDeployerUniqueDetail -List $updatingDetails -Name $Matches[1] -From $Matches[2] -To $Matches[3]
             continue
         }
-        if ($msg -match '^(.+) updated to .+!$') {
+        if ($msg -match '^(.+) updated to (.+)!$') {
             Add-WauConfigDeployerUniqueName -List $updated -Name $Matches[1]
+            Add-WauConfigDeployerUniqueDetail -List $updatedDetails -Name $Matches[1] -To $Matches[2]
             continue
         }
         if ($msg -match '^(.+) update failed\.$') {
@@ -140,12 +163,29 @@ function Get-WauConfigDeployerSummaryRunState {
         $finished = $true
     }
 
+    # Keep detail rows aligned with planned/updated names (unique by name already).
+    $plannedDetails = New-Object System.Collections.ArrayList
+    foreach ($name in @($planned)) {
+        $match = $null
+        foreach ($d in $updatingDetails) {
+            if ([string]$d.Name -eq $name) { $match = $d; break }
+        }
+        if ($match) {
+            [void]$plannedDetails.Add($match)
+        }
+        else {
+            [void]$plannedDetails.Add([pscustomobject]@{ Name = $name; From = ''; To = '' })
+        }
+    }
+
     return [pscustomobject]@{
         UpdatingNames      = @($planned)
         UpdatedNames       = @($updated)
         FailedNames        = @($failed)
         AvailableNames     = @($available)
         SkippedNames       = @($skipped)
+        UpdatingDetails    = @($plannedDetails.ToArray())
+        UpdatedDetails     = @($updatedDetails.ToArray())
         UserContextPending = [bool]$userContextPending
         SystemEnded        = [bool]($systemEnd -or $userContextStarted)
         Finished           = [bool]$finished
@@ -165,6 +205,74 @@ function Limit-WauConfigDeployerToastBody {
     if ($Text.Length -le $MaxLength) { return $Text }
     $keep = [Math]::Max($MaxLength - 3, 1)
     return ($Text.Substring(0, $keep) + '...')
+}
+
+function Get-WauConfigDeployerNonEmptyToastMessage {
+    <#
+    .SYNOPSIS
+      PowerShell Mandatory [string] rejects ''. Simplistic often has empty body (names live in <progress>).
+      Returns a non-empty Message safe for toast helpers; whitespace alone is omitted from notif.xml body when Progress is set.
+    #>
+    param([AllowEmptyString()][string]$Message = '')
+    if (-not [string]::IsNullOrEmpty($Message)) { return $Message }
+    return ' '
+}
+
+function Get-WauConfigDeployerPresentedToastText {
+    <#
+    .SYNOPSIS
+      Dispatch summary toast copy: Simplistic when presentation.json says so, else classic Toast Mod.
+    #>
+    param(
+        [Parameter(Mandatory)]
+        [ValidateSet('start', 'progress', 'finish')]
+        [string]$Phase,
+        [string[]]$UpdatingNames = @(),
+        [string[]]$UpdatedNames = @(),
+        [string[]]$FailedNames = @(),
+        [object[]]$UpdatingDetails = @(),
+        [object[]]$UpdatedDetails = @(),
+        [int]$CompletedCount = -1
+    )
+
+    $presentation = @{ style = 'default'; showVersions = $false }
+    if (Get-Command Read-WauConfigDeployerPresentation -ErrorAction SilentlyContinue) {
+        $presentation = Read-WauConfigDeployerPresentation
+    }
+    elseif (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'WauConfigDeployer.SimplisticToast.ps1')) {
+        . (Join-Path $PSScriptRoot 'WauConfigDeployer.SimplisticToast.ps1')
+        if (Get-Command Read-WauConfigDeployerPresentation -ErrorAction SilentlyContinue) {
+            $presentation = Read-WauConfigDeployerPresentation
+        }
+    }
+
+    if ($presentation.style -eq 'simplistic' -and (Get-Command Get-WauConfigDeployerSimplisticToastText -ErrorAction SilentlyContinue)) {
+        return Get-WauConfigDeployerSimplisticToastText `
+            -Phase $Phase `
+            -UpdatingNames $UpdatingNames `
+            -UpdatedNames $UpdatedNames `
+            -FailedNames $FailedNames `
+            -UpdatingDetails $UpdatingDetails `
+            -UpdatedDetails $UpdatedDetails `
+            -ShowVersions:([bool]$presentation.showVersions) `
+            -CompletedCount $CompletedCount
+    }
+
+    # Classic Toast Mod has no progress phase / Progress payload.
+    if ($Phase -eq 'progress') {
+        return [pscustomobject]@{ Title = ''; Message = ''; ShouldSend = $false; Progress = $null }
+    }
+    $classic = Get-WauConfigDeployerSummaryToastText `
+        -Phase $Phase `
+        -UpdatingNames $UpdatingNames `
+        -UpdatedNames $UpdatedNames `
+        -FailedNames $FailedNames
+    return [pscustomobject]@{
+        Title      = $classic.Title
+        Message    = $classic.Message
+        ShouldSend = $classic.ShouldSend
+        Progress   = $null
+    }
 }
 
 function Get-WauConfigDeployerSummaryToastText {
@@ -505,17 +613,28 @@ function Get-WauConfigDeployerUpdatesLogRunOffset {
 function Send-WauConfigDeployerSummaryToast {
     param(
         [Parameter(Mandatory)][string]$Title,
-        [Parameter(Mandatory)][string]$Message,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Message,
         [ValidateSet('info', 'success', 'warning', 'error')]
-        [string]$MessageType = 'info'
+        [string]$MessageType = 'info',
+        [switch]$NoIcon,
+        [hashtable]$Progress = $null
     )
     try {
+        # Never forward '' — Mandatory toast helpers reject empty strings (Devbox watcher crash on Simplistic).
+        $Message = Get-WauConfigDeployerNonEmptyToastMessage -Message $Message
         if (-not (Get-Command Send-WauConfigDeployerRemovalNotify -ErrorAction SilentlyContinue)) {
             $notify = Join-Path $PSScriptRoot 'WauConfigDeployer.Notify.ps1'
             if (Test-Path -LiteralPath $notify) { . $notify }
         }
         if (Get-Command Send-WauConfigDeployerRemovalNotify -ErrorAction SilentlyContinue) {
-            return Send-WauConfigDeployerRemovalNotify -Title $Title -Message $Message -MessageType $MessageType
+            $notifyArgs = @{
+                Title       = $Title
+                Message     = $Message
+                MessageType = $MessageType
+            }
+            if ($NoIcon) { $notifyArgs['NoIcon'] = $true }
+            if ($Progress) { $notifyArgs['Progress'] = $Progress }
+            return Send-WauConfigDeployerRemovalNotify @notifyArgs
         }
         return [pscustomobject]@{ Ok = $false; Method = 'missing'; Detail = 'Notify helper missing' }
     }
