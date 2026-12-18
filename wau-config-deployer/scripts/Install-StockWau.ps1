@@ -5,8 +5,10 @@
 .DESCRIPTION
   Downloads the official WAU.msi pinned in version.json (SHA256), stages excluded_apps.txt / included_apps.txt
   next to the MSI (upstream install copies them), runs msiexec with documented properties
-  (including DISABLEWAUAUTOUPDATE=0 so WAU self-update stays on). Does not apply package layers
-  and does not register the removal task — use Deploy-*.ps1 (or Apply + Register) for that.
+  (including DISABLEWAUAUTOUPDATE=0 so WAU self-update stays on). After the MSI / App Installer
+  prereq path, probes winget and repairs App Installer if needed (Windows App Runtime 1.8 quietly only
+  when registration fails for a missing dependency). Does not apply package layers and does not register
+  the removal task — use Deploy-*.ps1 (or Apply + Register) for that.
   Run as SYSTEM / elevated.
 .NOTES
   Exit codes: 0 success, 1 failure, 2 config invalid
@@ -45,6 +47,7 @@ try {
 
     . (Join-Path $hintRoot 'Shared\WauConfigDeployer.Paths.ps1')
     . (Join-Path $hintRoot 'Shared\WauConfigDeployer.Config.ps1')
+    . (Join-Path $hintRoot 'Shared\WauConfigDeployer.Winget.ps1')
 
     $root = Resolve-WauConfigDeployerPackageRoot -PackageRoot $PackageRoot -ScriptRoot $PSScriptRoot
     $configPath = Join-Path $root 'config\config.json'
@@ -126,6 +129,18 @@ try {
     }
     else {
         Write-WauConfigDeployerLog 'SkipWauInstall set — MSI step skipped'
+    }
+
+    # After stock WAU / App Installer prereqs: probe winget; repair App Installer (WAR 1.8 only if needed).
+    if (-not (Test-WauConfigDeployerWingetHealthy)) {
+        Write-WauConfigDeployerLog 'Winget unhealthy after prereqs; repairing App Installer' -Level 'WARN'
+        $null = Repair-WauConfigDeployerWinget
+        if (-not (Test-WauConfigDeployerWingetHealthy)) {
+            Write-WauConfigDeployerLog 'Winget still unhealthy after App Installer repair' -Level 'WARN'
+        }
+    }
+    else {
+        Write-WauConfigDeployerLog 'Winget healthy after stock WAU / App Installer prereqs'
     }
 
     Write-WauConfigDeployerLog 'Stock WAU MSI install step finished (Apply / Register via Deploy-*.ps1)'

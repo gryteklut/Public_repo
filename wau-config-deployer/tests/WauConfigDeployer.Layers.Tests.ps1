@@ -139,9 +139,9 @@ Describe 'Composition Deploy scripts' {
         $idxInstallFallback | Should -BeGreaterThan $idxDeploy
     }
 
-    It 'packageVersion is 0.1.34' {
+    It 'packageVersion is 0.1.36' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.34'
+        [string]$ver.packageVersion | Should -Be '0.1.36'
     }
 
     It 'Deploy-Simplistic exists as a layer-only refresh entrypoint' {
