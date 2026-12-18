@@ -12,14 +12,14 @@ Describe 'Layer stamp helpers' {
         New-Item -ItemType Directory -Path $dir | Out-Null
         try {
             $path = Join-Path $dir 'layers.json'
-            Write-WauConfigDeployerLayerStamp -Layer core -PackageVersion '0.1.33' -Path $path
-            Write-WauConfigDeployerLayerStamp -Layer toastMod -PackageVersion '0.1.33' -Path $path
-            Write-WauConfigDeployerLayerStamp -Layer simplistic -PackageVersion '0.1.33' -Path $path
+            Write-WauConfigDeployerLayerStamp -Layer core -PackageVersion '0.1.34' -Path $path
+            Write-WauConfigDeployerLayerStamp -Layer toastMod -PackageVersion '0.1.34' -Path $path
+            Write-WauConfigDeployerLayerStamp -Layer simplistic -PackageVersion '0.1.34' -Path $path
             $got = Read-WauConfigDeployerLayers -Path $path
-            [string]$got.core | Should -Be '0.1.33'
+            [string]$got.core | Should -Be '0.1.34'
             $got.uninstallAddon | Should -BeNullOrEmpty
-            [string]$got.toastMod | Should -Be '0.1.33'
-            [string]$got.simplistic | Should -Be '0.1.33'
+            [string]$got.toastMod | Should -Be '0.1.34'
+            [string]$got.simplistic | Should -Be '0.1.34'
             [string]$got.updatedUtc | Should -Match '^\d{4}-'
         }
         finally {
@@ -50,11 +50,12 @@ Describe 'Layer stamp helpers' {
 }
 
 Describe 'Composition Deploy scripts' {
-    It 'Deploy-CoreAndToastMod does not register or run removal' {
+    It 'Deploy-CoreAndToastMod does not register removal or apply Simplistic' {
         $text = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-CoreAndToastMod.ps1') -Raw
         $text | Should -Not -Match 'Register-RemovalTask\.ps1'
         $text | Should -Not -Match "scripts\\Remove-UnwantedApps\.ps1"
         $text | Should -Not -Match "Join-Path .*Remove-UnwantedApps"
+        $text | Should -Not -Match "-Layer', 'Simplistic'"
         $text | Should -Match '-ToastMod'
         $text | Should -Match "-Layer', 'Core'"
         $text | Should -Match "-Layer', 'ToastMod'"
@@ -69,20 +70,23 @@ Describe 'Composition Deploy scripts' {
         $text | Should -Match "-Layer', 'Core'"
     }
 
-    It 'Deploy-All covers Core, Toast Mod, then Uninstall addon' {
+    It 'Deploy-All covers Core, Toast Mod, Simplistic, then Uninstall addon' {
         $text = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-All.ps1') -Raw
         $text | Should -Match "-Layer', 'Core'"
         $text | Should -Match "-Layer', 'ToastMod'"
+        $text | Should -Match "-Layer', 'Simplistic'"
         $text | Should -Match "-Layer', 'UninstallAddon'"
         $text | Should -Match 'Register-RemovalTask\.ps1'
         $text | Should -Match '-ToastMod'
         $text | Should -Not -Match "scripts\\Remove-UnwantedApps\.ps1"
         $idxCore = $text.IndexOf("-Layer', 'Core'")
         $idxToast = $text.IndexOf("-Layer', 'ToastMod'")
+        $idxSimplistic = $text.IndexOf("-Layer', 'Simplistic'")
         $idxUninstall = $text.IndexOf("-Layer', 'UninstallAddon'")
         $idxCore | Should -BeGreaterThan -1
         $idxToast | Should -BeGreaterThan $idxCore
-        $idxUninstall | Should -BeGreaterThan $idxToast
+        $idxSimplistic | Should -BeGreaterThan $idxToast
+        $idxUninstall | Should -BeGreaterThan $idxSimplistic
     }
 
     It 'Deploy-UninstallAddon registers the task but does not run Remove-UnwantedApps' {
@@ -135,15 +139,16 @@ Describe 'Composition Deploy scripts' {
         $idxInstallFallback | Should -BeGreaterThan $idxDeploy
     }
 
-    It 'packageVersion is 0.1.33' {
+    It 'packageVersion is 0.1.34' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.33'
+        [string]$ver.packageVersion | Should -Be '0.1.34'
     }
 
-    It 'Deploy-Simplistic exists and Apply Simplistic is optional' {
+    It 'Deploy-Simplistic exists as a layer-only refresh entrypoint' {
         Test-Path -LiteralPath (Join-Path $script:Root 'Deploy-Simplistic.ps1') | Should -BeTrue
-        $all = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-All.ps1') -Raw
-        $all | Should -Not -Match 'Simplistic'
+        $text = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-Simplistic.ps1') -Raw
+        $text | Should -Match "-Layer', 'Simplistic'"
+        $text | Should -Not -Match 'Register-RemovalTask\.ps1'
     }
 
     It 'old Deploy script names are removed' {
