@@ -46,8 +46,8 @@ Describe 'WauConfigDeployer config parse' {
         @($cfg.excludedApps) | Should -Not -Contain 'RARLab.WinRAR'
         $cfg.updateMode | Should -Be 'all'
         $cfg.paused | Should -BeFalse
-        [int]$cfg.configVersion | Should -Be 25
-        $cfg.notificationLevel | Should -Be 'None'
+        [int]$cfg.configVersion | Should -Be 26
+        $cfg.notificationLevel | Should -Be 'SuccessOnly'
         $cfg.ContainsKey('removeApps') | Should -BeFalse
         $cfg.ContainsKey('ring') | Should -BeFalse
         $cfg.ContainsKey('lockMajorVersion') | Should -BeFalse
@@ -151,9 +151,9 @@ Describe 'WauConfigDeployer config parse' {
         $removalIds | Should -Contain 'RARLab.WinRAR'
     }
 
-    It 'sample packageVersion is 0.1.24' {
+    It 'sample packageVersion is 0.1.26' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.24'
+        [string]$ver.packageVersion | Should -Be '0.1.26'
     }
 }
 
@@ -236,7 +236,7 @@ Describe 'WAU native file generation' {
         $props.USEWHITELIST | Should -Be '0'
         $props.USERCONTEXT | Should -Be '1'
         $props.DISABLEWAUAUTOUPDATE | Should -Be '0'
-        $props.NOTIFICATIONLEVEL | Should -Be 'None'
+        $props.NOTIFICATIONLEVEL | Should -Be 'SuccessOnly'
         $props.UPDATESATTIMEDELAY | Should -Be '02:00:00'
         (ConvertTo-WauConfigDeployerTaskDuration -Value $intent.RandomDelay) | Should -Be 'PT2H'
         (ConvertTo-WauConfigDeployerTaskDuration -Value '00:30:00') | Should -Be 'PT30M'
@@ -248,13 +248,14 @@ Describe 'WAU native file generation' {
         $text = Get-Content -LiteralPath $scriptPath -Raw
         $text | Should -Match "Name 'WAU_DisableAutoUpdate' -Value 0"
         $text | Should -Match 'Set-WauConfigDeployerSelfUpdateRegistry'
-        $text | Should -Match 'WAU_UpdatesAtLogon'
         $text | Should -Match 'Set-WauConfigDeployerLogonRegistry'
         $text | Should -Match 'Set-WauConfigDeployerPatchWeekdays'
         $text | Should -Match 'WauConfigDeployer\.WauTasks\.ps1'
         $text | Should -Match 'removal_list\.json'
         $text | Should -Not -Match 'removeApps'
         $text | Should -Not -Match 'Copied sample mod'
+        $tasks = Get-Content -LiteralPath (Join-Path $script:Root 'Shared/WauConfigDeployer.WauTasks.ps1') -Raw
+        $tasks | Should -Match 'WAU_UpdatesAtLogon'
     }
 
     It 'Remove-UnwantedApps.ps1 reads removal_list.json and does not mention removeApps' {

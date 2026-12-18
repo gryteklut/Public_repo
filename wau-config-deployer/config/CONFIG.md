@@ -1,6 +1,18 @@
 # WAU Config Deployer config
 
-Edit `config/config.json` for WAU policy and `config/removal_list.json` for uninstalls. Then run `scripts/Apply-WauConfigDeployer.ps1`. After changing `removalSchedule`, also run `scripts/Register-RemovalTask.ps1`. There is no GUI in this package; edit the JSON by hand.
+Edit `config/config.json` for WAU policy and `config/removal_list.json` for uninstalls. There is no GUI in this package; edit the JSON by hand.
+
+Operator refresh paths (prefer package-root `Deploy-*.ps1`):
+
+| Change | Run |
+|--------|-----|
+| Core with settings (lists / pins / schedule / pause) | `Deploy-Core.ps1` or `scripts/Apply-WauConfigDeployer.ps1 -Layer Core` |
+| Toast Mod (summary toasts / SuccessOnly / toast icons) | `Deploy-ToastMod.ps1` or `Apply -Layer ToastMod` |
+| Uninstall addon list or `removalSchedule` | `Deploy-UninstallAddon.ps1` (Apply UninstallAddon + `Register-RemovalTask.ps1`) |
+| Everything (Core → Toast Mod → Uninstall addon) | `Deploy-All.ps1` |
+| Core with settings + Toast Mod, **no** Uninstall addon | `Deploy-CoreAndToastMod.ps1` |
+
+`notificationLevel` (sample **`SuccessOnly`**) is applied only by **Toast Mod**. That is the default operator toast policy: success-only stock WAU toasts (not Full failure/partial noise, not None). Core with settings alone leaves MSI `NOTIFICATIONLEVEL=Full` until Toast Mod is applied.
 
 Exclusions live only in `excludedApps` (plus `seriesMaps.fromId`). Apply generates `C:\Program Files\Winget-AutoUpdate\excluded_apps.txt` from that JSON. Do not keep or edit a package copy of `excluded_apps.txt` or `included_apps.txt`.
 
@@ -20,10 +32,11 @@ The apply script generates stock WAU files:
 | `schedule.atLogon` | MSI `UPDATESATLOGON` and registry `WAU_UpdatesAtLogon`. Sample: `true` (`UPDATESATLOGON=1`). Weekly stays on the chosen weekday and does not roll to Monday. If Sunday 11:30 was missed, the next boot (`StartWhenAvailable`) or next logon is the catch-up. On weekly / biweekly / monthly, Apply adds the WAU logon trigger and writes the registry value. |
 | `schedule.weekday` | After install, Apply retargets the existing WAU task trigger (stock Weekly default is Tuesday) |
 | `paused`: `true` | Disables `\WAU\Winget-AutoUpdate` tasks (does not wrap WAU) |
-| (install default) | MSI `DISABLEWAUAUTOUPDATE=0` — WAU self-update ON. Apply also sets registry `WAU_DisableAutoUpdate=0`. The removal scheduled task re-syncs weekday and logon settings from `config.json` on each run. WAU Config Deployer files under `ProgramData\WauConfigDeployer` are unaffected. |
-| `removal_list.json` + `removalSchedule` | Separate task `\WauConfigDeployer\Remove-UnwantedApps`. `frequency` / `localTime` set the calendar trigger. `atLogon`: `true` also starts the task at logon. Sample: weekly Sunday 11:00 plus logon. Weekly does not roll to Monday; logon is the catch-up if Sunday was missed. Apply copies `config.json`; run `Register-RemovalTask.ps1` to rebuild the task. |
+| (install default) | MSI `DISABLEWAUAUTOUPDATE=0` — WAU self-update ON. Core Apply also sets registry `WAU_DisableAutoUpdate=0`. The removal scheduled task re-syncs weekday and logon settings from `config.json` on each run. WAU Config Deployer files under `ProgramData\WauConfigDeployer` are unaffected. |
+| `notificationLevel` | Toast Mod only: registry `WAU_NotificationLevel` plus summary-toast mods. Sample **`SuccessOnly`** (default operator path). Core-only MSI uses `NOTIFICATIONLEVEL=Full`. |
+| `removal_list.json` + `removalSchedule` | Uninstall addon: separate task `\WauConfigDeployer\Remove-UnwantedApps`. `frequency` / `localTime` set the calendar trigger. `atLogon`: `true` also starts the task at logon. Sample: weekly Sunday 11:00 plus logon. Weekly does not roll to Monday; logon is the catch-up if Sunday was missed. Run `Deploy-UninstallAddon.ps1` (or Apply UninstallAddon + `Register-RemovalTask.ps1`) to rebuild the task. |
 
-## Sample schedules (configVersion 25)
+## Sample schedules (configVersion 26)
 
 ```json
 "schedule": {
@@ -41,11 +54,11 @@ The apply script generates stock WAU files:
 }
 ```
 
-Times are device local. Keep both `atLogon` values `true`. Weekly Sunday does not move to Monday; a missed Sunday run catches up at the next boot or logon. After changing `schedule.localTime` or `schedule.atLogon` on a weekly install, run Apply. After changing `removalSchedule`, run Apply then `Register-RemovalTask.ps1`.
+Times are device local. Keep both `atLogon` values `true`. Weekly Sunday does not move to Monday; a missed Sunday run catches up at the next boot or logon. After changing `schedule.localTime` or `schedule.atLogon` on a weekly install, run Core Apply / `Deploy-Core`. After changing `removalSchedule`, run `Deploy-UninstallAddon`.
 
 `schedule` and `removalSchedule` share the same `frequency` synonyms (`day`/`daily`, `fortnightly`/`biweekly`, `month`/`monthly`, and so on). In this package, `monthly` means **every 4 weeks** (`WeeksInterval` 4), not a calendar month. For `removalSchedule.weekday`, only the **first** array entry sets the removal task day.
 
-## Sample `excludedApps` (configVersion 25)
+## Sample `excludedApps` (configVersion 26)
 
 Stock WAU loads only one exclude source. When `excluded_apps.txt` exists, WAU ignores `config\default_excluded_apps.txt`. The sample therefore copies the WAU 2.12.0 defaults, keeps upstream wildcards, and applies WAU Config Deployer policy:
 
@@ -82,7 +95,7 @@ Stock WAU has no dedicated major-lock engine. This package maps series policy on
 
 ## Uninstall list (`removal_list.json`)
 
-Maintain uninstalls only in `config/removal_list.json`. Add or remove an app there, then Apply. The removal task reads `removal_list.json` and does not read a `removeApps` list from `config.json`. Uninstall-list membership does not write an ID to `excluded_apps.txt`.
+Maintain uninstalls only in `config/removal_list.json`. Add or remove an app there, then run `Deploy-UninstallAddon`. The removal task reads `removal_list.json` and does not read a `removeApps` list from `config.json`. Uninstall-list membership does not write an ID to `excluded_apps.txt`.
 
 Firefox (`Mozilla.Firefox`, including Store/MSIX and ESR) is not on the removal list because silent uninstall is unreliable (often opens Firefox / fails).
 
@@ -96,4 +109,4 @@ The SYSTEM scheduled task resolves `winget.exe` from the machine App Installer p
 
 ## `removalNotify`
 
-English toast defaults: title `{AppName}`, body `Removed from your computer` after a successful uninstall, body `Could not be removed from your computer` when the product is still present. Package ids that start with `Microsoft` or `Windows` (case-insensitive) are not notified. All other removal-list apps toast on success and on failure. The removal task does not send a pre-uninstall toast. Per-app overrides: `notify`, `notifyTitle`, `notifyAfter`, `notifyMessageAfter`, `notifyMessageFail`. Optional removal fields: `appxName`, `packageFamilyName`, `wingetNameQuery`. Classic Acrobat Reader (`Adobe.Acrobat.Reader.64-bit`), Store id `XPDP273C0XHQH2`, and MSIX Acrobat Reader share one toast per outcome. Sample `notificationLevel` is `None`. Apply and the removal task write `WAU_NotificationLevel` so the mute is not MSI-only. Official WAU mods `_WAU-mods.ps1` and `_WAU-mods-postsys.ps1` start a watcher that shows one summary toast when updates begin and one when the batch ends. Removal toast text is unchanged.
+English toast defaults: title `{AppName}`, body `Removed from your computer` after a successful uninstall, body `Could not be removed from your computer` when the product is still present. Package ids that start with `Microsoft` or `Windows` (case-insensitive) are not notified. All other removal-list apps toast on success and on failure. The removal task does not send a pre-uninstall toast. Per-app overrides: `notify`, `notifyTitle`, `notifyAfter`, `notifyMessageAfter`, `notifyMessageFail`. Optional removal fields: `appxName`, `packageFamilyName`, `wingetNameQuery`. Classic Acrobat Reader (`Adobe.Acrobat.Reader.64-bit`), Store id `XPDP273C0XHQH2`, and MSIX Acrobat Reader share one toast per outcome. Sample `notificationLevel` is **`SuccessOnly`**; Toast Mod writes `WAU_NotificationLevel` and installs `_WAU-mods.ps1` / `_WAU-mods-postsys.ps1` so a watcher shows one summary toast when updates begin and one when the batch ends. The pre-mod re-asserts the configured level (default SuccessOnly) each WAU run. The Uninstall addon does not re-apply notification level or those mods. Removal toast text is unchanged.

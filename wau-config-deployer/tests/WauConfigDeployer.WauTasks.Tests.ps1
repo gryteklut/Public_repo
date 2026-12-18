@@ -22,12 +22,12 @@ Describe 'WAU schedule resync (item 16)' {
         $tasksSource | Should -Match 'StartWhenAvailable'
     }
 
-    It 'Remove-UnwantedApps.ps1 calls resync after excluded_apps refresh' {
+    It 'Remove-UnwantedApps.ps1 calls schedule resync after excluded_apps refresh' {
         $script:RemoveSource | Should -Match 'Refreshed excluded_apps\.txt'
         $script:RemoveSource | Should -Match 'Set-WauConfigDeployerLogonRegistry'
         $script:RemoveSource | Should -Match 'Set-WauConfigDeployerPatchWeekdays'
-        $script:RemoveSource | Should -Match 'Set-WauConfigDeployerNotificationLevelRegistry'
-        $script:RemoveSource | Should -Match 'Install-WauConfigDeployerSummaryMods'
+        $script:RemoveSource | Should -Not -Match 'Set-WauConfigDeployerNotificationLevelRegistry'
+        $script:RemoveSource | Should -Not -Match 'Install-WauConfigDeployerSummaryMods'
         $idxExcluded = $script:RemoveSource.IndexOf('Refreshed excluded_apps.txt')
         $idxLogon = $script:RemoveSource.IndexOf('Set-WauConfigDeployerLogonRegistry')
         $idxWeek = $script:RemoveSource.IndexOf('Set-WauConfigDeployerPatchWeekdays')

@@ -1,6 +1,6 @@
 # Toast icons
 
-Standalone overlay for stock Winget-AutoUpdate toast badges. Apply copies these PNG files over:
+Standalone overlay for stock Winget-AutoUpdate toast badges. **Toast Mod** (`Deploy-ToastMod.ps1` / `Apply-WauConfigDeployer.ps1 -Layer ToastMod`) copies these PNG files over:
 
 `C:\Program Files\Winget-AutoUpdate\icons\`
 
@@ -17,4 +17,4 @@ These badges come from the supplied 96×96 sources, scaled to 128×128. Finish-f
 
 All files are 128×128 PNG with alpha. Pixels outside the circle are transparent.
 
-A WAU self-update can restore the stock MSI icons. The next Apply, or the next `\WauConfigDeployer\Remove-UnwantedApps` run, copies these files again from `ProgramData\WauConfigDeployer\mods\toast-icons`.
+A WAU self-update can restore the stock MSI icons. Re-run `Deploy-ToastMod.ps1` (or `Apply-WauConfigDeployer.ps1 -Layer ToastMod`) to copy these files again from `ProgramData\WauConfigDeployer\mods\toast-icons`. The Uninstall addon does not restore icons.

@@ -1,12 +1,12 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Install official Winget-AutoUpdate (WAU) from the upstream MSI, then apply package files.
+  Install official Winget-AutoUpdate (WAU) from the upstream MSI.
 .DESCRIPTION
   Downloads the official WAU.msi pinned in version.json (SHA256), stages excluded_apps.txt / included_apps.txt
   next to the MSI (upstream install copies them), runs msiexec with documented properties
-  (including DISABLEWAUAUTOUPDATE=0 so WAU self-update stays on), then writes lists, pin mods,
-  and optional weekday adjustment. Does not modify WAU scripts.
+  (including DISABLEWAUAUTOUPDATE=0 so WAU self-update stays on). Does not apply package layers
+  and does not register the removal task — use Deploy-*.ps1 (or Apply + Register) for that.
   Run as SYSTEM / elevated.
 .NOTES
   Exit codes: 0 success, 1 failure, 2 config invalid
@@ -14,7 +14,9 @@
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [string]$PackageRoot = '',
-    [switch]$SkipWauInstall
+    [switch]$SkipWauInstall,
+    # When set (Toast Mod path), MSI NOTIFICATIONLEVEL follows config (sample SuccessOnly). Core-only installs omit this so stock toasts stay Full.
+    [switch]$ToastMod
 )
 
 $ErrorActionPreference = 'Stop'
@@ -27,6 +29,7 @@ if ($env:OS -eq 'Windows_NT' -and [Environment]::Is64BitOperatingSystem -and -no
             $argList += @('-PackageRoot', $PackageRoot)
         }
         if ($SkipWauInstall.IsPresent) { $argList += '-SkipWauInstall' }
+        if ($ToastMod.IsPresent) { $argList += '-ToastMod' }
         foreach ($a in $argList) {
             if ($null -eq $a -or ([string]$a).Length -eq 0) {
                 throw 'Sysnative relaunch ArgumentList contained an empty element.'
@@ -52,7 +55,6 @@ try {
         exit 2
     }
 
-    $removal = $null
     $removalPath = Join-Path $root 'config\removal_list.json'
     if (Test-Path -LiteralPath $removalPath) {
         $removal = Read-WauConfigDeployerJsonFile -Path $removalPath
@@ -98,6 +100,11 @@ try {
             }
 
             $props = Get-WauConfigDeployerMsiPropertyMap -Config $config
+            if (-not $ToastMod) {
+                # Core-only: do not apply Toast Mod policy unless -ToastMod is set.
+                $props['NOTIFICATIONLEVEL'] = 'Full'
+                Write-WauConfigDeployerLog 'MSI NOTIFICATIONLEVEL=Full (Toast Mod not requested)'
+            }
             $msiArgs = @('/i', "`"$msiPath`"", '/qn')
             foreach ($k in $props.Keys) {
                 $msiArgs += ('{0}={1}' -f $k, $props[$k])
@@ -118,26 +125,10 @@ try {
         }
     }
     else {
-        Write-WauConfigDeployerLog 'SkipWauInstall set — applying package files onto existing WAU'
+        Write-WauConfigDeployerLog 'SkipWauInstall set — MSI step skipped'
     }
 
-    $apply = Join-Path $root 'scripts\Apply-WauConfigDeployer.ps1'
-    Write-WauConfigDeployerLog "Running $apply"
-    $applyArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $apply, '-PackageRoot', $root)
-    $ap = Start-Process -FilePath 'powershell.exe' -ArgumentList $applyArgs -Wait -PassThru -NoNewWindow
-    if ($ap.ExitCode -ne 0) {
-        throw "Apply-WauConfigDeployer.ps1 exit $($ap.ExitCode)"
-    }
-
-    $reg = Join-Path $root 'scripts\Register-RemovalTask.ps1'
-    Write-WauConfigDeployerLog "Running $reg"
-    $regArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $reg, '-PackageRoot', $root)
-    $rp = Start-Process -FilePath 'powershell.exe' -ArgumentList $regArgs -Wait -PassThru -NoNewWindow
-    if ($rp.ExitCode -ne 0) {
-        throw "Register-RemovalTask.ps1 exit $($rp.ExitCode)"
-    }
-
-    Write-WauConfigDeployerLog 'Stock WAU install + WAU Config Deployer apply succeeded'
+    Write-WauConfigDeployerLog 'Stock WAU MSI install step finished (Apply / Register via Deploy-*.ps1)'
     exit 0
 }
 catch {

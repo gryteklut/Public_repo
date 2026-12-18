@@ -1,0 +1,146 @@
+#Requires -Version 5.1
+# Pester 5 — cross-platform (Linux pwsh OK)
+
+BeforeAll {
+    $script:Root = Split-Path -Parent $PSScriptRoot
+    . (Join-Path $script:Root 'Shared/WauConfigDeployer.Layers.ps1')
+}
+
+Describe 'Layer stamp helpers' {
+    It 'writes and merges layer stamps without wiping other layers' {
+        $dir = Join-Path ([IO.Path]::GetTempPath()) ('wau-layers-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        try {
+            $path = Join-Path $dir 'layers.json'
+            Write-WauConfigDeployerLayerStamp -Layer core -PackageVersion '0.1.26' -Path $path
+            Write-WauConfigDeployerLayerStamp -Layer toastMod -PackageVersion '0.1.26' -Path $path
+            $got = Read-WauConfigDeployerLayers -Path $path
+            [string]$got.core | Should -Be '0.1.26'
+            $got.uninstallAddon | Should -BeNullOrEmpty
+            [string]$got.toastMod | Should -Be '0.1.26'
+            [string]$got.updatedUtc | Should -Match '^\d{4}-'
+        }
+        finally {
+            Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'reads legacy notifications/uninstall stamp keys as toastMod/uninstallAddon' {
+        $dir = Join-Path ([IO.Path]::GetTempPath()) ('wau-layers-legacy-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        try {
+            $path = Join-Path $dir 'layers.json'
+            @{
+                core           = '0.1.25'
+                uninstall      = '0.1.25'
+                notifications  = '0.1.25'
+                updatedUtc     = '2026-12-18T00:00:00.0000000Z'
+            } | ConvertTo-Json | Set-Content -LiteralPath $path -Encoding UTF8
+            $got = Read-WauConfigDeployerLayers -Path $path
+            [string]$got.core | Should -Be '0.1.25'
+            [string]$got.toastMod | Should -Be '0.1.25'
+            [string]$got.uninstallAddon | Should -Be '0.1.25'
+        }
+        finally {
+            Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+Describe 'Composition Deploy scripts' {
+    It 'Deploy-CoreAndToastMod does not register or run removal' {
+        $text = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-CoreAndToastMod.ps1') -Raw
+        $text | Should -Not -Match 'Register-RemovalTask\.ps1'
+        $text | Should -Not -Match "scripts\\Remove-UnwantedApps\.ps1"
+        $text | Should -Not -Match "Join-Path .*Remove-UnwantedApps"
+        $text | Should -Match '-ToastMod'
+        $text | Should -Match "-Layer', 'Core'"
+        $text | Should -Match "-Layer', 'ToastMod'"
+    }
+
+    It 'Deploy-Core does not register removal, install summary mods, or apply Toast Mod MSI switch' {
+        $text = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-Core.ps1') -Raw
+        $text | Should -Not -Match 'Register-RemovalTask\.ps1'
+        $text | Should -Not -Match "scripts\\Remove-UnwantedApps\.ps1"
+        $text | Should -Not -Match 'Install-WauConfigDeployerSummaryMods'
+        $text | Should -Not -Match '-ToastMod'
+        $text | Should -Match "-Layer', 'Core'"
+    }
+
+    It 'Deploy-All covers Core, Toast Mod, then Uninstall addon' {
+        $text = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-All.ps1') -Raw
+        $text | Should -Match "-Layer', 'Core'"
+        $text | Should -Match "-Layer', 'ToastMod'"
+        $text | Should -Match "-Layer', 'UninstallAddon'"
+        $text | Should -Match 'Register-RemovalTask\.ps1'
+        $text | Should -Match '-ToastMod'
+        $text | Should -Not -Match "scripts\\Remove-UnwantedApps\.ps1"
+        $idxCore = $text.IndexOf("-Layer', 'Core'")
+        $idxToast = $text.IndexOf("-Layer', 'ToastMod'")
+        $idxUninstall = $text.IndexOf("-Layer', 'UninstallAddon'")
+        $idxCore | Should -BeGreaterThan -1
+        $idxToast | Should -BeGreaterThan $idxCore
+        $idxUninstall | Should -BeGreaterThan $idxToast
+    }
+
+    It 'Deploy-UninstallAddon registers the task but does not run Remove-UnwantedApps' {
+        $text = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-UninstallAddon.ps1') -Raw
+        $text | Should -Match 'Register-RemovalTask\.ps1'
+        $text | Should -Match "-Layer', 'UninstallAddon'"
+        $text | Should -Not -Match "scripts\\Remove-UnwantedApps\.ps1"
+        $text | Should -Not -Match "Join-Path .*Remove-UnwantedApps"
+        $text | Should -Not -Match 'Install-StockWau'
+    }
+
+    It 'Deploy-ToastMod requires Apply ToastMod only' {
+        $text = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-ToastMod.ps1') -Raw
+        $text | Should -Match "-Layer', 'ToastMod'"
+        $text | Should -Not -Match 'Register-RemovalTask\.ps1'
+        $text | Should -Not -Match "scripts\\Remove-UnwantedApps\.ps1"
+        $text | Should -Not -Match "Join-Path .*Remove-UnwantedApps"
+    }
+
+    It 'Apply defines Layer ValidateSet Core ToastMod UninstallAddon' {
+        $text = Get-Content -LiteralPath (Join-Path $script:Root 'scripts/Apply-WauConfigDeployer.ps1') -Raw
+        $text | Should -Match "ValidateSet\('Core', 'ToastMod', 'UninstallAddon'\)"
+        $text | Should -Match "\[string\[\]\]\`$Layer = @\('Core'\)"
+        $text | Should -Match "\$order = @\('Core', 'ToastMod', 'UninstallAddon'\)"
+    }
+
+    It 'Install-StockWau is MSI-only and does not chain Apply or Register' {
+        $text = Get-Content -LiteralPath (Join-Path $script:Root 'scripts/Install-StockWau.ps1') -Raw
+        $text | Should -Not -Match 'Apply-WauConfigDeployer'
+        $text | Should -Not -Match 'Register-RemovalTask'
+        $text | Should -Match '\[switch\]\$ToastMod'
+        $text | Should -Match "NOTIFICATIONLEVEL.*=.*'Full'"
+    }
+
+    It 'Remove-UnwantedApps does not apply Toast Mod side effects' {
+        $text = Get-Content -LiteralPath (Join-Path $script:Root 'scripts/Remove-UnwantedApps.ps1') -Raw
+        $text | Should -Not -Match 'Install-WauConfigDeployerSummaryMods'
+        $text | Should -Not -Match 'Install-WauConfigDeployerToastIcons'
+        $text | Should -Not -Match 'Set-WauConfigDeployerNotificationLevelRegistry'
+        $text | Should -Match 'Set-WauConfigDeployerLogonRegistry'
+        $text | Should -Match 'Set-WauConfigDeployerPatchWeekdays'
+    }
+
+    It 'Bootstrap prefers Deploy-All' {
+        $text = Get-Content -LiteralPath (Join-Path $script:Root 'scripts/Bootstrap-WauConfigDeployer.ps1') -Raw
+        $text | Should -Match 'Deploy-All\.ps1'
+        $idxDeploy = $text.IndexOf('$deployAll = Join-Path $packageRoot ''Deploy-All.ps1''')
+        $idxInstallFallback = $text.IndexOf('elseif (Test-Path -LiteralPath $installScript)')
+        $idxDeploy | Should -BeGreaterThan -1
+        $idxInstallFallback | Should -BeGreaterThan $idxDeploy
+    }
+
+    It 'packageVersion is 0.1.26' {
+        $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
+        [string]$ver.packageVersion | Should -Be '0.1.26'
+    }
+
+    It 'old Deploy script names are removed' {
+        Test-Path -LiteralPath (Join-Path $script:Root 'Deploy-Notifications.ps1') | Should -BeFalse
+        Test-Path -LiteralPath (Join-Path $script:Root 'Deploy-Uninstall.ps1') | Should -BeFalse
+        Test-Path -LiteralPath (Join-Path $script:Root 'Deploy-WauAndNotifications.ps1') | Should -BeFalse
+    }
+}
