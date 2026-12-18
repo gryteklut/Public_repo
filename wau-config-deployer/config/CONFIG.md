@@ -8,11 +8,14 @@ Operator refresh paths (prefer package-root `Deploy-*.ps1`):
 |--------|-----|
 | Core with settings (lists / pins / schedule / pause) | `Deploy-Core.ps1` or `scripts/Apply-WauConfigDeployer.ps1 -Layer Core` |
 | Toast Mod (summary toasts / SuccessOnly / toast icons) | `Deploy-ToastMod.ps1` or `Apply -Layer ToastMod` |
+| Simplistic (cleaner Toast Mod copy; optional) | `Deploy-Simplistic.ps1` or `Apply -Layer Simplistic` (requires Toast Mod; not in Deploy-All) |
 | Uninstall addon list or `removalSchedule` | `Deploy-UninstallAddon.ps1` (Apply UninstallAddon + `Register-RemovalTask.ps1`) |
-| Everything (Core → Toast Mod → Uninstall addon) | `Deploy-All.ps1` |
+| Everything (Core → Toast Mod → Uninstall addon; **no** Simplistic) | `Deploy-All.ps1` |
 | Core with settings + Toast Mod, **no** Uninstall addon | `Deploy-CoreAndToastMod.ps1` |
 
 `notificationLevel` (sample **`SuccessOnly`**) is applied only by **Toast Mod**. That is the default operator toast policy: success-only stock WAU toasts (not Full failure/partial noise, not None). Core with settings alone leaves MSI `NOTIFICATIONLEVEL=Full` until Toast Mod is applied.
+
+`simplisticShowVersions` (sample **`false`**) is read only when **Simplistic** is applied. It writes `ProgramData\WauConfigDeployer\presentation.json`. Default Toast Mod copy stays until Simplistic is deployed.
 
 Exclusions live only in `excludedApps` (plus `seriesMaps.fromId`). Apply generates `C:\Program Files\Winget-AutoUpdate\excluded_apps.txt` from that JSON. Do not keep or edit a package copy of `excluded_apps.txt` or `included_apps.txt`.
 
@@ -34,9 +37,10 @@ The apply script generates stock WAU files:
 | `paused`: `true` | Disables `\WAU\Winget-AutoUpdate` tasks (does not wrap WAU) |
 | (install default) | MSI `DISABLEWAUAUTOUPDATE=0` — WAU self-update ON. Core Apply also sets registry `WAU_DisableAutoUpdate=0`. The removal scheduled task re-syncs weekday and logon settings from `config.json` on each run. WAU Config Deployer files under `ProgramData\WauConfigDeployer` are unaffected. |
 | `notificationLevel` | Toast Mod only: registry `WAU_NotificationLevel` plus summary-toast mods. Sample **`SuccessOnly`** (default operator path). Core-only MSI uses `NOTIFICATIONLEVEL=Full`. |
+| `simplisticShowVersions` | Simplistic only: when `true`, summary toast bodies use per-app version lines (`Updating WinRAR from … to …`). Sample **`false`** (newline name list). |
 | `removal_list.json` + `removalSchedule` | Uninstall addon: separate task `\WauConfigDeployer\Remove-UnwantedApps`. `frequency` / `localTime` set the calendar trigger. `atLogon`: `true` also starts the task at logon. Sample: weekly Sunday 11:00 plus logon. Weekly does not roll to Monday; logon is the catch-up if Sunday was missed. Run `Deploy-UninstallAddon.ps1` (or Apply UninstallAddon + `Register-RemovalTask.ps1`) to rebuild the task. |
 
-## Sample schedules (configVersion 26)
+## Sample schedules (configVersion 27)
 
 ```json
 "schedule": {
@@ -58,7 +62,7 @@ Times are device local. Keep both `atLogon` values `true`. Weekly Sunday does no
 
 `schedule` and `removalSchedule` share the same `frequency` synonyms (`day`/`daily`, `fortnightly`/`biweekly`, `month`/`monthly`, and so on). In this package, `monthly` means **every 4 weeks** (`WeeksInterval` 4), not a calendar month. For `removalSchedule.weekday`, only the **first** array entry sets the removal task day.
 
-## Sample `excludedApps` (configVersion 26)
+## Sample `excludedApps` (configVersion 27)
 
 Stock WAU loads only one exclude source. When `excluded_apps.txt` exists, WAU ignores `config\default_excluded_apps.txt`. The sample therefore copies the WAU 2.12.0 defaults, keeps upstream wildcards, and applies WAU Config Deployer policy:
 

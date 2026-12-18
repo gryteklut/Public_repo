@@ -19,6 +19,8 @@ try {
     $shared = Join-Path $programData 'WauConfigDeployer\Shared'
     . (Join-Path $shared 'WauConfigDeployer.Paths.ps1')
     . (Join-Path $shared 'WauConfigDeployer.SummaryToast.ps1')
+    $simplistic = Join-Path $shared 'WauConfigDeployer.SimplisticToast.ps1'
+    if (Test-Path -LiteralPath $simplistic) { . $simplistic }
     $notify = Join-Path $shared 'WauConfigDeployer.Notify.ps1'
     if (Test-Path -LiteralPath $notify) { . $notify }
 
@@ -40,7 +42,7 @@ try {
             if ($msg -match '^Updating .+ from .+ to .+\.\.\.$') { $upgradeStarted = $true; break }
         }
         if (-not $state.startSent -and $upgradeStarted -and @($run.UpdatingNames).Count -gt 0) {
-            $text = Get-WauConfigDeployerSummaryToastText -Phase start -UpdatingNames $run.UpdatingNames
+            $text = Get-WauConfigDeployerPresentedToastText -Phase start -UpdatingNames $run.UpdatingNames -UpdatingDetails $run.UpdatingDetails
             if ($text.ShouldSend) {
                 $null = Send-WauConfigDeployerSummaryToast -Title $text.Title -Message $text.Message -MessageType 'info'
                 Write-WauConfigDeployerSummaryLog -Message ("start toast: {0} | {1}" -f $text.Title, $text.Message)
@@ -60,7 +62,7 @@ try {
                 if ($updated.Count -eq 0 -and $failed.Count -eq 0) {
                     $failed = @($planned)
                 }
-                $text = Get-WauConfigDeployerSummaryToastText -Phase finish -UpdatingNames $planned -UpdatedNames $updated -FailedNames $failed
+                $text = Get-WauConfigDeployerPresentedToastText -Phase finish -UpdatingNames $planned -UpdatedNames $updated -FailedNames $failed -UpdatingDetails $run.UpdatingDetails -UpdatedDetails $run.UpdatedDetails
                 if ($text.ShouldSend) {
                     $kind = if ($failed.Count -gt 0) { 'warning' } else { 'success' }
                     $null = Send-WauConfigDeployerSummaryToast -Title $text.Title -Message $text.Message -MessageType $kind
@@ -83,7 +85,7 @@ try {
         $updated = @($run.UpdatedNames)
         $failed = @($run.FailedNames)
         if (($updated.Count + $failed.Count) -gt 0) {
-            $text = Get-WauConfigDeployerSummaryToastText -Phase finish -UpdatingNames $run.UpdatingNames -UpdatedNames $updated -FailedNames $failed
+            $text = Get-WauConfigDeployerPresentedToastText -Phase finish -UpdatingNames $run.UpdatingNames -UpdatedNames $updated -FailedNames $failed -UpdatingDetails $run.UpdatingDetails -UpdatedDetails $run.UpdatedDetails
             if ($text.ShouldSend) {
                 $kind = if ($failed.Count -gt 0) { 'warning' } else { 'success' }
                 $null = Send-WauConfigDeployerSummaryToast -Title $text.Title -Message $text.Message -MessageType $kind
