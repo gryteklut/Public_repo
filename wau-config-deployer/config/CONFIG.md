@@ -15,7 +15,7 @@ Operator refresh paths (prefer package-root `Deploy-*.ps1`):
 
 `notificationLevel` (sample **`SuccessOnly`**) is applied only by **Toast Mod**. That is the default operator toast policy: success-only stock WAU toasts (not Full failure/partial noise, not None). Core with settings alone leaves MSI `NOTIFICATIONLEVEL=Full` until Toast Mod is applied.
 
-`simplisticShowVersions` (sample **`false`**) is read only when **Simplistic** is applied. It writes `ProgramData\WauConfigDeployer\presentation.json`. Default Toast Mod copy stays until Simplistic is deployed.
+`simplisticShowVersions` (sample **`false`**) is read only when **Simplistic** is applied. It writes `ProgramData\WauConfigDeployer\presentation.json`. Default Toast Mod copy stays until Simplistic is deployed. Simplistic uses a static ToastGeneric `<progress>` element (`Updating N / M apps`); WAU `Winget-AutoUpdate-Notify` cannot live-update via `UpdateAsync`.
 
 Exclusions live only in `excludedApps` (plus `seriesMaps.fromId`). Apply generates `C:\Program Files\Winget-AutoUpdate\excluded_apps.txt` from that JSON. Do not keep or edit a package copy of `excluded_apps.txt` or `included_apps.txt`.
 
@@ -40,7 +40,7 @@ The apply script generates stock WAU files:
 | `simplisticShowVersions` | Simplistic only: when `true`, summary toast bodies use per-app version lines (`Updating WinRAR from … to …`). Sample **`false`** (newline name list). |
 | `removal_list.json` + `removalSchedule` | Uninstall addon: separate task `\WauConfigDeployer\Remove-UnwantedApps`. `frequency` / `localTime` set the calendar trigger. `atLogon`: `true` also starts the task at logon. Sample: weekly Sunday 11:00 plus logon. Weekly does not roll to Monday; logon is the catch-up if Sunday was missed. Run `Deploy-UninstallAddon.ps1` (or Apply UninstallAddon + `Register-RemovalTask.ps1`) to rebuild the task. |
 
-## Sample schedules (configVersion 29)
+## Sample schedules (configVersion 30)
 
 ```json
 "schedule": {
@@ -62,7 +62,7 @@ Times are device local. Keep both `atLogon` values `true`. Weekly Sunday does no
 
 `schedule` and `removalSchedule` share the same `frequency` synonyms (`day`/`daily`, `fortnightly`/`biweekly`, `month`/`monthly`, and so on). In this package, `monthly` means **every 4 weeks** (`WeeksInterval` 4), not a calendar month. For `removalSchedule.weekday`, only the **first** array entry sets the removal task day.
 
-## Sample `excludedApps` (configVersion 29)
+## Sample `excludedApps` (configVersion 30)
 
 Stock WAU loads only one exclude source. When `excluded_apps.txt` exists, WAU ignores `config\default_excluded_apps.txt`. The sample therefore copies the WAU 2.12.0 defaults, keeps upstream wildcards, and applies WAU Config Deployer policy:
 

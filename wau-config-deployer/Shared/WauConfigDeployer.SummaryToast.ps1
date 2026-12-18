@@ -214,13 +214,14 @@ function Get-WauConfigDeployerPresentedToastText {
     #>
     param(
         [Parameter(Mandatory)]
-        [ValidateSet('start', 'finish')]
+        [ValidateSet('start', 'progress', 'finish')]
         [string]$Phase,
         [string[]]$UpdatingNames = @(),
         [string[]]$UpdatedNames = @(),
         [string[]]$FailedNames = @(),
         [object[]]$UpdatingDetails = @(),
-        [object[]]$UpdatedDetails = @()
+        [object[]]$UpdatedDetails = @(),
+        [int]$CompletedCount = -1
     )
 
     $presentation = @{ style = 'default'; showVersions = $false }
@@ -242,14 +243,25 @@ function Get-WauConfigDeployerPresentedToastText {
             -FailedNames $FailedNames `
             -UpdatingDetails $UpdatingDetails `
             -UpdatedDetails $UpdatedDetails `
-            -ShowVersions:([bool]$presentation.showVersions)
+            -ShowVersions:([bool]$presentation.showVersions) `
+            -CompletedCount $CompletedCount
     }
 
-    return Get-WauConfigDeployerSummaryToastText `
+    # Classic Toast Mod has no progress phase / Progress payload.
+    if ($Phase -eq 'progress') {
+        return [pscustomobject]@{ Title = ''; Message = ''; ShouldSend = $false; Progress = $null }
+    }
+    $classic = Get-WauConfigDeployerSummaryToastText `
         -Phase $Phase `
         -UpdatingNames $UpdatingNames `
         -UpdatedNames $UpdatedNames `
         -FailedNames $FailedNames
+    return [pscustomobject]@{
+        Title      = $classic.Title
+        Message    = $classic.Message
+        ShouldSend = $classic.ShouldSend
+        Progress   = $null
+    }
 }
 
 function Get-WauConfigDeployerSummaryToastText {
@@ -593,7 +605,8 @@ function Send-WauConfigDeployerSummaryToast {
         [Parameter(Mandatory)][string]$Message,
         [ValidateSet('info', 'success', 'warning', 'error')]
         [string]$MessageType = 'info',
-        [switch]$NoIcon
+        [switch]$NoIcon,
+        [hashtable]$Progress = $null
     )
     try {
         if (-not (Get-Command Send-WauConfigDeployerRemovalNotify -ErrorAction SilentlyContinue)) {
@@ -607,6 +620,7 @@ function Send-WauConfigDeployerSummaryToast {
                 MessageType = $MessageType
             }
             if ($NoIcon) { $notifyArgs['NoIcon'] = $true }
+            if ($Progress) { $notifyArgs['Progress'] = $Progress }
             return Send-WauConfigDeployerRemovalNotify @notifyArgs
         }
         return [pscustomobject]@{ Ok = $false; Method = 'missing'; Detail = 'Notify helper missing' }
