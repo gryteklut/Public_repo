@@ -341,9 +341,28 @@ function Send-WauConfigDeployerUserTaskToast {
     if (-not $user) {
         return [pscustomobject]@{ Ok = $false; Method = 'usertask'; Detail = 'no interactive user' }
     }
-    $tmpPs1 = Join-Path $env:TEMP ("wp-toast-{0}.ps1" -f [guid]::NewGuid().ToString('N'))
-    $script = New-WauConfigDeployerUserTaskToastScript -Title $Title -Message $Message
+    # Stage under hardened ProgramData (not shared %TEMP% / Windows\Temp) so a standard user
+    # cannot replace the script between write and the interactive task start.
+    if (Get-Command Get-WauConfigDeployerPathBag -ErrorAction SilentlyContinue) {
+        $policyRoot = [string](Get-WauConfigDeployerPathBag).PolicyRoot
+    }
+    else {
+        $programData = if ($env:ProgramData) { $env:ProgramData } else { 'C:\ProgramData' }
+        $policyRoot = Join-Path $programData 'WauConfigDeployer'
+    }
+    $stageRoot = Join-Path $policyRoot 'toast-staging'
+    $stageDir = Join-Path $stageRoot ([guid]::NewGuid().ToString('N'))
+    $tmpPs1 = $null
     try {
+        if (Get-Command New-WauConfigDeployerSecureDirectory -ErrorAction SilentlyContinue) {
+            New-WauConfigDeployerSecureDirectory -Path $stageRoot
+            New-WauConfigDeployerSecureDirectory -Path $stageDir -Empty
+        }
+        else {
+            New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
+        }
+        $tmpPs1 = Join-Path $stageDir ("wp-toast-{0}.ps1" -f [guid]::NewGuid().ToString('N'))
+        $script = New-WauConfigDeployerUserTaskToastScript -Title $Title -Message $Message
         [System.IO.File]::WriteAllText($tmpPs1, $script, [System.Text.UTF8Encoding]::new($false))
         $taskName = 'WP-RemovalNotify-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
         $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$tmpPs1`""
@@ -364,7 +383,10 @@ function Send-WauConfigDeployerUserTaskToast {
         return [pscustomobject]@{ Ok = $false; Method = 'usertask'; Detail = $_.Exception.Message }
     }
     finally {
-        Remove-Item -LiteralPath $tmpPs1 -Force -ErrorAction SilentlyContinue
+        if ($tmpPs1) { Remove-Item -LiteralPath $tmpPs1 -Force -ErrorAction SilentlyContinue }
+        if ($stageDir -and (Test-Path -LiteralPath $stageDir)) {
+            Remove-Item -LiteralPath $stageDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
     }
 }
 

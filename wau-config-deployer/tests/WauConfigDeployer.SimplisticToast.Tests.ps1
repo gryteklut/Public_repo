@@ -99,19 +99,22 @@ Describe 'Simplistic toast presentation' {
 Describe 'Simplistic package wiring' {
     It 'Deploy-Simplistic applies Simplistic only and skips removal' {
         $text = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-Simplistic.ps1') -Raw
-        $text | Should -Match "-Layer', 'Simplistic'"
-        $text | Should -Match 'Toast Mod is not applied'
-        $text | Should -Not -Match 'Register-RemovalTask\.ps1'
+        $layers = Get-Content -LiteralPath (Join-Path $script:Root 'Shared/WauConfigDeployer.Layers.ps1') -Raw
+        $text | Should -Match "@\('Simplistic'\)"
+        $text | Should -Match '-RequireToastModPresent'
+        $layers | Should -Match 'Toast Mod is not applied'
+        $text | Should -Not -Match 'RegisterRemovalTask'
         $text | Should -Not -Match "scripts\\Remove-UnwantedApps\.ps1"
-        $text | Should -Not -Match 'Install-StockWau'
+        $text | Should -Not -Match 'InstallStockWau'
     }
 
     It 'Deploy-All includes Simplistic after Toast Mod and before Uninstall addon' {
         $text = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-All.ps1') -Raw
-        $text | Should -Match "-Layer', 'Simplistic'"
-        $idxToast = $text.IndexOf("-Layer', 'ToastMod'")
-        $idxSimplistic = $text.IndexOf("-Layer', 'Simplistic'")
-        $idxUninstall = $text.IndexOf("-Layer', 'UninstallAddon'")
+        $text | Should -Match 'Invoke-WauConfigDeployerComposition'
+        $text | Should -Match "@\('Core', 'ToastMod', 'Simplistic', 'UninstallAddon'\)"
+        $idxToast = $text.IndexOf("'ToastMod'")
+        $idxSimplistic = $text.IndexOf("'Simplistic'")
+        $idxUninstall = $text.IndexOf("'UninstallAddon'")
         $idxSimplistic | Should -BeGreaterThan $idxToast
         $idxUninstall | Should -BeGreaterThan $idxSimplistic
     }
@@ -175,11 +178,11 @@ Describe 'Simplistic package wiring' {
         $mod | Should -Match 'presentation\.json'
     }
 
-    It 'packageVersion is 0.1.34 and sample configVersion is 34' {
+    It 'packageVersion is 0.1.35 and sample configVersion is 35' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.34'
+        [string]$ver.packageVersion | Should -Be '0.1.35'
         $cfg = Get-Content -LiteralPath (Join-Path $script:Root 'config/config.json') -Raw | ConvertFrom-Json
-        [int]$cfg.configVersion | Should -Be 34
+        [int]$cfg.configVersion | Should -Be 35
         [bool]$cfg.simplisticShowVersions | Should -BeFalse
     }
 

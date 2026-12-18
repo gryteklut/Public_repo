@@ -14,19 +14,15 @@ param(
 $ErrorActionPreference = 'Stop'
 
 try {
-    $id = [Security.Principal.WindowsIdentity]::GetCurrent()
-    $principal = New-Object Security.Principal.WindowsPrincipal($id)
-    if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-        throw 'Deploy-Core.ps1 must run elevated (Administrator / SYSTEM).'
-    }
-
     . (Join-Path $PackageRoot 'Shared\WauConfigDeployer.Paths.ps1')
     . (Join-Path $PackageRoot 'Shared\WauConfigDeployer.Layers.ps1')
-
-    $root = Resolve-WauConfigDeployerPackageRoot -PackageRoot $PackageRoot -ScriptRoot $PSScriptRoot
-    Invoke-WauConfigDeployerChildScript -ScriptPath (Join-Path $root 'scripts\Install-StockWau.ps1') -PackageRoot $root -LogLabel 'Install-StockWau.ps1'
-    Invoke-WauConfigDeployerChildScript -ScriptPath (Join-Path $root 'scripts\Apply-WauConfigDeployer.ps1') -PackageRoot $root -ExtraArgs @('-Layer', 'Core') -LogLabel 'Apply Core with settings'
-    Write-WauConfigDeployerLog 'Deploy-Core finished'
+    Invoke-WauConfigDeployerComposition `
+        -PackageRoot $PackageRoot `
+        -ScriptRoot $PSScriptRoot `
+        -ScriptFileName 'Deploy-Core.ps1' `
+        -FinishedLog 'Deploy-Core finished' `
+        -InstallStockWau Stock `
+        -ApplyLayers @('Core')
     exit 0
 }
 catch {
