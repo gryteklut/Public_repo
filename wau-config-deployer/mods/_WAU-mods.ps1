@@ -5,6 +5,7 @@
 .DESCRIPTION
   Official WAU hook. Runs as SYSTEM before upgrades. A non-zero exit re-runs WAU.
   Re-asserts WAU_NotificationLevel from ProgramData config (sample SuccessOnly).
+  When Simplistic presentation is active, forces None so stock per-app toasts stay muted.
   Does not abort or wrap the update loop.
 #>
 
@@ -32,6 +33,8 @@ try {
 
     . (Join-Path $shared 'WauConfigDeployer.Paths.ps1')
     . $summary
+    $simplisticShared = Join-Path $shared 'WauConfigDeployer.SimplisticToast.ps1'
+    if (Test-Path -LiteralPath $simplisticShared) { . $simplisticShared }
     $notify = Join-Path $shared 'WauConfigDeployer.Notify.ps1'
     if (Test-Path -LiteralPath $notify) { . $notify }
 
@@ -45,6 +48,19 @@ try {
         }
         catch { }
     }
+    # Simplistic: only the summary toast — mute stock WAU per-app cards (SuccessOnly still shows them).
+    $simplisticOn = $false
+    if (Get-Command Read-WauConfigDeployerPresentation -ErrorAction SilentlyContinue) {
+        $simplisticOn = ([string](Read-WauConfigDeployerPresentation).style -eq 'simplistic')
+    }
+    elseif (Test-Path -LiteralPath (Join-Path $policyRoot 'presentation.json')) {
+        try {
+            $presObj = Get-Content -LiteralPath (Join-Path $policyRoot 'presentation.json') -Raw | ConvertFrom-Json
+            if ([string]$presObj.style -eq 'simplistic') { $simplisticOn = $true }
+        }
+        catch { }
+    }
+    if ($simplisticOn) { $notifyLevel = 'None' }
     Set-WauConfigDeployerNotificationLevelRegistry -Level $notifyLevel
 
     $wauDir = Resolve-WauConfigDeployerWauInstallDir

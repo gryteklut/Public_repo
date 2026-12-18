@@ -15,7 +15,7 @@ Operator refresh paths (prefer package-root `Deploy-*.ps1`):
 
 `notificationLevel` (sample **`SuccessOnly`**) is applied only by **Toast Mod**. That is the default operator toast policy: success-only stock WAU toasts (not Full failure/partial noise, not None). Core with settings alone leaves MSI `NOTIFICATIONLEVEL=Full` until Toast Mod is applied.
 
-`simplisticShowVersions` (sample **`false`**) is read only when **Simplistic** is applied. It writes `ProgramData\WauConfigDeployer\presentation.json`. Default Toast Mod copy stays until Simplistic is deployed. Simplistic uses a static ToastGeneric `<progress>` element (`Updating N / M apps`); WAU `Winget-AutoUpdate-Notify` cannot live-update via `UpdateAsync`.
+`simplisticShowVersions` (sample **`false`**) is read only when **Simplistic** is applied. It writes `ProgramData\WauConfigDeployer\presentation.json`. Default Toast Mod copy stays until Simplistic is deployed. Simplistic uses a static ToastGeneric `<progress>` element (`Updating N / M apps`); WAU `Winget-AutoUpdate-Notify` cannot live-update via `UpdateAsync`. Simplistic sets `WAU_NotificationLevel=None` so stock per-app success cards are muted; Toast Mod alone keeps sample SuccessOnly.
 
 Exclusions live only in `excludedApps` (plus `seriesMaps.fromId`). Apply generates `C:\Program Files\Winget-AutoUpdate\excluded_apps.txt` from that JSON. Do not keep or edit a package copy of `excluded_apps.txt` or `included_apps.txt`.
 

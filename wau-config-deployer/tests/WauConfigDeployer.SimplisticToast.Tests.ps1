@@ -135,11 +135,21 @@ Describe 'Simplistic package wiring' {
         $text | Should -Match 'valueStringOverride'
     }
 
-    It 'packageVersion is 0.1.31 and sample configVersion is 31' {
+    It 'Simplistic Apply and pre-mod mute stock per-app toasts (None)' {
+        $apply = Get-Content -LiteralPath (Join-Path $script:Root 'scripts/Apply-WauConfigDeployer.ps1') -Raw
+        $apply | Should -Match "Set-WauConfigDeployerNotificationLevelRegistry -Level 'None'"
+        $apply | Should -Match 'Install-WauConfigDeployerSummaryMods'
+        $mod = Get-Content -LiteralPath (Join-Path $script:Root 'mods/_WAU-mods.ps1') -Raw
+        $mod | Should -Match "notifyLevel = 'None'"
+        $mod | Should -Match 'simplisticOn'
+        $mod | Should -Match 'presentation\.json'
+    }
+
+    It 'packageVersion is 0.1.32 and sample configVersion is 32' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.31'
+        [string]$ver.packageVersion | Should -Be '0.1.32'
         $cfg = Get-Content -LiteralPath (Join-Path $script:Root 'config/config.json') -Raw | ConvertFrom-Json
-        [int]$cfg.configVersion | Should -Be 31
+        [int]$cfg.configVersion | Should -Be 32
         [bool]$cfg.simplisticShowVersions | Should -BeFalse
     }
 
