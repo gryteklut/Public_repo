@@ -182,7 +182,7 @@ function Send-WauConfigDeployerWauToast {
     #>
     param(
         [Parameter(Mandatory)][string]$Title,
-        [Parameter(Mandatory)][string]$Message,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Message,
         [string]$MessageType = 'info',
         [string]$Tag = 'WauConfigDeployer',
         [int]$TimeoutSeconds = 8,
@@ -190,6 +190,8 @@ function Send-WauConfigDeployerWauToast {
         # Optional static ToastGeneric <progress> (WAU-Notify Show only — no live UpdateAsync).
         [hashtable]$Progress = $null
     )
+    # Mandatory [string] rejects ''; Simplistic progress toasts often have empty body text.
+    if ([string]::IsNullOrEmpty($Message)) { $Message = ' ' }
     $wauRoot = $null
     try {
         $wauRoot = [string](Get-ItemPropertyValue -Path 'HKLM:\SOFTWARE\Romanitho\Winget-AutoUpdate\' -Name InstallLocation -ErrorAction Stop)
@@ -393,7 +395,7 @@ function Send-WauConfigDeployerRemovalNotify {
     #>
     param(
         [Parameter(Mandatory)][string]$Title,
-        [Parameter(Mandatory)][string]$Message,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Message,
         [ValidateSet('info', 'success', 'warning', 'error')]
         [string]$MessageType = 'info',
         [int]$TimeoutSeconds = 8,
@@ -401,6 +403,7 @@ function Send-WauConfigDeployerRemovalNotify {
         [hashtable]$Progress = $null
     )
     try {
+        if ([string]::IsNullOrEmpty($Message)) { $Message = ' ' }
         if (-not (Test-WauConfigDeployerInteractiveSession)) {
             return [pscustomobject]@{ Ok = $true; Skipped = $true; Method = 'none'; Detail = 'no interactive session' }
         }

@@ -122,9 +122,35 @@ Describe 'Simplistic package wiring' {
     It 'watcher dispatches progress + NoIcon for Simplistic' {
         $text = Get-Content -LiteralPath (Join-Path $script:Root 'scripts/Watch-WauSummaryToast.ps1') -Raw
         $text | Should -Match 'Get-WauConfigDeployerPresentedToastText'
-        $text | Should -Match "sendArgs\['NoIcon'\]"
-        $text | Should -Match "sendArgs\['Progress'\]"
+        $text | Should -Match 'Send-WauConfigDeployerWatcherToast'
+        $text | Should -Match 'Get-WauConfigDeployerNonEmptyToastMessage'
         $text | Should -Match 'CompletedCount'
+        $text | Should -Not -Match 'Message\s*=\s*\$text\.Message'
+    }
+
+    It 'never binds empty Message into toast helpers' {
+        Get-WauConfigDeployerNonEmptyToastMessage -Message '' | Should -Not -BeNullOrEmpty
+        Get-WauConfigDeployerNonEmptyToastMessage -Message '' | Should -Not -Be ''
+        Get-WauConfigDeployerNonEmptyToastMessage -Message 'Notepad++' | Should -Be 'Notepad++'
+        $sum = Get-Content -LiteralPath (Join-Path $script:Root 'Shared/WauConfigDeployer.SummaryToast.ps1') -Raw
+        $sum | Should -Match 'Get-WauConfigDeployerNonEmptyToastMessage'
+        $sum | Should -Match 'AllowEmptyString'
+        $notify = Get-Content -LiteralPath (Join-Path $script:Root 'Shared/WauConfigDeployer.Notify.ps1') -Raw
+        $notify | Should -Match 'AllowEmptyString'
+        # Simulate Devbox crash path: empty Simplistic Message must not throw on SummaryToast binding.
+        $caught = $null
+        try {
+            $null = Send-WauConfigDeployerSummaryToast -Title 'Software update' -Message '' -MessageType 'info' -NoIcon -Progress @{
+                Title               = 'Notepad++, WinRAR'
+                Status              = 'Updating'
+                Value               = '0'
+                ValueStringOverride = 'Updating 0 / 2 apps'
+            }
+        }
+        catch {
+            $caught = $_.Exception.Message
+        }
+        $caught | Should -BeNullOrEmpty
     }
 
     It 'Notify supports NoIcon and static progress XML' {
@@ -145,11 +171,11 @@ Describe 'Simplistic package wiring' {
         $mod | Should -Match 'presentation\.json'
     }
 
-    It 'packageVersion is 0.1.32 and sample configVersion is 32' {
+    It 'packageVersion is 0.1.33 and sample configVersion is 33' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.32'
+        [string]$ver.packageVersion | Should -Be '0.1.33'
         $cfg = Get-Content -LiteralPath (Join-Path $script:Root 'config/config.json') -Raw | ConvertFrom-Json
-        [int]$cfg.configVersion | Should -Be 32
+        [int]$cfg.configVersion | Should -Be 33
         [bool]$cfg.simplisticShowVersions | Should -BeFalse
     }
 

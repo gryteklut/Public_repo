@@ -207,6 +207,17 @@ function Limit-WauConfigDeployerToastBody {
     return ($Text.Substring(0, $keep) + '...')
 }
 
+function Get-WauConfigDeployerNonEmptyToastMessage {
+    <#
+    .SYNOPSIS
+      PowerShell Mandatory [string] rejects ''. Simplistic often has empty body (names live in <progress>).
+      Returns a non-empty Message safe for toast helpers; whitespace alone is omitted from notif.xml body when Progress is set.
+    #>
+    param([AllowEmptyString()][string]$Message = '')
+    if (-not [string]::IsNullOrEmpty($Message)) { return $Message }
+    return ' '
+}
+
 function Get-WauConfigDeployerPresentedToastText {
     <#
     .SYNOPSIS
@@ -602,13 +613,15 @@ function Get-WauConfigDeployerUpdatesLogRunOffset {
 function Send-WauConfigDeployerSummaryToast {
     param(
         [Parameter(Mandatory)][string]$Title,
-        [Parameter(Mandatory)][string]$Message,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Message,
         [ValidateSet('info', 'success', 'warning', 'error')]
         [string]$MessageType = 'info',
         [switch]$NoIcon,
         [hashtable]$Progress = $null
     )
     try {
+        # Never forward '' — Mandatory toast helpers reject empty strings (Devbox watcher crash on Simplistic).
+        $Message = Get-WauConfigDeployerNonEmptyToastMessage -Message $Message
         if (-not (Get-Command Send-WauConfigDeployerRemovalNotify -ErrorAction SilentlyContinue)) {
             $notify = Join-Path $PSScriptRoot 'WauConfigDeployer.Notify.ps1'
             if (Test-Path -LiteralPath $notify) { . $notify }
