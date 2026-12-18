@@ -6,6 +6,7 @@
   Cleaner English titles (Updating/Updated - N Applications) and newline name lists.
   Optional per-app version lines. Does not change default Toast Mod text when inactive.
   Titles use ASCII separators only so WAU notif.xml never mojibakes UTF-8 punctuation.
+  Watcher sends Simplistic summary toasts with -NoIcon (no check / ! / X glyphs).
   Safe to unit-test on Linux pwsh.
 #>
 

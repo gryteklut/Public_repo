@@ -185,7 +185,8 @@ function Send-WauConfigDeployerWauToast {
         [Parameter(Mandatory)][string]$Message,
         [string]$MessageType = 'info',
         [string]$Tag = 'WauConfigDeployer',
-        [int]$TimeoutSeconds = 8
+        [int]$TimeoutSeconds = 8,
+        [switch]$NoIcon
     )
     $wauRoot = $null
     try {
@@ -205,10 +206,13 @@ function Send-WauConfigDeployerWauToast {
         New-Item -ItemType Directory -Path $configDir -Force | Out-Null
     }
 
-    $iconPath = Join-Path $wauRoot "icons\$MessageType.png"
+    # Simplistic (and other NoIcon callers) omit status glyph overlays (check / ! / X).
     $iconXml = ''
-    if (Test-Path -LiteralPath $iconPath) {
-        $iconXml = "<image placement=`"appLogoOverride`" src=`"$iconPath`"/>"
+    if (-not $NoIcon) {
+        $iconPath = Join-Path $wauRoot "icons\$MessageType.png"
+        if (Test-Path -LiteralPath $iconPath) {
+            $iconXml = "<image placement=`"appLogoOverride`" src=`"$iconPath`"/>"
+        }
     }
     # Escape XML text
     function Esc([string]$s) {
@@ -361,13 +365,21 @@ function Send-WauConfigDeployerRemovalNotify {
         [Parameter(Mandatory)][string]$Message,
         [ValidateSet('info', 'success', 'warning', 'error')]
         [string]$MessageType = 'info',
-        [int]$TimeoutSeconds = 8
+        [int]$TimeoutSeconds = 8,
+        [switch]$NoIcon
     )
     try {
         if (-not (Test-WauConfigDeployerInteractiveSession)) {
             return [pscustomobject]@{ Ok = $true; Skipped = $true; Method = 'none'; Detail = 'no interactive session' }
         }
-        $wau = Send-WauConfigDeployerWauToast -Title $Title -Message $Message -MessageType $MessageType -TimeoutSeconds $TimeoutSeconds
+        $wauArgs = @{
+            Title          = $Title
+            Message        = $Message
+            MessageType    = $MessageType
+            TimeoutSeconds = $TimeoutSeconds
+        }
+        if ($NoIcon) { $wauArgs['NoIcon'] = $true }
+        $wau = Send-WauConfigDeployerWauToast @wauArgs
         if ($wau.Ok) { return $wau }
         $ut = Send-WauConfigDeployerUserTaskToast -Title $Title -Message $Message -TimeoutSeconds ([Math]::Max($TimeoutSeconds, 10))
         if ($ut.Ok) { return $ut }

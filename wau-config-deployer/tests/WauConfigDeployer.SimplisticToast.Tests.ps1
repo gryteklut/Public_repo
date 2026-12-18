@@ -117,13 +117,22 @@ Describe 'Simplistic package wiring' {
         $text | Should -Match 'Get-WauConfigDeployerPresentedToastText'
         $text | Should -Match 'WauConfigDeployer\.SimplisticToast\.ps1'
         $text | Should -Not -Match 'Get-WauConfigDeployerSummaryToastText -Phase'
+        $text | Should -Match "presentationStyle -eq 'simplistic'"
+        $text | Should -Match "sendArgs\['NoIcon'\]"
     }
 
-    It 'packageVersion is 0.1.28 and sample configVersion is 28' {
+    It 'Notify NoIcon omits appLogoOverride status glyphs' {
+        $text = Get-Content -LiteralPath (Join-Path $script:Root 'Shared/WauConfigDeployer.Notify.ps1') -Raw
+        $text | Should -Match '\[switch\]\$NoIcon'
+        $text | Should -Match 'if \(-not \$NoIcon\)'
+        $text | Should -Match 'appLogoOverride'
+    }
+
+    It 'packageVersion is 0.1.29 and sample configVersion is 29' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.28'
+        [string]$ver.packageVersion | Should -Be '0.1.29'
         $cfg = Get-Content -LiteralPath (Join-Path $script:Root 'config/config.json') -Raw | ConvertFrom-Json
-        [int]$cfg.configVersion | Should -Be 28
+        [int]$cfg.configVersion | Should -Be 29
         [bool]$cfg.simplisticShowVersions | Should -BeFalse
     }
 

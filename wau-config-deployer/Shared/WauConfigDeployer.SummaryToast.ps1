@@ -592,7 +592,8 @@ function Send-WauConfigDeployerSummaryToast {
         [Parameter(Mandatory)][string]$Title,
         [Parameter(Mandatory)][string]$Message,
         [ValidateSet('info', 'success', 'warning', 'error')]
-        [string]$MessageType = 'info'
+        [string]$MessageType = 'info',
+        [switch]$NoIcon
     )
     try {
         if (-not (Get-Command Send-WauConfigDeployerRemovalNotify -ErrorAction SilentlyContinue)) {
@@ -600,7 +601,13 @@ function Send-WauConfigDeployerSummaryToast {
             if (Test-Path -LiteralPath $notify) { . $notify }
         }
         if (Get-Command Send-WauConfigDeployerRemovalNotify -ErrorAction SilentlyContinue) {
-            return Send-WauConfigDeployerRemovalNotify -Title $Title -Message $Message -MessageType $MessageType
+            $notifyArgs = @{
+                Title       = $Title
+                Message     = $Message
+                MessageType = $MessageType
+            }
+            if ($NoIcon) { $notifyArgs['NoIcon'] = $true }
+            return Send-WauConfigDeployerRemovalNotify @notifyArgs
         }
         return [pscustomobject]@{ Ok = $false; Method = 'missing'; Detail = 'Notify helper missing' }
     }
