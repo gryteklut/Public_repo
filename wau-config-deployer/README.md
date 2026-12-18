@@ -14,7 +14,7 @@ One Intune package for now. Logical layers (product order) behind composition sc
 |---|-------|------------------------|----------------|
 | 1 | **Core with settings** | `core` | Stock WAU MSI + lists, pins, schedule, pause. No uninstall task. No Toast Mod. |
 | 2 | **Toast Mod** | `toastMod` | Summary-toast mods (`_WAU-mods*.ps1`), `mods/toast-icons` overlay, `WAU_NotificationLevel` (sample **SuccessOnly**). Default copy: `N apps updating` / `N apps updated`. |
-| 3 | **Simplistic** (optional) | `simplistic` | MS-style static progress toast (`Updating N / M apps`) + name list. No status glyphs. Not in Deploy-All. |
+| 3 | **Simplistic** (optional) | `simplistic` | Progress toast: top `Software update`, mid app names, status `Updating`, override `Updating N / M apps`; finish `Updated X apps` (successes only). No glyphs. Not in Deploy-All. |
 | 4 | **Uninstall addon** | `uninstallAddon` | `removal_list.json`, ProgramData removal scripts, `\WauConfigDeployer\Remove-UnwantedApps` task registration only. |
 
 | Script | What it deploys |
@@ -73,7 +73,7 @@ Sample `notificationLevel` is **`SuccessOnly`**. That policy applies only when *
 
 Toast Mod installs `_WAU-mods.ps1` and `_WAU-mods-postsys.ps1` plus a hidden watcher that reads `updates.log`. Each update batch then shows one English Windows start toast (`N apps updating` plus names) and one finish toast (`N apps updated`, or `X of N apps updated` with Updated vs Failed names). The Uninstall addon still shows an English toast after a successful or failed uninstall. Both appear in the Windows notification center as **Application Update**.
 
-**Simplistic** (optional): after Toast Mod, run `Deploy-Simplistic.ps1` for MS-style static progress toasts (`Updating N / M apps`) with a newline name list (optional version lines via `simplisticShowVersions`). ASCII-only strings. No status glyph icons. Limit: WAU `Winget-AutoUpdate-Notify` only Show()s `notif.xml` (no UpdateAsync); mid-run progress re-fires a toast. Default Toast Mod unchanged. Re-run `Deploy-Simplistic` to refresh presentation settings.
+**Simplistic** (optional): after Toast Mod, run `Deploy-Simplistic.ps1`. Layout: top `Software update`, mid app names, status `Updating`, progress `Updating N / M apps`; finish `Updated X apps` (successful count only — failures omitted). ASCII-only; no status glyph icons. Limit: WAU Notify only Show()s `notif.xml` (no UpdateAsync). Default Toast Mod unchanged. 
 
 `Deploy-ToastMod` copies `mods/toast-icons` over the stock WAU `icons` folder. Success uses a green circle and a white check. Removal failure uses an orange circle and a white exclamation. The start toast uses `info.png`: a cyan circle and white sync arrows. Summary finish-fail still looks up `warning.png`; that file is the same orange exclamation as `error.png`. After a WAU self-update restores stock icons, re-run `Deploy-ToastMod`. Details: `mods/toast-icons/README.md`.
 
@@ -192,5 +192,5 @@ Parser and PSScriptAnalyzer are the minimum checks. Pester covers config parse, 
 - WAU self-update is enabled at install (`DISABLEWAUAUTOUPDATE=0`). Core Apply also sets registry `WAU_DisableAutoUpdate=0` on machines that were previously installed with self-update off.
 - After a WAU self-update, the MSI may restore WAU's default Tuesday task. Each run of the scheduled `Remove-UnwantedApps` task re-syncs the WAU weekday trigger and `WAU_UpdatesAtLogon` from `config.json`. Pin files in `mods` and list files are kept by WAU on upgrade. Re-run `Deploy-ToastMod` to restore toast icons after a WAU self-update. WAU Config Deployer files under `ProgramData\WauConfigDeployer` are unaffected.
 - After editing JSON: Core with settings → `Apply -Layer Core` or `Deploy-Core`; Toast Mod → `Deploy-ToastMod`; Simplistic → `Deploy-Simplistic`; Uninstall addon → `Deploy-UninstallAddon`. Change uninstall apps in `removal_list.json` only; `config.json` has no `removeApps` list.
-- Package version **0.1.30** (`version.json`); sample `configVersion` is **30** (`notificationLevel`: `SuccessOnly`; `simplisticShowVersions`: false).
+- Package version **0.1.31** (`version.json`); sample `configVersion` is **30** (`notificationLevel`: `SuccessOnly`; `simplisticShowVersions`: false).
 - First removal run can be started with `Remove-UnwantedApps.ps1`; the scheduled task repeats it on `removalSchedule`. Re-run `Deploy-UninstallAddon` (or `Register-RemovalTask.ps1`) after changing that schedule. `atLogon`: true registers both the calendar trigger and an at-logon trigger. Weekly Sunday does not roll to Monday; logon is the catch-up if that Sunday run was missed.

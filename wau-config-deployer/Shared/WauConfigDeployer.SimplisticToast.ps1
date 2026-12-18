@@ -3,11 +3,12 @@
 .SYNOPSIS
   Optional Simplistic presentation for Toast Mod summary toasts.
 .DESCRIPTION
-  MS-style progress toast copy (static <progress> in notif.xml): valueStringOverride like
-  "Updating 2 / 6 apps". Newline name list as body text. ASCII-only titles/strings.
-  Watcher sends Simplistic toasts with -NoIcon (no check / ! / X glyphs).
-  Limit: WAU-Notify only Show()s notif.xml — no live UpdateAsync binding. Mid-run
-  progress re-fires a new toast with updated static value (closest fit).
+  Kim layout (MS progress-style, static <progress> in notif.xml):
+    In progress: top text "Software update"; progress title = app names;
+    status "Updating"; valueStringOverride "Updating N / M apps".
+    Finish: "Updated X apps" (successful count only; failures omitted).
+  ASCII-only. Watcher uses -NoIcon (no check / ! / X glyphs).
+  Limit: WAU-Notify only Show()s notif.xml — no live UpdateAsync.
   Safe to unit-test on Linux pwsh.
 #>
 
@@ -65,10 +66,24 @@ function Write-WauConfigDeployerPresentation {
     }
 }
 
+function ConvertTo-WauConfigDeployerCommaNameList {
+    param([string[]]$Names = @())
+    $clean = @($Names | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object { ([string]$_).Trim() })
+    return ($clean -join ', ')
+}
+
 function ConvertTo-WauConfigDeployerNewlineNameList {
     param([string[]]$Names = @())
     $clean = @($Names | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object { ([string]$_).Trim() })
     return ($clean -join [Environment]::NewLine)
+}
+
+function Limit-WauConfigDeployerSimplisticNameList {
+    param([string]$Text, [int]$MaxLength = 120)
+    if ([string]::IsNullOrEmpty($Text)) { return '' }
+    if ($Text.Length -le $MaxLength) { return $Text }
+    $keep = [Math]::Max($MaxLength - 3, 1)
+    return ($Text.Substring(0, $keep) + '...')
 }
 
 function Get-WauConfigDeployerSimplisticProgressValue {
@@ -81,6 +96,49 @@ function Get-WauConfigDeployerSimplisticProgressValue {
     if ($Completed -ge $Total) { return '1' }
     $v = [Math]::Round(([double]$Completed) / [double]$Total, 4)
     return ([string]$v)
+}
+
+function Get-WauConfigDeployerSimplisticNameBody {
+    param(
+        [string[]]$Names = @(),
+        [object[]]$Details = @(),
+        [bool]$ShowVersions = $false,
+        [ValidateSet('updating', 'updated')]$Kind = 'updating'
+    )
+    if ($ShowVersions -and @($Details).Count -gt 0) {
+        $lines = New-Object System.Collections.Generic.List[string]
+        foreach ($d in @($Details)) {
+            $name = [string]$d.Name
+            if ([string]::IsNullOrWhiteSpace($name)) { continue }
+            if ($Kind -eq 'updating') {
+                $from = [string]$d.From
+                $to = [string]$d.To
+                if (-not [string]::IsNullOrWhiteSpace($from) -and -not [string]::IsNullOrWhiteSpace($to)) {
+                    [void]$lines.Add(('Updating {0} from {1} to {2}' -f $name.Trim(), $from.Trim(), $to.Trim()))
+                }
+                else {
+                    [void]$lines.Add($name.Trim())
+                }
+            }
+            else {
+                $to = [string]$d.To
+                if (-not [string]::IsNullOrWhiteSpace($to)) {
+                    [void]$lines.Add(('Updated {0} to {1}' -f $name.Trim(), $to.Trim()))
+                }
+                else {
+                    [void]$lines.Add($name.Trim())
+                }
+            }
+        }
+        if ($lines.Count -gt 0) {
+            $joined = $lines -join [Environment]::NewLine
+            if (Get-Command Limit-WauConfigDeployerToastBody -ErrorAction SilentlyContinue) {
+                return (Limit-WauConfigDeployerToastBody -Text $joined)
+            }
+            return $joined
+        }
+    }
+    return (ConvertTo-WauConfigDeployerNewlineNameList -Names $Names)
 }
 
 function Get-WauConfigDeployerSimplisticToastText {
@@ -97,118 +155,66 @@ function Get-WauConfigDeployerSimplisticToastText {
         [int]$CompletedCount = -1
     )
 
-    $limit = {
-        param([string]$Text)
-        if (Get-Command Limit-WauConfigDeployerToastBody -ErrorAction SilentlyContinue) {
-            return (Limit-WauConfigDeployerToastBody -Text $Text)
-        }
-        if ([string]::IsNullOrEmpty($Text)) { return '' }
-        if ($Text.Length -le 220) { return $Text }
-        return ($Text.Substring(0, 217) + '...')
-    }
-
-    $buildNamesMessage = {
-        param([string[]]$Names, [object[]]$Details, [bool]$Versions, [ValidateSet('updating', 'updated')]$Kind)
-        if ($Versions -and @($Details).Count -gt 0) {
-            $lines = New-Object System.Collections.Generic.List[string]
-            foreach ($d in @($Details)) {
-                $name = [string]$d.Name
-                if ([string]::IsNullOrWhiteSpace($name)) { continue }
-                if ($Kind -eq 'updating') {
-                    $from = [string]$d.From
-                    $to = [string]$d.To
-                    if (-not [string]::IsNullOrWhiteSpace($from) -and -not [string]::IsNullOrWhiteSpace($to)) {
-                        [void]$lines.Add(('Updating {0} from {1} to {2}' -f $name.Trim(), $from.Trim(), $to.Trim()))
-                    }
-                    else {
-                        [void]$lines.Add($name.Trim())
-                    }
-                }
-                else {
-                    $to = [string]$d.To
-                    if (-not [string]::IsNullOrWhiteSpace($to)) {
-                        [void]$lines.Add(('Updated {0} to {1}' -f $name.Trim(), $to.Trim()))
-                    }
-                    else {
-                        [void]$lines.Add($name.Trim())
-                    }
-                }
+    # Finish: successful apps only — never mention failures.
+    if ($Phase -eq 'finish') {
+        $ok = @($UpdatedNames)
+        if ($ok.Count -le 0 -and @($FailedNames).Count -le 0) {
+            $fallback = @($UpdatingNames)
+            if ($fallback.Count -le 0) {
+                return [pscustomobject]@{ Title = ''; Message = ''; ShouldSend = $false; Progress = $null }
             }
-            if ($lines.Count -gt 0) {
-                return (& $limit ($lines -join [Environment]::NewLine))
-            }
+            # No outcome lines yet; treat planned names as the finish list only when nothing failed/succeeded tracked.
+            $ok = $fallback
         }
-        return (& $limit (ConvertTo-WauConfigDeployerNewlineNameList -Names $Names))
-    }
-
-    if ($Phase -eq 'start' -or $Phase -eq 'progress') {
-        $names = @($UpdatingNames)
-        $total = $names.Count
-        if ($total -le 0) {
+        if ($ok.Count -le 0) {
+            # All failed: Kim asked for success-only copy — skip toast rather than advertise failures.
             return [pscustomobject]@{ Title = ''; Message = ''; ShouldSend = $false; Progress = $null }
         }
-        $completed = if ($CompletedCount -ge 0) { $CompletedCount } else { 0 }
-        if ($completed -gt $total) { $completed = $total }
-        $message = & $buildNamesMessage $names $UpdatingDetails $ShowVersions 'updating'
+
+        $headline = 'Updated {0} apps' -f $ok.Count
+        $nameTitle = Limit-WauConfigDeployerSimplisticNameList -Text (ConvertTo-WauConfigDeployerCommaNameList -Names $ok)
+        # Names live on progress title (mid). Optional version lines only when enabled.
+        $message = ''
+        if ($ShowVersions) {
+            $message = Get-WauConfigDeployerSimplisticNameBody -Names $ok -Details $UpdatedDetails -ShowVersions:$true -Kind updated
+        }
         $progress = @{
-            Title               = 'Application updates'
-            Status              = 'Updating...'
-            Value               = (Get-WauConfigDeployerSimplisticProgressValue -Completed $completed -Total $total)
-            ValueStringOverride = ('Updating {0} / {1} apps' -f $completed, $total)
+            Title               = $nameTitle
+            Status              = 'Updated'
+            Value               = '1'
+            ValueStringOverride = $headline
         }
         return [pscustomobject]@{
-            Title      = 'Application updates'
+            Title      = 'Software update'
             Message    = $message
             ShouldSend = $true
             Progress   = $progress
         }
     }
 
-    $ok = @($UpdatedNames)
-    $bad = @($FailedNames)
-    $total = $ok.Count + $bad.Count
-    if ($total -le 0) {
-        $total = @($UpdatingNames).Count
-    }
+    # In progress (start / progress): Software update + names + Updating + N / M.
+    $names = @($UpdatingNames)
+    $total = $names.Count
     if ($total -le 0) {
         return [pscustomobject]@{ Title = ''; Message = ''; ShouldSend = $false; Progress = $null }
     }
+    $completed = if ($CompletedCount -ge 0) { $CompletedCount } else { 0 }
+    if ($completed -gt $total) { $completed = $total }
 
-    $completed = $ok.Count + $bad.Count
-    if ($completed -le 0) { $completed = $total }
-
-    if ($bad.Count -eq 0) {
-        $shown = if ($ok.Count -gt 0) { $ok } else { @($UpdatingNames) }
-        $message = & $buildNamesMessage $shown $UpdatedDetails $ShowVersions 'updated'
-        $progress = @{
-            Title               = 'Application updates'
-            Status              = 'Done'
-            Value               = '1'
-            ValueStringOverride = ('Updated {0} / {1} apps' -f $shown.Count, $shown.Count)
-        }
-        return [pscustomobject]@{
-            Title      = 'Application updates'
-            Message    = $message
-            ShouldSend = $true
-            Progress   = $progress
-        }
+    $nameTitle = Limit-WauConfigDeployerSimplisticNameList -Text (ConvertTo-WauConfigDeployerCommaNameList -Names $names)
+    $message = ''
+    if ($ShowVersions) {
+        $message = Get-WauConfigDeployerSimplisticNameBody -Names $names -Details $UpdatingDetails -ShowVersions:$true -Kind updating
     }
-
-    $parts = New-Object System.Collections.Generic.List[string]
-    if ($ok.Count -gt 0) {
-        $okMsg = & $buildNamesMessage $ok $UpdatedDetails $ShowVersions 'updated'
-        [void]$parts.Add(('Updated:{0}{1}' -f [Environment]::NewLine, $okMsg))
-    }
-    [void]$parts.Add(('Failed:{0}{1}' -f [Environment]::NewLine, (ConvertTo-WauConfigDeployerNewlineNameList -Names $bad)))
     $progress = @{
-        Title               = 'Application updates'
-        Status              = 'Completed with errors'
-        Value               = (Get-WauConfigDeployerSimplisticProgressValue -Completed $ok.Count -Total $total)
-        ValueStringOverride = ('Updated {0} / {1} apps' -f $ok.Count, $total)
+        Title               = $nameTitle
+        Status              = 'Updating'
+        Value               = (Get-WauConfigDeployerSimplisticProgressValue -Completed $completed -Total $total)
+        ValueStringOverride = ('Updating {0} / {1} apps' -f $completed, $total)
     }
     return [pscustomobject]@{
-        Title      = 'Application updates'
-        Message    = (& $limit ($parts -join ([Environment]::NewLine + [Environment]::NewLine)))
+        Title      = 'Software update'
+        Message    = $message
         ShouldSend = $true
         Progress   = $progress
     }

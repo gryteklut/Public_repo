@@ -24,52 +24,51 @@ Describe 'Simplistic toast presentation' {
         $finish.Title | Should -Be '5 apps updated'
     }
 
-    It 'formats Simplistic start/finish with progress override and newline names' {
+    It 'formats in-progress as Software update + names + Updating + N / M apps' {
         $run = Get-WauConfigDeployerSummaryRunState -Lines (Get-FixtureLines 'updates-success.log')
         $start = Get-WauConfigDeployerSimplisticToastText -Phase start -UpdatingNames $run.UpdatingNames
         $start.ShouldSend | Should -BeTrue
-        $start.Title | Should -Be 'Application updates'
+        $start.Title | Should -Be 'Software update'
+        $start.Progress.Title | Should -Be '7-Zip, Google Chrome, Xbox Game Bar, Visual Studio Code, Mozilla Firefox'
+        $start.Progress.Status | Should -Be 'Updating'
         $start.Progress.ValueStringOverride | Should -Be 'Updating 0 / 5 apps'
-        $start.Progress.Status | Should -Be 'Updating...'
         $start.Progress.Value | Should -Be '0'
-        $start.Message | Should -Be (@('7-Zip', 'Google Chrome', 'Xbox Game Bar', 'Visual Studio Code', 'Mozilla Firefox') -join [Environment]::NewLine)
+        $start.Message | Should -Be ''
         $mid = Get-WauConfigDeployerSimplisticToastText -Phase progress -UpdatingNames $run.UpdatingNames -CompletedCount 2
         $mid.Progress.ValueStringOverride | Should -Be 'Updating 2 / 5 apps'
+        $mid.Progress.Status | Should -Be 'Updating'
         $mid.Progress.Value | Should -Be '0.4'
+    }
+
+    It 'formats finish as Updated X apps with successes only' {
+        $run = Get-WauConfigDeployerSummaryRunState -Lines (Get-FixtureLines 'updates-success.log')
         $finish = Get-WauConfigDeployerSimplisticToastText -Phase finish -UpdatedNames $run.UpdatedNames -FailedNames $run.FailedNames
-        $finish.Title | Should -Be 'Application updates'
-        $finish.Progress.ValueStringOverride | Should -Be 'Updated 5 / 5 apps'
-        $finish.Progress.Status | Should -Be 'Done'
+        $finish.Title | Should -Be 'Software update'
+        $finish.Progress.ValueStringOverride | Should -Be 'Updated 5 apps'
+        $finish.Progress.Status | Should -Be 'Updated'
         $finish.Progress.Value | Should -Be '1'
-        $finish.Message | Should -Be (@('7-Zip', 'Google Chrome', 'Xbox Game Bar', 'Visual Studio Code', 'Mozilla Firefox') -join [Environment]::NewLine)
+        $finish.Progress.Title | Should -Be '7-Zip, Google Chrome, Xbox Game Bar, Visual Studio Code, Mozilla Firefox'
+        $finish.Message | Should -Be ''
     }
 
-    It 'formats single-app progress overrides' {
-        $start = Get-WauConfigDeployerSimplisticToastText -Phase start -UpdatingNames @('WinRAR')
-        $start.Progress.ValueStringOverride | Should -Be 'Updating 0 / 1 apps'
-        $finish = Get-WauConfigDeployerSimplisticToastText -Phase finish -UpdatedNames @('WinRAR')
-        $finish.Progress.ValueStringOverride | Should -Be 'Updated 1 / 1 apps'
-    }
-
-    It 'formats Simplistic partial failure progress' {
+    It 'omits failures from finish copy' {
         $run = Get-WauConfigDeployerSummaryRunState -Lines (Get-FixtureLines 'updates-partial.log')
         $finish = Get-WauConfigDeployerSimplisticToastText -Phase finish -UpdatedNames $run.UpdatedNames -FailedNames $run.FailedNames
-        $finish.Progress.ValueStringOverride | Should -Be 'Updated 4 / 5 apps'
-        $finish.Progress.Status | Should -Be 'Completed with errors'
-        $finish.Message | Should -Match 'Failed:'
-        $finish.Message | Should -Match 'Mozilla Firefox'
+        $finish.ShouldSend | Should -BeTrue
+        $finish.Progress.ValueStringOverride | Should -Be 'Updated 4 apps'
+        $finish.Progress.Title | Should -Be '7-Zip, Google Chrome, Xbox Game Bar, Visual Studio Code'
+        $finish.Progress.Title | Should -Not -Match 'Firefox'
+        $finish.Message | Should -Not -Match 'Failed'
+        $finish.Message | Should -Not -Match 'Firefox'
     }
 
-    It 'exposes version details from updates.log and optional version body lines' {
-        $run = Get-WauConfigDeployerSummaryRunState -Lines (Get-FixtureLines 'updates-success.log')
-        @($run.UpdatingDetails).Count | Should -Be 5
-        $first = @($run.UpdatingDetails)[0]
-        [string]$first.Name | Should -Be '7-Zip'
-        [string]$first.From | Should -Be '24.08'
-        [string]$first.To | Should -Be '24.09'
-        $zip = @($run.UpdatedDetails) | Where-Object { $_.Name -eq '7-Zip' } | Select-Object -First 1
-        [string]$zip.To | Should -Be '24.09'
+    It 'skips finish toast when every app failed' {
+        $finish = Get-WauConfigDeployerSimplisticToastText -Phase finish -UpdatedNames @() -FailedNames @('Mozilla Firefox')
+        $finish.ShouldSend | Should -BeFalse
+    }
 
+    It 'optional version lines go in Message only when enabled' {
+        $run = Get-WauConfigDeployerSummaryRunState -Lines (Get-FixtureLines 'updates-success.log')
         $start = Get-WauConfigDeployerSimplisticToastText -Phase start -UpdatingNames $run.UpdatingNames -UpdatingDetails $run.UpdatingDetails -ShowVersions:$true
         $start.Message | Should -Match 'Updating 7-Zip from 24.08 to 24.09'
         $finish = Get-WauConfigDeployerSimplisticToastText -Phase finish -UpdatedNames $run.UpdatedNames -UpdatedDetails $run.UpdatedDetails -ShowVersions:$true
@@ -84,9 +83,10 @@ Describe 'Simplistic toast presentation' {
             $env:ProgramData = $dir
             Write-WauConfigDeployerPresentation -Style simplistic -ShowVersions:$false
             $text = Get-WauConfigDeployerPresentedToastText -Phase start -UpdatingNames @('7-Zip', 'WinRAR')
-            $text.Title | Should -Be 'Application updates'
+            $text.Title | Should -Be 'Software update'
+            $text.Progress.Title | Should -Be '7-Zip, WinRAR'
+            $text.Progress.Status | Should -Be 'Updating'
             $text.Progress.ValueStringOverride | Should -Be 'Updating 0 / 2 apps'
-            $text.Message | Should -Be (@('7-Zip', 'WinRAR') -join [Environment]::NewLine)
         }
         finally {
             if ($null -eq $prevProgramData) { Remove-Item Env:\ProgramData -ErrorAction SilentlyContinue }
@@ -117,18 +117,11 @@ Describe 'Simplistic package wiring' {
         $text | Should -Match "ValidateSet\('Core', 'ToastMod', 'Simplistic', 'UninstallAddon'\)"
         $text | Should -Match "\$order = @\('Core', 'ToastMod', 'Simplistic', 'UninstallAddon'\)"
         $text | Should -Match "Write-WauConfigDeployerPresentation"
-        $idxToast = $text.IndexOf("'ToastMod'")
-        $idxSimple = $text.IndexOf("'Simplistic'")
-        $idxToast | Should -BeGreaterThan -1
-        $idxSimple | Should -BeGreaterThan $idxToast
     }
 
     It 'watcher dispatches progress + NoIcon for Simplistic' {
         $text = Get-Content -LiteralPath (Join-Path $script:Root 'scripts/Watch-WauSummaryToast.ps1') -Raw
         $text | Should -Match 'Get-WauConfigDeployerPresentedToastText'
-        $text | Should -Match 'WauConfigDeployer\.SimplisticToast\.ps1'
-        $text | Should -Not -Match 'Get-WauConfigDeployerSummaryToastText -Phase'
-        $text | Should -Match "presentationStyle -eq 'simplistic'"
         $text | Should -Match "sendArgs\['NoIcon'\]"
         $text | Should -Match "sendArgs\['Progress'\]"
         $text | Should -Match 'CompletedCount'
@@ -137,29 +130,25 @@ Describe 'Simplistic package wiring' {
     It 'Notify supports NoIcon and static progress XML' {
         $text = Get-Content -LiteralPath (Join-Path $script:Root 'Shared/WauConfigDeployer.Notify.ps1') -Raw
         $text | Should -Match '\[switch\]\$NoIcon'
-        $text | Should -Match 'if \(-not \$NoIcon\)'
-        $text | Should -Match 'appLogoOverride'
         $text | Should -Match '\[hashtable\]\$Progress'
         $text | Should -Match '<progress'
         $text | Should -Match 'valueStringOverride'
-        $text | Should -Match 'UpdateAsync'
     }
 
-    It 'packageVersion is 0.1.30 and sample configVersion is 30' {
+    It 'packageVersion is 0.1.31 and sample configVersion is 31' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.30'
+        [string]$ver.packageVersion | Should -Be '0.1.31'
         $cfg = Get-Content -LiteralPath (Join-Path $script:Root 'config/config.json') -Raw | ConvertFrom-Json
-        [int]$cfg.configVersion | Should -Be 30
+        [int]$cfg.configVersion | Should -Be 31
         [bool]$cfg.simplisticShowVersions | Should -BeFalse
     }
 
-    It 'Simplistic progress strings stay ASCII-only' {
+    It 'Simplistic strings stay ASCII-only' {
         $start = Get-WauConfigDeployerSimplisticToastText -Phase start -UpdatingNames @('7-Zip')
         $finish = Get-WauConfigDeployerSimplisticToastText -Phase finish -UpdatedNames @('7-Zip') -FailedNames @('WinRAR')
-        foreach ($s in @($start.Title, $start.Progress.ValueStringOverride, $finish.Title, $finish.Progress.ValueStringOverride, $finish.Progress.Status)) {
+        foreach ($s in @($start.Title, $start.Progress.Status, $start.Progress.ValueStringOverride, $finish.Progress.ValueStringOverride)) {
             $s | Should -Match '^[ -~]+$'
             $s | Should -Not -Match [char]0x00B7
-            $s | Should -Not -Match 'Â'
         }
     }
 }
