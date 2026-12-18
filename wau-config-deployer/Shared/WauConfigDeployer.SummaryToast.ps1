@@ -226,11 +226,11 @@ function Get-WauConfigDeployerSummaryToastText {
 
 function Set-WauConfigDeployerNotificationLevelRegistry {
     param(
-        [string]$Level = 'None',
+        [string]$Level = 'SuccessOnly',
         [string]$LogPath = ''
     )
     $allowed = @('Full', 'SuccessOnly', 'ErrorsOnly', 'None')
-    if ($Level -notin $allowed) { $Level = 'None' }
+    if ($Level -notin $allowed) { $Level = 'SuccessOnly' }
     $regPath = 'HKLM:\SOFTWARE\Romanitho\Winget-AutoUpdate'
     if (-not (Test-Path -LiteralPath $regPath)) {
         if (Get-Command Write-WauConfigDeployerLog -ErrorAction SilentlyContinue) {

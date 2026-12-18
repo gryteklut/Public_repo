@@ -1,9 +1,10 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  WAU pre-mod: mute stock per-app toasts and start the summary-toast watcher.
+  WAU pre-mod: apply notifications-layer toast policy and start the summary-toast watcher.
 .DESCRIPTION
   Official WAU hook. Runs as SYSTEM before upgrades. A non-zero exit re-runs WAU.
+  Re-asserts WAU_NotificationLevel from ProgramData config (sample SuccessOnly).
   Does not abort or wrap the update loop.
 #>
 
@@ -34,7 +35,17 @@ try {
     $notify = Join-Path $shared 'WauConfigDeployer.Notify.ps1'
     if (Test-Path -LiteralPath $notify) { . $notify }
 
-    Set-WauConfigDeployerNotificationLevelRegistry -Level 'None'
+    $notifyLevel = 'SuccessOnly'
+    $cfgPath = Join-Path $policyRoot 'config.json'
+    if (Test-Path -LiteralPath $cfgPath) {
+        try {
+            $cfgObj = Get-Content -LiteralPath $cfgPath -Raw -ErrorAction Stop | ConvertFrom-Json
+            $fromCfg = [string]$cfgObj.notificationLevel
+            if (-not [string]::IsNullOrWhiteSpace($fromCfg)) { $notifyLevel = $fromCfg }
+        }
+        catch { }
+    }
+    Set-WauConfigDeployerNotificationLevelRegistry -Level $notifyLevel
 
     $wauDir = Resolve-WauConfigDeployerWauInstallDir
     $logFile = Get-WauConfigDeployerUpdatesLogPath -WauInstallDir $wauDir

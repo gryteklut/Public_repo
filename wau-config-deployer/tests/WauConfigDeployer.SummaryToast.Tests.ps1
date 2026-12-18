@@ -193,26 +193,29 @@ Describe 'WAU updates.log encoding and run offset' {
 }
 
 Describe 'Summary toast package wiring' {
-    It 'sample config mutes stock WAU notifications' {
+    It 'sample config uses SuccessOnly stock WAU notification policy' {
         $cfg = Get-Content -LiteralPath (Join-Path $script:Root 'config/config.json') -Raw | ConvertFrom-Json
-        [string]$cfg.notificationLevel | Should -Be 'None'
-        [int]$cfg.configVersion | Should -Be 25
+        [string]$cfg.notificationLevel | Should -Be 'SuccessOnly'
+        [int]$cfg.configVersion | Should -Be 26
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.24'
+        [string]$ver.packageVersion | Should -Be '0.1.25'
     }
 
-    It 'Apply writes WAU_NotificationLevel and installs summary mods' {
+    It 'Apply Notifications layer writes WAU_NotificationLevel and installs summary mods' {
         $text = Get-Content -LiteralPath (Join-Path $script:Root 'scripts/Apply-WauConfigDeployer.ps1') -Raw
         $text | Should -Match 'Set-WauConfigDeployerNotificationLevelRegistry'
         $text | Should -Match 'Install-WauConfigDeployerSummaryMods'
         $text | Should -Match 'Watch-WauSummaryToast\.ps1'
         $text | Should -Match 'WauConfigDeployer\.SummaryToast\.ps1'
+        $text | Should -Match "'Notifications'"
+        $deploy = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-Notifications.ps1') -Raw
+        $deploy | Should -Match "-Layer', 'Notifications'"
     }
 
-    It 'Remove-UnwantedApps re-syncs mute and summary mods' {
+    It 'Remove-UnwantedApps keeps removal notify wiring without notifications-layer re-apply' {
         $text = Get-Content -LiteralPath (Join-Path $script:Root 'scripts/Remove-UnwantedApps.ps1') -Raw
-        $text | Should -Match 'Set-WauConfigDeployerNotificationLevelRegistry'
-        $text | Should -Match 'Install-WauConfigDeployerSummaryMods'
+        $text | Should -Not -Match 'Set-WauConfigDeployerNotificationLevelRegistry'
+        $text | Should -Not -Match 'Install-WauConfigDeployerSummaryMods'
         $text | Should -Match 'Removed from your computer|removalNotify|Send-WauConfigDeployerRemovalNotify|Invoke-WauConfigDeployerRemovalEntry'
     }
 

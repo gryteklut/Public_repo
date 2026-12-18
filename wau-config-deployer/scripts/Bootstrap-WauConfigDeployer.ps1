@@ -1,15 +1,15 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Self-contained RMM bootstrap: fetch the WAU Config Deployer package, install stock WAU, apply package files, register removal.
+  Self-contained RMM bootstrap: fetch the WAU Config Deployer package and run Deploy-All.
 .DESCRIPTION
   Easy install: download this script from Public_repo main and run it elevated with powershell -File.
   No PackageZipUrl argument is required; the editable default at the top of this file is used.
 
   Custom package host: edit PackageZipUrl at the top, then upload and run this script.
 
-  The script copies or downloads the package, extracts a zip when needed, runs Install-StockWau.ps1
-  (official WAU MSI, package apply, removal-task registration), and exits with the installer code.
+  The script copies or downloads the package, extracts a zip when needed, runs Deploy-All.ps1
+  (core + uninstall + notifications), and exits with that code.
 
   This file does not download another bootstrap.
   PackageZipUrl may be an HTTPS zip URL, a local zip path, or a local package folder.
@@ -84,8 +84,11 @@ function Test-WauConfigDeployerPackageRoot {
     if ([string]::IsNullOrWhiteSpace($Path) -or -not (Test-Path -LiteralPath $Path -PathType Container)) {
         return $false
     }
+    if (-not (Test-Path -LiteralPath (Join-Path $Path 'version.json'))) {
+        return $false
+    }
     return (
-        (Test-Path -LiteralPath (Join-Path $Path 'version.json')) -and
+        (Test-Path -LiteralPath (Join-Path $Path 'Deploy-All.ps1')) -or
         (Test-Path -LiteralPath (Join-Path $Path 'scripts\Install-StockWau.ps1'))
     )
 }
@@ -150,7 +153,7 @@ try {
         Write-BootLog "Using local package folder: $PackageZipUrl"
         $packageRoot = Find-PackageRoot -Root $PackageZipUrl -PreferName $PackageFolderName
         if (-not $packageRoot) {
-            throw "Could not locate wau-config-deployer (version.json + Install-StockWau.ps1) under $PackageZipUrl"
+            throw "Could not locate wau-config-deployer (version.json + Deploy-All.ps1 or Install-StockWau.ps1) under $PackageZipUrl"
         }
     }
     else {
@@ -190,25 +193,33 @@ try {
 
         $packageRoot = Find-PackageRoot -Root $extractDir -PreferName $PackageFolderName
         if (-not $packageRoot) {
-            throw "Could not locate wau-config-deployer (version.json + Install-StockWau.ps1) under $extractDir"
+            throw "Could not locate wau-config-deployer (version.json + Deploy-All.ps1 or Install-StockWau.ps1) under $extractDir"
         }
     }
 
     Write-BootLog "PackageRoot=$packageRoot"
 
+    $deployAll = Join-Path $packageRoot 'Deploy-All.ps1'
     $installScript = Join-Path $packageRoot 'scripts\Install-StockWau.ps1'
-    if (-not (Test-Path -LiteralPath $installScript)) {
-        throw "Install script missing: $installScript"
+    $entry = $null
+    if (Test-Path -LiteralPath $deployAll) {
+        $entry = $deployAll
+    }
+    elseif (Test-Path -LiteralPath $installScript) {
+        $entry = $installScript
+    }
+    else {
+        throw "Deploy-All.ps1 (or scripts\Install-StockWau.ps1) missing under $packageRoot"
     }
 
     $argList = @(
         '-NoProfile',
         '-ExecutionPolicy', 'Bypass',
-        '-File', $installScript,
+        '-File', $entry,
         '-PackageRoot', $packageRoot
     )
     $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $argList -Wait -PassThru -NoNewWindow
-    Write-BootLog "Install exit code=$($p.ExitCode)"
+    Write-BootLog "Deploy exit code=$($p.ExitCode) ($([IO.Path]::GetFileName($entry)))"
     exit $p.ExitCode
 }
 catch {
