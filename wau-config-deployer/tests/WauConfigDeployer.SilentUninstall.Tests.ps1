@@ -110,8 +110,13 @@ Adobe Acrobat                  MSIX\AdobeAcrobatReaderCoreAp...                 
 
 Describe 'SYSTEM winget path candidates' {
     It 'includes the machine App Installer WindowsApps location' {
+        $src = Get-Content -LiteralPath (Join-Path $script:Root 'Shared/WauConfigDeployer.SilentUninstall.ps1') -Raw
+        $src | Should -Match "Filter 'Microsoft\.DesktopAppInstaller_\*'"
+        $src | Should -Match 'WindowsApps'
+        $src | Should -Not -Match 'DesktopAppInstaller_\*_x64__'
         $c = @(Get-WauConfigDeployerWingetCandidatePaths)
-        ($c -join "`n") | Should -Match 'DesktopAppInstaller|WindowsApps\\winget\.exe|WindowsApps/winget\.exe'
+        # Linux CI has no WindowsApps; when candidates exist they must be under machine WindowsApps.
+        @($c | Where-Object { $_ -and $_ -notmatch '(?i)WindowsApps.*(DesktopAppInstaller|winget\.exe|AppInstallerCLI)' }).Count | Should -Be 0
     }
 
     It 'does not include user-profile winget candidates' {
@@ -384,7 +389,14 @@ Describe 'Remove-UnwantedApps skip and toast policy' {
         $silent | Should -Not -Match '\(\?i\)Adobe\|Acrobat\|ARM'
         $silent | Should -Match 'licensed Acrobat present; skipped Reader removal'
         $silent | Should -Match 'skipped licensed package'
-        $silent | Should -Match 'ConvertFrom-WauConfigDeployerWingetListJson'
+        $silent | Should -Not -Match "list', '--output', 'json'"
+        $silent | Should -Not -Match 'DesktopAppInstaller_\*_x64__'
+        $silent | Should -Match 'no folder wipe'
+        $fnStart = $silent.IndexOf('function Get-WauConfigDeployerWingetInstalledPackages')
+        $fnEnd = $silent.IndexOf('function Find-WauConfigDeployerWingetListMatches')
+        $fnBody = $silent.Substring($fnStart, $fnEnd - $fnStart)
+        $fnBody | Should -Not -Match 'ConvertFrom-WauConfigDeployerWingetListJson'
+        $fnBody | Should -Match 'ConvertFrom-WauConfigDeployerWingetListText'
     }
 
     It 'does not kill helper or another app from the stray UI killer' {

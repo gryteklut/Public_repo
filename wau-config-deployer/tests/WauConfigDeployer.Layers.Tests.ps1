@@ -12,14 +12,14 @@ Describe 'Layer stamp helpers' {
         New-Item -ItemType Directory -Path $dir | Out-Null
         try {
             $path = Join-Path $dir 'layers.json'
-            Write-WauConfigDeployerLayerStamp -Layer core -PackageVersion '0.1.34' -Path $path
-            Write-WauConfigDeployerLayerStamp -Layer toastMod -PackageVersion '0.1.34' -Path $path
-            Write-WauConfigDeployerLayerStamp -Layer simplistic -PackageVersion '0.1.34' -Path $path
+            Write-WauConfigDeployerLayerStamp -Layer core -PackageVersion '0.1.35' -Path $path
+            Write-WauConfigDeployerLayerStamp -Layer toastMod -PackageVersion '0.1.35' -Path $path
+            Write-WauConfigDeployerLayerStamp -Layer simplistic -PackageVersion '0.1.35' -Path $path
             $got = Read-WauConfigDeployerLayers -Path $path
-            [string]$got.core | Should -Be '0.1.34'
+            [string]$got.core | Should -Be '0.1.35'
             $got.uninstallAddon | Should -BeNullOrEmpty
-            [string]$got.toastMod | Should -Be '0.1.34'
-            [string]$got.simplistic | Should -Be '0.1.34'
+            [string]$got.toastMod | Should -Be '0.1.35'
+            [string]$got.simplistic | Should -Be '0.1.35'
             [string]$got.updatedUtc | Should -Match '^\d{4}-'
         }
         finally {
@@ -52,37 +52,41 @@ Describe 'Layer stamp helpers' {
 Describe 'Composition Deploy scripts' {
     It 'Deploy-CoreAndToastMod does not register removal or apply Simplistic' {
         $text = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-CoreAndToastMod.ps1') -Raw
-        $text | Should -Not -Match 'Register-RemovalTask\.ps1'
+        $layers = Get-Content -LiteralPath (Join-Path $script:Root 'Shared/WauConfigDeployer.Layers.ps1') -Raw
+        $text | Should -Match 'Invoke-WauConfigDeployerComposition'
+        $layers | Should -Match 'function Invoke-WauConfigDeployerComposition'
+        $text | Should -Not -Match 'RegisterRemovalTask'
         $text | Should -Not -Match "scripts\\Remove-UnwantedApps\.ps1"
-        $text | Should -Not -Match "Join-Path .*Remove-UnwantedApps"
-        $text | Should -Not -Match "-Layer', 'Simplistic'"
-        $text | Should -Match '-ToastMod'
-        $text | Should -Match "-Layer', 'Core'"
-        $text | Should -Match "-Layer', 'ToastMod'"
+        $text | Should -Not -Match "'Simplistic'"
+        $text | Should -Match "-InstallStockWau ToastMod"
+        $text | Should -Match "@\('Core', 'ToastMod'\)"
     }
 
     It 'Deploy-Core does not register removal, install summary mods, or apply Toast Mod MSI switch' {
         $text = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-Core.ps1') -Raw
-        $text | Should -Not -Match 'Register-RemovalTask\.ps1'
+        $text | Should -Match 'Invoke-WauConfigDeployerComposition'
+        $text | Should -Not -Match 'RegisterRemovalTask'
         $text | Should -Not -Match "scripts\\Remove-UnwantedApps\.ps1"
         $text | Should -Not -Match 'Install-WauConfigDeployerSummaryMods'
-        $text | Should -Not -Match '-ToastMod'
-        $text | Should -Match "-Layer', 'Core'"
+        $text | Should -Match "-InstallStockWau Stock"
+        $text | Should -Not -Match "-InstallStockWau ToastMod"
+        $text | Should -Match "@\('Core'\)"
     }
 
     It 'Deploy-All covers Core, Toast Mod, Simplistic, then Uninstall addon' {
         $text = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-All.ps1') -Raw
-        $text | Should -Match "-Layer', 'Core'"
-        $text | Should -Match "-Layer', 'ToastMod'"
-        $text | Should -Match "-Layer', 'Simplistic'"
-        $text | Should -Match "-Layer', 'UninstallAddon'"
-        $text | Should -Match 'Register-RemovalTask\.ps1'
-        $text | Should -Match '-ToastMod'
+        $layers = Get-Content -LiteralPath (Join-Path $script:Root 'Shared/WauConfigDeployer.Layers.ps1') -Raw
+        $text | Should -Match 'Invoke-WauConfigDeployerComposition'
+        $text | Should -Match "-InstallStockWau ToastMod"
+        $text | Should -Match "-RegisterRemovalTask"
         $text | Should -Not -Match "scripts\\Remove-UnwantedApps\.ps1"
-        $idxCore = $text.IndexOf("-Layer', 'Core'")
-        $idxToast = $text.IndexOf("-Layer', 'ToastMod'")
-        $idxSimplistic = $text.IndexOf("-Layer', 'Simplistic'")
-        $idxUninstall = $text.IndexOf("-Layer', 'UninstallAddon'")
+        $applyList = "@\('Core', 'ToastMod', 'Simplistic', 'UninstallAddon'\)"
+        $text | Should -Match $applyList
+        $layers | Should -Match "Register-RemovalTask\.ps1"
+        $idxCore = $text.IndexOf("'Core'")
+        $idxToast = $text.IndexOf("'ToastMod'")
+        $idxSimplistic = $text.IndexOf("'Simplistic'")
+        $idxUninstall = $text.IndexOf("'UninstallAddon'")
         $idxCore | Should -BeGreaterThan -1
         $idxToast | Should -BeGreaterThan $idxCore
         $idxSimplistic | Should -BeGreaterThan $idxToast
@@ -91,19 +95,20 @@ Describe 'Composition Deploy scripts' {
 
     It 'Deploy-UninstallAddon registers the task but does not run Remove-UnwantedApps' {
         $text = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-UninstallAddon.ps1') -Raw
-        $text | Should -Match 'Register-RemovalTask\.ps1'
-        $text | Should -Match "-Layer', 'UninstallAddon'"
+        $text | Should -Match 'Invoke-WauConfigDeployerComposition'
+        $text | Should -Match '-RegisterRemovalTask'
+        $text | Should -Match "@\('UninstallAddon'\)"
         $text | Should -Not -Match "scripts\\Remove-UnwantedApps\.ps1"
-        $text | Should -Not -Match "Join-Path .*Remove-UnwantedApps"
-        $text | Should -Not -Match 'Install-StockWau'
+        $text | Should -Not -Match 'InstallStockWau'
     }
 
     It 'Deploy-ToastMod requires Apply ToastMod only' {
         $text = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-ToastMod.ps1') -Raw
-        $text | Should -Match "-Layer', 'ToastMod'"
-        $text | Should -Not -Match 'Register-RemovalTask\.ps1'
+        $text | Should -Match 'Invoke-WauConfigDeployerComposition'
+        $text | Should -Match "@\('ToastMod'\)"
+        $text | Should -Match '-RequireWauInstalled'
+        $text | Should -Not -Match 'RegisterRemovalTask'
         $text | Should -Not -Match "scripts\\Remove-UnwantedApps\.ps1"
-        $text | Should -Not -Match "Join-Path .*Remove-UnwantedApps"
     }
 
     It 'Apply defines Layer ValidateSet Core ToastMod Simplistic UninstallAddon' {
@@ -139,16 +144,18 @@ Describe 'Composition Deploy scripts' {
         $idxInstallFallback | Should -BeGreaterThan $idxDeploy
     }
 
-    It 'packageVersion is 0.1.34' {
+    It 'packageVersion is 0.1.35' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.34'
+        [string]$ver.packageVersion | Should -Be '0.1.35'
     }
 
     It 'Deploy-Simplistic exists as a layer-only refresh entrypoint' {
         Test-Path -LiteralPath (Join-Path $script:Root 'Deploy-Simplistic.ps1') | Should -BeTrue
         $text = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-Simplistic.ps1') -Raw
-        $text | Should -Match "-Layer', 'Simplistic'"
-        $text | Should -Not -Match 'Register-RemovalTask\.ps1'
+        $text | Should -Match 'Invoke-WauConfigDeployerComposition'
+        $text | Should -Match "@\('Simplistic'\)"
+        $text | Should -Match '-RequireToastModPresent'
+        $text | Should -Not -Match 'RegisterRemovalTask'
     }
 
     It 'old Deploy script names are removed' {

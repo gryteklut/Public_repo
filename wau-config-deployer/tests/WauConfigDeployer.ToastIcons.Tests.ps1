@@ -99,7 +99,8 @@ Describe 'Install-WauConfigDeployerToastIcons' {
 
     It 'Deploy-ToastMod restores toast icons; Remove-UnwantedApps does not' {
         $deploy = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-ToastMod.ps1') -Raw
-        $deploy | Should -Match "-Layer', 'ToastMod'"
+        $deploy | Should -Match 'Invoke-WauConfigDeployerComposition'
+        $deploy | Should -Match "@\('ToastMod'\)"
         $text = Get-Content -LiteralPath (Join-Path $script:Root 'scripts/Remove-UnwantedApps.ps1') -Raw
         $text | Should -Not -Match 'Install-WauConfigDeployerToastIcons'
         $text | Should -Not -Match 'WauConfigDeployer\.ToastIcons\.ps1'

@@ -14,24 +14,15 @@ param(
 $ErrorActionPreference = 'Stop'
 
 try {
-    $id = [Security.Principal.WindowsIdentity]::GetCurrent()
-    $principal = New-Object Security.Principal.WindowsPrincipal($id)
-    if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-        throw 'Deploy-ToastMod.ps1 must run elevated (Administrator / SYSTEM).'
-    }
-
     . (Join-Path $PackageRoot 'Shared\WauConfigDeployer.Paths.ps1')
     . (Join-Path $PackageRoot 'Shared\WauConfigDeployer.Layers.ps1')
-
-    $root = Resolve-WauConfigDeployerPackageRoot -PackageRoot $PackageRoot -ScriptRoot $PSScriptRoot
-    $paths = Get-WauConfigDeployerPathBag
-    $wauDir = Resolve-WauConfigDeployerWauInstallDir -Preferred $paths.WauInstallDir
-    if (-not (Test-WauConfigDeployerWauInstallDir -Path $wauDir)) {
-        throw "Stock WAU is not installed under $wauDir. Run Deploy-Core.ps1 first."
-    }
-
-    Invoke-WauConfigDeployerChildScript -ScriptPath (Join-Path $root 'scripts\Apply-WauConfigDeployer.ps1') -PackageRoot $root -ExtraArgs @('-Layer', 'ToastMod') -LogLabel 'Apply Toast Mod'
-    Write-WauConfigDeployerLog 'Deploy-ToastMod finished'
+    Invoke-WauConfigDeployerComposition `
+        -PackageRoot $PackageRoot `
+        -ScriptRoot $PSScriptRoot `
+        -ScriptFileName 'Deploy-ToastMod.ps1' `
+        -FinishedLog 'Deploy-ToastMod finished' `
+        -RequireWauInstalled `
+        -ApplyLayers @('ToastMod')
     exit 0
 }
 catch {

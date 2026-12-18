@@ -307,10 +307,6 @@ function Get-WauConfigDeployerWingetCandidatePaths {
     }
     catch { }
 
-    # Always record the well-known App Installer layout so SYSTEM lookup does not depend on listing WindowsApps.
-    Add-WingetCandidate ('{0}\Microsoft.DesktopAppInstaller_*_x64__8wekyb3d8bbwe\winget.exe' -f $windowsApps)
-    Add-WingetCandidate ('{0}\Microsoft.DesktopAppInstaller_*_x64__8wekyb3d8bbwe\AppInstallerCLI.exe' -f $windowsApps)
-
     return @($paths)
 }
 
@@ -572,21 +568,13 @@ function Clear-WauConfigDeployerWingetListCache {
 function Get-WauConfigDeployerWingetInstalledPackages {
     <#
     .SYNOPSIS
-      Installed packages from winget list (JSON when available, else table parse).
+      Installed packages from winget list (table parse).
       One live lookup is reused until Clear-WauConfigDeployerWingetListCache.
+      Does not probe list --output json (unsupported / expensive on current winget).
     #>
     if ($null -ne $script:WauConfigDeployerWingetListCache) {
         return @($script:WauConfigDeployerWingetListCache)
     }
-    $jsonTry = Invoke-WauConfigDeployerWingetCli -ArgumentList @(
-        'list', '--output', 'json', '--disable-interactivity', '--accept-source-agreements'
-    ) -TimeoutSeconds 90
-    $fromJson = @(ConvertFrom-WauConfigDeployerWingetListJson -Json $jsonTry.StdOut)
-    if ($fromJson.Count -gt 0) {
-        $script:WauConfigDeployerWingetListCache = @($fromJson)
-        return @($fromJson)
-    }
-
     $textTry = Invoke-WauConfigDeployerWingetCli -ArgumentList @(
         'list', '--disable-interactivity', '--accept-source-agreements'
     ) -TimeoutSeconds 90
@@ -1145,20 +1133,10 @@ function Uninstall-WauConfigDeployerAdobeReaderSilent {
     $left = @(Get-WauConfigDeployerRemainingInstalls -Id $Id -DisplayNameMatch 'Adobe Acrobat' -AppxName 'AdobeAcrobatReaderCoreApp' -NameQuery 'Adobe Acrobat')
     $left += @(Get-WauConfigDeployerRemainingInstalls -Id 'XPDP273C0XHQH2' -DisplayNameMatch 'AdobeAcrobatReaderCoreApp' -AppxName 'AdobeAcrobatReaderCoreApp' -NameQuery 'AdobeAcrobatReaderCoreAp')
     $left = @($left | Select-Object -Unique)
-    if ($left.Count -gt 0 -and -not (Test-WauConfigDeployerLicensedAcrobatPresent)) {
-        foreach ($dir in @(
-                (Join-Path ${env:ProgramFiles} 'Adobe\Acrobat DC'),
-                (Join-Path ${env:ProgramFiles(x86)} 'Adobe\Acrobat Reader DC'),
-                (Join-Path ${env:ProgramFiles(x86)} 'Adobe\Acrobat DC')
-            )) {
-            if ($dir -and (Test-Path -LiteralPath $dir)) {
-                Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
-                Add-Act "removed leftover $dir"
-            }
-        }
-        $left = @(Get-WauConfigDeployerRemainingInstalls -Id $Id -DisplayNameMatch 'Adobe Acrobat' -AppxName 'AdobeAcrobatReaderCoreApp' -NameQuery 'Adobe Acrobat')
-        $left += @(Get-WauConfigDeployerRemainingInstalls -Id 'XPDP273C0XHQH2' -DisplayNameMatch 'AdobeAcrobatReaderCoreApp' -AppxName 'AdobeAcrobatReaderCoreApp' -NameQuery 'AdobeAcrobatReaderCoreAp')
-        $left = @($left | Select-Object -Unique)
+    # Never Remove-Item Program Files\Adobe\Acrobat DC (shared with licensed Pro/Standard).
+    # Rely on msiexec / winget / Appx above; report leftovers instead of wiping folders.
+    if ($left.Count -gt 0) {
+        Add-Act ("Reader leftovers remain (no folder wipe): {0}" -f ($left -join '; '))
     }
     $ok = ($left.Count -eq 0)
     $stray = @(Get-WauConfigDeployerVisibleUninstallerWindows)
