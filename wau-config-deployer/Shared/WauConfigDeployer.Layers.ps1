@@ -74,6 +74,22 @@ function Read-WauConfigDeployerLayers {
     }
 }
 
+function Test-WauConfigDeployerSimplisticLayer {
+    <#
+    .SYNOPSIS
+      True when layers.json has a non-blank simplistic stamp (Simplistic layer installed).
+    #>
+    [CmdletBinding()]
+    param([string]$Path = '')
+    try {
+        $layers = Read-WauConfigDeployerLayers -Path $Path
+        return -not [string]::IsNullOrWhiteSpace([string]$layers.simplistic)
+    }
+    catch {
+        return $false
+    }
+}
+
 function Write-WauConfigDeployerLayerStamp {
     [CmdletBinding()]
     param(

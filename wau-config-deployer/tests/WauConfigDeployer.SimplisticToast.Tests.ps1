@@ -119,6 +119,19 @@ Describe 'Simplistic package wiring' {
         $idxUninstall | Should -BeGreaterThan $idxSimplistic
     }
 
+    It 'Deploy-CoreAndToastMod includes Simplistic after Toast Mod; Deploy-ToastMod does not' {
+        $coreToast = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-CoreAndToastMod.ps1') -Raw
+        $coreToast | Should -Match 'Invoke-WauConfigDeployerComposition'
+        $coreToast | Should -Match "@\('Core', 'ToastMod', 'Simplistic'\)"
+        $idxToast = $coreToast.IndexOf("'ToastMod'")
+        $idxSimplistic = $coreToast.IndexOf("'Simplistic'")
+        $idxSimplistic | Should -BeGreaterThan $idxToast
+        $toastOnly = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-ToastMod.ps1') -Raw
+        $toastOnly | Should -Match 'Invoke-WauConfigDeployerComposition'
+        $toastOnly | Should -Match "@\('ToastMod'\)"
+        $toastOnly | Should -Not -Match "'Simplistic'"
+    }
+
     It 'Apply ValidateSet and order include Simplistic after ToastMod' {
         $text = Get-Content -LiteralPath (Join-Path $script:Root 'scripts/Apply-WauConfigDeployer.ps1') -Raw
         $text | Should -Match "ValidateSet\('Core', 'ToastMod', 'Simplistic', 'UninstallAddon'\)"
@@ -178,12 +191,45 @@ Describe 'Simplistic package wiring' {
         $mod | Should -Match 'presentation\.json'
     }
 
-    It 'packageVersion is 0.1.35 and sample configVersion is 35' {
+    It 'packageVersion is 0.1.36 and sample configVersion is 36' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.35'
+        [string]$ver.packageVersion | Should -Be '0.1.36'
         $cfg = Get-Content -LiteralPath (Join-Path $script:Root 'config/config.json') -Raw | ConvertFrom-Json
-        [int]$cfg.configVersion | Should -Be 35
+        [int]$cfg.configVersion | Should -Be 36
         [bool]$cfg.simplisticShowVersions | Should -BeFalse
+    }
+
+    It 'formats removal success and fail as Software update + progress + NoIcon copy' {
+        $ok = Get-WauConfigDeployerSimplisticRemovalToastText -AppName 'Notepad++' -Removed:$true
+        $ok.ShouldSend | Should -BeTrue
+        $ok.Title | Should -Be 'Software update'
+        $ok.Message | Should -Be ''
+        $ok.Progress.Title | Should -Be 'Notepad++'
+        $ok.Progress.Status | Should -Be 'Removed'
+        $ok.Progress.Value | Should -Be '1'
+        $ok.Progress.ValueStringOverride | Should -Be 'Removed from your computer'
+        $fail = Get-WauConfigDeployerSimplisticRemovalToastText -AppName 'WinRAR' -Removed:$false
+        $fail.Progress.Status | Should -Be 'Failed'
+        $fail.Progress.Value | Should -Be '0'
+        $fail.Progress.ValueStringOverride | Should -Be 'Could not be removed from your computer'
+        foreach ($s in @($ok.Title, $ok.Progress.Status, $ok.Progress.ValueStringOverride, $fail.Progress.Status, $fail.Progress.ValueStringOverride)) {
+            $s | Should -Match '^[ -~]+$'
+        }
+    }
+
+    It 'removal notify path uses Simplistic outcome helper and layers check' {
+        $notify = Get-Content -LiteralPath (Join-Path $script:Root 'Shared/WauConfigDeployer.Notify.ps1') -Raw
+        $notify | Should -Match 'Send-WauConfigDeployerRemovalOutcomeNotify'
+        $notify | Should -Match 'Test-WauConfigDeployerSimplisticLayer'
+        $notify | Should -Match 'Get-WauConfigDeployerSimplisticRemovalToastText'
+        $notify | Should -Match 'NoIcon'
+        $silent = Get-Content -LiteralPath (Join-Path $script:Root 'Shared/WauConfigDeployer.SilentUninstall.ps1') -Raw
+        $silent | Should -Match 'Send-WauConfigDeployerRemovalOutcomeNotify'
+        $remove = Get-Content -LiteralPath (Join-Path $script:Root 'scripts/Remove-UnwantedApps.ps1') -Raw
+        $remove | Should -Match 'WauConfigDeployer\.Layers\.ps1'
+        $remove | Should -Match 'WauConfigDeployer\.SimplisticToast\.ps1'
+        $layers = Get-Content -LiteralPath (Join-Path $script:Root 'Shared/WauConfigDeployer.Layers.ps1') -Raw
+        $layers | Should -Match 'function Test-WauConfigDeployerSimplisticLayer'
     }
 
     It 'Simplistic strings stay ASCII-only' {

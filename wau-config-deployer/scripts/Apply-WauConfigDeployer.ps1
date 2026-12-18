@@ -228,9 +228,13 @@ try {
                         'WauConfigDeployer.WauTasks.ps1',
                         'WauConfigDeployer.SilentUninstall.ps1',
                         'WauConfigDeployer.Notify.ps1',
-                        'WauConfigDeployer.Layers.ps1'
+                        'WauConfigDeployer.Layers.ps1',
+                        'WauConfigDeployer.SimplisticToast.ps1'
                     )) {
-                    Copy-Item -LiteralPath (Join-Path $root "Shared\$name") -Destination (Join-Path $paths.SharedDirectory $name) -Force
+                    $srcShared = Join-Path $root "Shared\$name"
+                    if (Test-Path -LiteralPath $srcShared) {
+                        Copy-Item -LiteralPath $srcShared -Destination (Join-Path $paths.SharedDirectory $name) -Force
+                    }
                 }
                 if (-not (Test-Path -LiteralPath $paths.ScriptsDirectory)) {
                     New-WauConfigDeployerSecureDirectory -Path $paths.ScriptsDirectory

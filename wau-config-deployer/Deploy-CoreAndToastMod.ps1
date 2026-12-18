@@ -1,11 +1,12 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Deploy Core with settings + Toast Mod (no Simplistic, no Uninstall addon).
+  Deploy Core with settings + Toast Mod + Simplistic (no Uninstall addon).
 .DESCRIPTION
-  Installs stock WAU, applies lists/pins/schedule, then Toast Mod (summary toasts + SuccessOnly).
-  Does not apply Simplistic presentation. Does not register or run the uninstall scheduled task.
-  For the full standalone path (including Simplistic), use Deploy-All / Bootstrap instead.
+  Installs stock WAU, applies lists/pins/schedule, Toast Mod, then Simplistic (minimalist
+  summary/removal toasts). Does not register or run the uninstall scheduled task.
+  For Core + notifications + Uninstall addon, use Deploy-All / Bootstrap.
+  Deploy-ToastMod.ps1 alone still applies Toast Mod only (no Simplistic).
   Idempotent. Run elevated / SYSTEM.
 #>
 [CmdletBinding(SupportsShouldProcess)]
@@ -24,7 +25,7 @@ try {
         -ScriptFileName 'Deploy-CoreAndToastMod.ps1' `
         -FinishedLog 'Deploy-CoreAndToastMod finished' `
         -InstallStockWau ToastMod `
-        -ApplyLayers @('Core', 'ToastMod')
+        -ApplyLayers @('Core', 'ToastMod', 'Simplistic')
     exit 0
 }
 catch {

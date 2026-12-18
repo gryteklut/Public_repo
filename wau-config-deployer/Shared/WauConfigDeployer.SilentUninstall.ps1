@@ -1371,9 +1371,14 @@ function Invoke-WauConfigDeployerRemovalEntry {
                 Add-Log "${id}: notify skipped; product $product already notified for this status"
             }
             else {
-                $msg = $(if ($removed) { $notify.MessageAfter } else { $notify.MessageFail })
                 $kind = $(if ($removed) { 'success' } else { 'error' })
-                $n2 = Send-WauConfigDeployerRemovalNotify -Title $notify.Title -Message $msg -MessageType $kind -TimeoutSeconds 5
+                if (Get-Command Send-WauConfigDeployerRemovalOutcomeNotify -ErrorAction SilentlyContinue) {
+                    $n2 = Send-WauConfigDeployerRemovalOutcomeNotify -NotifySettings $notify -Removed:$removed -TimeoutSeconds 5
+                }
+                else {
+                    $msg = $(if ($removed) { $notify.MessageAfter } else { $notify.MessageFail })
+                    $n2 = Send-WauConfigDeployerRemovalNotify -Title $notify.Title -Message $msg -MessageType $kind -TimeoutSeconds 5
+                }
                 $NotifiedProducts[$noticeKey] = $true
                 $notified = $true
                 Add-Log "${id}: notify status=$kind method=$($n2.Method) ok=$($n2.Ok)"
