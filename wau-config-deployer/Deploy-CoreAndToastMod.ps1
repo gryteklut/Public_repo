@@ -1,10 +1,12 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Deploy Core with settings + Toast Mod (no Uninstall addon).
+  Deploy Core with settings + Toast Mod (no Simplistic, no Uninstall addon).
 .DESCRIPTION
   Installs stock WAU, applies lists/pins/schedule, then Toast Mod (summary toasts + SuccessOnly).
-  Does not register or run the uninstall scheduled task. Idempotent. Run elevated / SYSTEM.
+  Does not apply Simplistic presentation. Does not register or run the uninstall scheduled task.
+  For the full standalone path (including Simplistic), use Deploy-All / Bootstrap instead.
+  Idempotent. Run elevated / SYSTEM.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(

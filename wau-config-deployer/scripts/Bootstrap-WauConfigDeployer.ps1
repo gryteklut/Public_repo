@@ -8,8 +8,8 @@
 
   Custom package host: edit PackageZipUrl at the top, then upload and run this script.
 
-  The script copies or downloads the package, extracts a zip when needed, runs Deploy-All.ps1
-  (Core with settings + Toast Mod + Uninstall addon), and exits with that code.
+  One elevated run copies or downloads the package, extracts a zip when needed, runs Deploy-All.ps1
+  (Core with settings + Toast Mod + Simplistic + Uninstall addon register), and exits with that code.
 
   This file does not download another bootstrap.
   PackageZipUrl may be an HTTPS zip URL, a local zip path, or a local package folder.

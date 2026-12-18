@@ -8,10 +8,10 @@ Operator refresh paths (prefer package-root `Deploy-*.ps1`):
 |--------|-----|
 | Core with settings (lists / pins / schedule / pause) | `Deploy-Core.ps1` or `scripts/Apply-WauConfigDeployer.ps1 -Layer Core` |
 | Toast Mod (summary toasts / SuccessOnly / toast icons) | `Deploy-ToastMod.ps1` or `Apply -Layer ToastMod` |
-| Simplistic (cleaner Toast Mod copy; optional) | `Deploy-Simplistic.ps1` or `Apply -Layer Simplistic` (requires Toast Mod; not in Deploy-All) |
+| Simplistic (cleaner Toast Mod copy) | Included in `Deploy-All` / Bootstrap; refresh with `Deploy-Simplistic.ps1` or `Apply -Layer Simplistic` (requires Toast Mod) |
 | Uninstall addon list or `removalSchedule` | `Deploy-UninstallAddon.ps1` (Apply UninstallAddon + `Register-RemovalTask.ps1`) |
-| Everything (Core → Toast Mod → Uninstall addon; **no** Simplistic) | `Deploy-All.ps1` |
-| Core with settings + Toast Mod, **no** Uninstall addon | `Deploy-CoreAndToastMod.ps1` |
+| Everything (Core → Toast Mod → Simplistic → Uninstall addon register) | `Deploy-All.ps1` (Bootstrap uses this) |
+| Core with settings + Toast Mod only (**no** Simplistic, **no** Uninstall addon) | `Deploy-CoreAndToastMod.ps1` |
 
 `notificationLevel` (sample **`SuccessOnly`**) is applied only by **Toast Mod**. That is the default operator toast policy: success-only stock WAU toasts (not Full failure/partial noise, not None). Core with settings alone leaves MSI `NOTIFICATIONLEVEL=Full` until Toast Mod is applied.
 

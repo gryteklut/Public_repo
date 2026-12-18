@@ -1,11 +1,11 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Deploy Simplistic: optional cleaner Toast Mod presentation (titles + name / version lines).
+  Deploy Simplistic: cleaner Toast Mod presentation (minimalist progress toasts).
 .DESCRIPTION
-  Idempotent. Requires Toast Mod already applied (Deploy-ToastMod / Deploy-All / Deploy-CoreAndToastMod).
-  Does not change default Toast Mod copy until this layer is applied. Does not touch Core lists,
-  toast icons, notification level, or the Uninstall addon. Run elevated / SYSTEM.
+  Idempotent layer refresh. Requires Toast Mod already applied (Deploy-ToastMod or Deploy-CoreAndToastMod).
+  Deploy-All / Bootstrap already apply Simplistic after Toast Mod; use this script to refresh Simplistic alone.
+  Does not touch Core lists, toast icons (beyond presentation), or the Uninstall addon. Run elevated / SYSTEM.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(

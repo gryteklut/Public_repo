@@ -1,9 +1,9 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Deploy all layers: Core with settings + Toast Mod + Uninstall addon.
+  Deploy all layers: Core with settings + Toast Mod + Simplistic + Uninstall addon.
 .DESCRIPTION
-  Stock WAU MSI, lists/pins/schedule, Toast Mod (SuccessOnly), then Uninstall addon task registration.
+  Stock WAU MSI, lists/pins/schedule, Toast Mod, Simplistic (minimalist summary toasts), then Uninstall addon task registration.
   Registers the uninstall scheduled task only; does not run uninstalls in this script.
   Order matches the product shape. Idempotent. Run elevated / SYSTEM. Bootstrap uses this entrypoint.
 #>
@@ -28,6 +28,7 @@ try {
     Invoke-WauConfigDeployerChildScript -ScriptPath (Join-Path $root 'scripts\Install-StockWau.ps1') -PackageRoot $root -ExtraArgs @('-ToastMod') -LogLabel 'Install-StockWau.ps1'
     Invoke-WauConfigDeployerChildScript -ScriptPath (Join-Path $root 'scripts\Apply-WauConfigDeployer.ps1') -PackageRoot $root -ExtraArgs @('-Layer', 'Core') -LogLabel 'Apply Core with settings'
     Invoke-WauConfigDeployerChildScript -ScriptPath (Join-Path $root 'scripts\Apply-WauConfigDeployer.ps1') -PackageRoot $root -ExtraArgs @('-Layer', 'ToastMod') -LogLabel 'Apply Toast Mod'
+    Invoke-WauConfigDeployerChildScript -ScriptPath (Join-Path $root 'scripts\Apply-WauConfigDeployer.ps1') -PackageRoot $root -ExtraArgs @('-Layer', 'Simplistic') -LogLabel 'Apply Simplistic'
     Invoke-WauConfigDeployerChildScript -ScriptPath (Join-Path $root 'scripts\Apply-WauConfigDeployer.ps1') -PackageRoot $root -ExtraArgs @('-Layer', 'UninstallAddon') -LogLabel 'Apply Uninstall addon'
     Invoke-WauConfigDeployerChildScript -ScriptPath (Join-Path $root 'scripts\Register-RemovalTask.ps1') -PackageRoot $root -LogLabel 'Register-RemovalTask.ps1'
     Write-WauConfigDeployerLog 'Deploy-All finished'

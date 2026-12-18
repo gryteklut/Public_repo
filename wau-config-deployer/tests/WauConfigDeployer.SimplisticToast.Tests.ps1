@@ -106,10 +106,14 @@ Describe 'Simplistic package wiring' {
         $text | Should -Not -Match 'Install-StockWau'
     }
 
-    It 'Deploy-All does not include Simplistic' {
+    It 'Deploy-All includes Simplistic after Toast Mod and before Uninstall addon' {
         $text = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-All.ps1') -Raw
-        $text | Should -Not -Match 'Simplistic'
-        $text | Should -Not -Match 'Deploy-Simplistic'
+        $text | Should -Match "-Layer', 'Simplistic'"
+        $idxToast = $text.IndexOf("-Layer', 'ToastMod'")
+        $idxSimplistic = $text.IndexOf("-Layer', 'Simplistic'")
+        $idxUninstall = $text.IndexOf("-Layer', 'UninstallAddon'")
+        $idxSimplistic | Should -BeGreaterThan $idxToast
+        $idxUninstall | Should -BeGreaterThan $idxSimplistic
     }
 
     It 'Apply ValidateSet and order include Simplistic after ToastMod' {
@@ -171,11 +175,11 @@ Describe 'Simplistic package wiring' {
         $mod | Should -Match 'presentation\.json'
     }
 
-    It 'packageVersion is 0.1.33 and sample configVersion is 33' {
+    It 'packageVersion is 0.1.34 and sample configVersion is 34' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.33'
+        [string]$ver.packageVersion | Should -Be '0.1.34'
         $cfg = Get-Content -LiteralPath (Join-Path $script:Root 'config/config.json') -Raw | ConvertFrom-Json
-        [int]$cfg.configVersion | Should -Be 33
+        [int]$cfg.configVersion | Should -Be 34
         [bool]$cfg.simplisticShowVersions | Should -BeFalse
     }
 
