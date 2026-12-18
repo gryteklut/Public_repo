@@ -196,9 +196,9 @@ Describe 'Summary toast package wiring' {
     It 'sample config uses SuccessOnly stock WAU notification policy' {
         $cfg = Get-Content -LiteralPath (Join-Path $script:Root 'config/config.json') -Raw | ConvertFrom-Json
         [string]$cfg.notificationLevel | Should -Be 'SuccessOnly'
-        [int]$cfg.configVersion | Should -Be 34
+        [int]$cfg.configVersion | Should -Be 35
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.34'
+        [string]$ver.packageVersion | Should -Be '0.1.35'
     }
 
     It 'Apply Toast Mod writes WAU_NotificationLevel and installs summary mods' {
@@ -216,7 +216,7 @@ Describe 'Summary toast package wiring' {
         $text = Get-Content -LiteralPath (Join-Path $script:Root 'scripts/Remove-UnwantedApps.ps1') -Raw
         $text | Should -Not -Match 'Set-WauConfigDeployerNotificationLevelRegistry'
         $text | Should -Not -Match 'Install-WauConfigDeployerSummaryMods'
-        $text | Should -Match 'Removed from your computer|removalNotify|Send-WauConfigDeployerRemovalNotify|Invoke-WauConfigDeployerRemovalEntry'
+        $text | Should -Match 'Removed from your computer|removalNotify|Send-WauConfigDeployerRemovalNotify|Send-WauConfigDeployerRemovalOutcomeNotify|Invoke-WauConfigDeployerRemovalEntry'
     }
 
     It 'pre-mod continues WAU and does not abort' {

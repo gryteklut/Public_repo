@@ -6,6 +6,8 @@
   Microsoft* and Windows* package ids stay silent. Absent apps are skipped with no toast.
 .DESCRIPTION
   Prefer WAU's Winget-AutoUpdate-Notify task + config\notif.xml (same path as Start-NotifTask).
+  When the Simplistic layer is stamped in layers.json, removal outcome toasts use the same
+  Software update / static progress / NoIcon layout as WAU update summaries.
   Fallback: one-shot scheduled task in the interactive user session, then msg.exe.
   Never throws to the caller; timeouts and missing sessions are silent no-ops.
 #>
@@ -427,6 +429,73 @@ function Send-WauConfigDeployerRemovalNotify {
             Method  = 'failed'
             Detail  = "wau=$($wau.Detail); usertask=$($ut.Detail); msg=$($m.Detail)"
         }
+    }
+    catch {
+        return [pscustomobject]@{ Ok = $false; Skipped = $false; Method = 'exception'; Detail = $_.Exception.Message }
+    }
+}
+
+function Send-WauConfigDeployerRemovalOutcomeNotify {
+    <#
+    .SYNOPSIS
+      Removal success/fail toast: Simplistic progress + NoIcon when that layer is stamped; else classic.
+    #>
+    param(
+        [Parameter(Mandatory)]$NotifySettings,
+        [Parameter(Mandatory)][bool]$Removed,
+        [int]$TimeoutSeconds = 5
+    )
+    try {
+        $msg = if ($Removed) { [string]$NotifySettings.MessageAfter } else { [string]$NotifySettings.MessageFail }
+        $kind = if ($Removed) { 'success' } else { 'error' }
+        $title = [string]$NotifySettings.Title
+        $notifyArgs = @{
+            Title          = $title
+            Message        = $msg
+            MessageType    = $kind
+            TimeoutSeconds = $TimeoutSeconds
+        }
+
+        $useSimplistic = $false
+        if (Get-Command Test-WauConfigDeployerSimplisticLayer -ErrorAction SilentlyContinue) {
+            $useSimplistic = [bool](Test-WauConfigDeployerSimplisticLayer)
+        }
+        elseif (Get-Command Read-WauConfigDeployerLayers -ErrorAction SilentlyContinue) {
+            $layers = Read-WauConfigDeployerLayers
+            $useSimplistic = -not [string]::IsNullOrWhiteSpace([string]$layers.simplistic)
+        }
+
+        if ($useSimplistic) {
+            if (-not (Get-Command Get-WauConfigDeployerSimplisticRemovalToastText -ErrorAction SilentlyContinue)) {
+                $simpPath = Join-Path $PSScriptRoot 'WauConfigDeployer.SimplisticToast.ps1'
+                if (Test-Path -LiteralPath $simpPath) { . $simpPath }
+            }
+            if (Get-Command Get-WauConfigDeployerSimplisticRemovalToastText -ErrorAction SilentlyContinue) {
+                $appName = [string]$NotifySettings.AppName
+                if ([string]::IsNullOrWhiteSpace($appName)) { $appName = $title }
+                $text = Get-WauConfigDeployerSimplisticRemovalToastText `
+                    -AppName $appName `
+                    -Removed:$Removed `
+                    -MessageAfter ([string]$NotifySettings.MessageAfter) `
+                    -MessageFail ([string]$NotifySettings.MessageFail)
+                $body = [string]$text.Message
+                if ([string]::IsNullOrEmpty($body)) { $body = ' ' }
+                $notifyArgs = @{
+                    Title          = [string]$text.Title
+                    Message        = $body
+                    MessageType    = 'info'
+                    TimeoutSeconds = $TimeoutSeconds
+                    NoIcon         = $true
+                    Progress       = $text.Progress
+                }
+            }
+            else {
+                # Layer stamped but formatter missing — still omit status glyphs.
+                $notifyArgs['NoIcon'] = $true
+            }
+        }
+
+        return Send-WauConfigDeployerRemovalNotify @notifyArgs
     }
     catch {
         return [pscustomobject]@{ Ok = $false; Skipped = $false; Method = 'exception'; Detail = $_.Exception.Message }

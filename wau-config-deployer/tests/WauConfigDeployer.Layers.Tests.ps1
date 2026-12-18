@@ -12,15 +12,31 @@ Describe 'Layer stamp helpers' {
         New-Item -ItemType Directory -Path $dir | Out-Null
         try {
             $path = Join-Path $dir 'layers.json'
-            Write-WauConfigDeployerLayerStamp -Layer core -PackageVersion '0.1.34' -Path $path
-            Write-WauConfigDeployerLayerStamp -Layer toastMod -PackageVersion '0.1.34' -Path $path
-            Write-WauConfigDeployerLayerStamp -Layer simplistic -PackageVersion '0.1.34' -Path $path
+            Write-WauConfigDeployerLayerStamp -Layer core -PackageVersion '0.1.35' -Path $path
+            Write-WauConfigDeployerLayerStamp -Layer toastMod -PackageVersion '0.1.35' -Path $path
+            Write-WauConfigDeployerLayerStamp -Layer simplistic -PackageVersion '0.1.35' -Path $path
             $got = Read-WauConfigDeployerLayers -Path $path
-            [string]$got.core | Should -Be '0.1.34'
+            [string]$got.core | Should -Be '0.1.35'
             $got.uninstallAddon | Should -BeNullOrEmpty
-            [string]$got.toastMod | Should -Be '0.1.34'
-            [string]$got.simplistic | Should -Be '0.1.34'
+            [string]$got.toastMod | Should -Be '0.1.35'
+            [string]$got.simplistic | Should -Be '0.1.35'
             [string]$got.updatedUtc | Should -Match '^\d{4}-'
+        }
+        finally {
+            Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'Test-WauConfigDeployerSimplisticLayer is true only when simplistic is stamped' {
+        $dir = Join-Path ([IO.Path]::GetTempPath()) ('wau-layers-simp-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        try {
+            $path = Join-Path $dir 'layers.json'
+            Test-WauConfigDeployerSimplisticLayer -Path $path | Should -BeFalse
+            Write-WauConfigDeployerLayerStamp -Layer core -PackageVersion '0.1.35' -Path $path
+            Test-WauConfigDeployerSimplisticLayer -Path $path | Should -BeFalse
+            Write-WauConfigDeployerLayerStamp -Layer simplistic -PackageVersion '0.1.35' -Path $path
+            Test-WauConfigDeployerSimplisticLayer -Path $path | Should -BeTrue
         }
         finally {
             Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
@@ -50,15 +66,25 @@ Describe 'Layer stamp helpers' {
 }
 
 Describe 'Composition Deploy scripts' {
-    It 'Deploy-CoreAndToastMod does not register removal or apply Simplistic' {
+    It 'Deploy-CoreAndToastMod includes Simplistic and does not register removal' {
         $text = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-CoreAndToastMod.ps1') -Raw
         $text | Should -Not -Match 'Register-RemovalTask\.ps1'
         $text | Should -Not -Match "scripts\\Remove-UnwantedApps\.ps1"
         $text | Should -Not -Match "Join-Path .*Remove-UnwantedApps"
-        $text | Should -Not -Match "-Layer', 'Simplistic'"
         $text | Should -Match '-ToastMod'
         $text | Should -Match "-Layer', 'Core'"
         $text | Should -Match "-Layer', 'ToastMod'"
+        $text | Should -Match "-Layer', 'Simplistic'"
+        $idxToast = $text.IndexOf("-Layer', 'ToastMod'")
+        $idxSimplistic = $text.IndexOf("-Layer', 'Simplistic'")
+        $idxSimplistic | Should -BeGreaterThan $idxToast
+    }
+
+    It 'Deploy-ToastMod alone stays Toast Mod only (no Simplistic)' {
+        $text = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-ToastMod.ps1') -Raw
+        $text | Should -Match "-Layer', 'ToastMod'"
+        $text | Should -Not -Match "-Layer', 'Simplistic'"
+        $text | Should -Not -Match 'Register-RemovalTask\.ps1'
     }
 
     It 'Deploy-Core does not register removal, install summary mods, or apply Toast Mod MSI switch' {
@@ -101,6 +127,7 @@ Describe 'Composition Deploy scripts' {
     It 'Deploy-ToastMod requires Apply ToastMod only' {
         $text = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-ToastMod.ps1') -Raw
         $text | Should -Match "-Layer', 'ToastMod'"
+        $text | Should -Not -Match "-Layer', 'Simplistic'"
         $text | Should -Not -Match 'Register-RemovalTask\.ps1'
         $text | Should -Not -Match "scripts\\Remove-UnwantedApps\.ps1"
         $text | Should -Not -Match "Join-Path .*Remove-UnwantedApps"
@@ -139,9 +166,9 @@ Describe 'Composition Deploy scripts' {
         $idxInstallFallback | Should -BeGreaterThan $idxDeploy
     }
 
-    It 'packageVersion is 0.1.34' {
+    It 'packageVersion is 0.1.35' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.34'
+        [string]$ver.packageVersion | Should -Be '0.1.35'
     }
 
     It 'Deploy-Simplistic exists as a layer-only refresh entrypoint' {

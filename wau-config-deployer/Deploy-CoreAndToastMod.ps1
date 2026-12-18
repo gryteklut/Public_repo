@@ -1,11 +1,12 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Deploy Core with settings + Toast Mod (no Simplistic, no Uninstall addon).
+  Deploy Core with settings + Toast Mod + Simplistic (no Uninstall addon).
 .DESCRIPTION
-  Installs stock WAU, applies lists/pins/schedule, then Toast Mod (summary toasts + SuccessOnly).
-  Does not apply Simplistic presentation. Does not register or run the uninstall scheduled task.
-  For the full standalone path (including Simplistic), use Deploy-All / Bootstrap instead.
+  Installs stock WAU, applies lists/pins/schedule, Toast Mod, then Simplistic (minimalist
+  summary/removal toasts). Does not register or run the uninstall scheduled task.
+  For Core + notifications + Uninstall addon, use Deploy-All / Bootstrap.
+  Deploy-ToastMod.ps1 alone still applies Toast Mod only (no Simplistic).
   Idempotent. Run elevated / SYSTEM.
 #>
 [CmdletBinding(SupportsShouldProcess)]
@@ -29,6 +30,7 @@ try {
     Invoke-WauConfigDeployerChildScript -ScriptPath (Join-Path $root 'scripts\Install-StockWau.ps1') -PackageRoot $root -ExtraArgs @('-ToastMod') -LogLabel 'Install-StockWau.ps1'
     Invoke-WauConfigDeployerChildScript -ScriptPath (Join-Path $root 'scripts\Apply-WauConfigDeployer.ps1') -PackageRoot $root -ExtraArgs @('-Layer', 'Core') -LogLabel 'Apply Core with settings'
     Invoke-WauConfigDeployerChildScript -ScriptPath (Join-Path $root 'scripts\Apply-WauConfigDeployer.ps1') -PackageRoot $root -ExtraArgs @('-Layer', 'ToastMod') -LogLabel 'Apply Toast Mod'
+    Invoke-WauConfigDeployerChildScript -ScriptPath (Join-Path $root 'scripts\Apply-WauConfigDeployer.ps1') -PackageRoot $root -ExtraArgs @('-Layer', 'Simplistic') -LogLabel 'Apply Simplistic'
     Write-WauConfigDeployerLog 'Deploy-CoreAndToastMod finished'
     exit 0
 }
