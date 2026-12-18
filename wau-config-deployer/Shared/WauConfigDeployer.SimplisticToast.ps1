@@ -3,8 +3,9 @@
 .SYNOPSIS
   Optional Simplistic presentation for Toast Mod summary toasts.
 .DESCRIPTION
-  Cleaner English titles (Updating/Updated · N Applications) and newline name lists.
+  Cleaner English titles (Updating/Updated - N Applications) and newline name lists.
   Optional per-app version lines. Does not change default Toast Mod text when inactive.
+  Titles use ASCII separators only so WAU notif.xml never mojibakes UTF-8 punctuation.
   Safe to unit-test on Linux pwsh.
 #>
 
@@ -104,7 +105,7 @@ function Get-WauConfigDeployerSimplisticToastText {
             return [pscustomobject]@{ Title = ''; Message = ''; ShouldSend = $false }
         }
         $noun = Get-WauConfigDeployerSimplisticApplicationNoun -Count $n
-        $title = 'Updating · {0} {1}' -f $n, $noun
+        $title = 'Updating - {0} {1}' -f $n, $noun
         $message = ''
         if ($ShowVersions -and @($UpdatingDetails).Count -gt 0) {
             $lines = New-Object System.Collections.Generic.List[string]
@@ -148,7 +149,7 @@ function Get-WauConfigDeployerSimplisticToastText {
         $shown = if ($ok.Count -gt 0) { $ok } else { @($UpdatingNames) }
         $count = $shown.Count
         $noun = Get-WauConfigDeployerSimplisticApplicationNoun -Count $count
-        $title = 'Updated · {0} {1}' -f $count, $noun
+        $title = 'Updated - {0} {1}' -f $count, $noun
         $message = ''
         if ($ShowVersions -and @($UpdatedDetails).Count -gt 0) {
             $lines = New-Object System.Collections.Generic.List[string]
@@ -178,7 +179,7 @@ function Get-WauConfigDeployerSimplisticToastText {
     }
 
     $noun = Get-WauConfigDeployerSimplisticApplicationNoun -Count $n
-    $title = 'Updated · {0} of {1} {2}' -f $ok.Count, $n, $noun
+    $title = 'Updated - {0} of {1} {2}' -f $ok.Count, $n, $noun
     $parts = New-Object System.Collections.Generic.List[string]
     if ($ok.Count -gt 0) {
         if ($ShowVersions -and @($UpdatedDetails).Count -gt 0) {

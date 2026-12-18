@@ -28,24 +28,24 @@ Describe 'Simplistic toast presentation' {
         $run = Get-WauConfigDeployerSummaryRunState -Lines (Get-FixtureLines 'updates-success.log')
         $start = Get-WauConfigDeployerSimplisticToastText -Phase start -UpdatingNames $run.UpdatingNames
         $start.ShouldSend | Should -BeTrue
-        $start.Title | Should -Be 'Updating · 5 Applications'
+        $start.Title | Should -Be 'Updating - 5 Applications'
         $start.Message | Should -Be (@('7-Zip', 'Google Chrome', 'Xbox Game Bar', 'Visual Studio Code', 'Mozilla Firefox') -join [Environment]::NewLine)
         $finish = Get-WauConfigDeployerSimplisticToastText -Phase finish -UpdatedNames $run.UpdatedNames -FailedNames $run.FailedNames
-        $finish.Title | Should -Be 'Updated · 5 Applications'
+        $finish.Title | Should -Be 'Updated - 5 Applications'
         $finish.Message | Should -Be (@('7-Zip', 'Google Chrome', 'Xbox Game Bar', 'Visual Studio Code', 'Mozilla Firefox') -join [Environment]::NewLine)
     }
 
     It 'uses singular Application for one app' {
         $start = Get-WauConfigDeployerSimplisticToastText -Phase start -UpdatingNames @('WinRAR')
-        $start.Title | Should -Be 'Updating · 1 Application'
+        $start.Title | Should -Be 'Updating - 1 Application'
         $finish = Get-WauConfigDeployerSimplisticToastText -Phase finish -UpdatedNames @('WinRAR')
-        $finish.Title | Should -Be 'Updated · 1 Application'
+        $finish.Title | Should -Be 'Updated - 1 Application'
     }
 
     It 'formats Simplistic partial failure titles' {
         $run = Get-WauConfigDeployerSummaryRunState -Lines (Get-FixtureLines 'updates-partial.log')
         $finish = Get-WauConfigDeployerSimplisticToastText -Phase finish -UpdatedNames $run.UpdatedNames -FailedNames $run.FailedNames
-        $finish.Title | Should -Be 'Updated · 4 of 5 Applications'
+        $finish.Title | Should -Be 'Updated - 4 of 5 Applications'
         $finish.Message | Should -Match 'Failed:'
         $finish.Message | Should -Match 'Mozilla Firefox'
     }
@@ -74,7 +74,7 @@ Describe 'Simplistic toast presentation' {
             $env:ProgramData = $dir
             Write-WauConfigDeployerPresentation -Style simplistic -ShowVersions:$false
             $text = Get-WauConfigDeployerPresentedToastText -Phase start -UpdatingNames @('7-Zip', 'WinRAR')
-            $text.Title | Should -Be 'Updating · 2 Applications'
+            $text.Title | Should -Be 'Updating - 2 Applications'
             $text.Message | Should -Be (@('7-Zip', 'WinRAR') -join [Environment]::NewLine)
         }
         finally {
@@ -119,11 +119,21 @@ Describe 'Simplistic package wiring' {
         $text | Should -Not -Match 'Get-WauConfigDeployerSummaryToastText -Phase'
     }
 
-    It 'packageVersion is 0.1.27 and sample configVersion is 27' {
+    It 'packageVersion is 0.1.28 and sample configVersion is 28' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.27'
+        [string]$ver.packageVersion | Should -Be '0.1.28'
         $cfg = Get-Content -LiteralPath (Join-Path $script:Root 'config/config.json') -Raw | ConvertFrom-Json
-        [int]$cfg.configVersion | Should -Be 27
+        [int]$cfg.configVersion | Should -Be 28
         [bool]$cfg.simplisticShowVersions | Should -BeFalse
+    }
+
+    It 'Simplistic titles stay ASCII-only (no UTF-8 middle-dot mojibake)' {
+        $start = Get-WauConfigDeployerSimplisticToastText -Phase start -UpdatingNames @('7-Zip')
+        $finish = Get-WauConfigDeployerSimplisticToastText -Phase finish -UpdatedNames @('7-Zip') -FailedNames @('WinRAR')
+        foreach ($title in @($start.Title, $finish.Title)) {
+            $title | Should -Match '^[ -~]+$'
+            $title | Should -Not -Match [char]0x00B7
+            $title | Should -Not -Match 'Â'
+        }
     }
 }

@@ -12,14 +12,14 @@ Describe 'Layer stamp helpers' {
         New-Item -ItemType Directory -Path $dir | Out-Null
         try {
             $path = Join-Path $dir 'layers.json'
-            Write-WauConfigDeployerLayerStamp -Layer core -PackageVersion '0.1.27' -Path $path
-            Write-WauConfigDeployerLayerStamp -Layer toastMod -PackageVersion '0.1.27' -Path $path
-            Write-WauConfigDeployerLayerStamp -Layer simplistic -PackageVersion '0.1.27' -Path $path
+            Write-WauConfigDeployerLayerStamp -Layer core -PackageVersion '0.1.28' -Path $path
+            Write-WauConfigDeployerLayerStamp -Layer toastMod -PackageVersion '0.1.28' -Path $path
+            Write-WauConfigDeployerLayerStamp -Layer simplistic -PackageVersion '0.1.28' -Path $path
             $got = Read-WauConfigDeployerLayers -Path $path
-            [string]$got.core | Should -Be '0.1.27'
+            [string]$got.core | Should -Be '0.1.28'
             $got.uninstallAddon | Should -BeNullOrEmpty
-            [string]$got.toastMod | Should -Be '0.1.27'
-            [string]$got.simplistic | Should -Be '0.1.27'
+            [string]$got.toastMod | Should -Be '0.1.28'
+            [string]$got.simplistic | Should -Be '0.1.28'
             [string]$got.updatedUtc | Should -Match '^\d{4}-'
         }
         finally {
@@ -135,9 +135,9 @@ Describe 'Composition Deploy scripts' {
         $idxInstallFallback | Should -BeGreaterThan $idxDeploy
     }
 
-    It 'packageVersion is 0.1.27' {
+    It 'packageVersion is 0.1.28' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.27'
+        [string]$ver.packageVersion | Should -Be '0.1.28'
     }
 
     It 'Deploy-Simplistic exists and Apply Simplistic is optional' {
