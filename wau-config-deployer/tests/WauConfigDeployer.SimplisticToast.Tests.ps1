@@ -186,9 +186,9 @@ Describe 'Simplistic package wiring' {
         $mod | Should -Match 'presentation\.json'
     }
 
-    It 'packageVersion is 0.1.36 and sample configVersion is 35' {
+    It 'packageVersion is 0.1.37 and sample configVersion is 35' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.36'
+        [string]$ver.packageVersion | Should -Be '0.1.37'
         $cfg = Get-Content -LiteralPath (Join-Path $script:Root 'config/config.json') -Raw | ConvertFrom-Json
         [int]$cfg.configVersion | Should -Be 35
         [bool]$cfg.simplisticShowVersions | Should -BeFalse
@@ -212,14 +212,16 @@ Describe 'Simplistic package wiring' {
         }
     }
 
-    It 'removal notify path uses Simplistic outcome helper and layers check' {
+    It 'removal notify path uses Simplistic outcome helper and always NoIcon' {
         $notify = Get-Content -LiteralPath (Join-Path $script:Root 'Shared/WauConfigDeployer.Notify.ps1') -Raw
         $notify | Should -Match 'Send-WauConfigDeployerRemovalOutcomeNotify'
         $notify | Should -Match 'Test-WauConfigDeployerSimplisticLayer'
         $notify | Should -Match 'Get-WauConfigDeployerSimplisticRemovalToastText'
-        $notify | Should -Match 'NoIcon'
+        $notify | Should -Match 'NoIcon\s*=\s*\$true'
+        $notify | Should -Match 'text-only'
         $silent = Get-Content -LiteralPath (Join-Path $script:Root 'Shared/WauConfigDeployer.SilentUninstall.ps1') -Raw
         $silent | Should -Match 'Send-WauConfigDeployerRemovalOutcomeNotify'
+        $silent | Should -Match 'Send-WauConfigDeployerRemovalNotify[^\r\n]*-NoIcon'
         $remove = Get-Content -LiteralPath (Join-Path $script:Root 'scripts/Remove-UnwantedApps.ps1') -Raw
         $remove | Should -Match 'WauConfigDeployer\.Layers\.ps1'
         $remove | Should -Match 'WauConfigDeployer\.SimplisticToast\.ps1'

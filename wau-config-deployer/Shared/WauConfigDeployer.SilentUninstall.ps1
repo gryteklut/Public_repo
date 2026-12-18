@@ -1399,7 +1399,7 @@ function Invoke-WauConfigDeployerRemovalEntry {
                 }
                 else {
                     $msg = $(if ($removed) { $notify.MessageAfter } else { $notify.MessageFail })
-                    $n2 = Send-WauConfigDeployerRemovalNotify -Title $notify.Title -Message $msg -MessageType $kind -TimeoutSeconds 5
+                    $n2 = Send-WauConfigDeployerRemovalNotify -Title $notify.Title -Message $msg -MessageType $kind -TimeoutSeconds 5 -NoIcon
                 }
                 $NotifiedProducts[$noticeKey] = $true
                 $notified = $true

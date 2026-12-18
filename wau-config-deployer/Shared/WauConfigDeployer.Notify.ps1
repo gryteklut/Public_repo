@@ -6,8 +6,9 @@
   Microsoft* and Windows* package ids stay silent. Absent apps are skipped with no toast.
 .DESCRIPTION
   Prefer WAU's Winget-AutoUpdate-Notify task + config\notif.xml (same path as Start-NotifTask).
-  When the Simplistic layer is stamped in layers.json, removal outcome toasts use the same
-  Software update / static progress / NoIcon layout as WAU update summaries.
+  Removal outcome toasts are always text-only (-NoIcon: no status glyph / appLogoOverride).
+  When the Simplistic layer is stamped in layers.json, removal also uses the Software update /
+  static progress layout (same as WAU update summaries).
   Fallback: one-shot scheduled task in the interactive user session, then msg.exe.
   Never throws to the caller; timeouts and missing sessions are silent no-ops.
 #>
@@ -438,7 +439,7 @@ function Send-WauConfigDeployerRemovalNotify {
 function Send-WauConfigDeployerRemovalOutcomeNotify {
     <#
     .SYNOPSIS
-      Removal success/fail toast: Simplistic progress + NoIcon when that layer is stamped; else classic.
+      Removal success/fail toast: always text-only (-NoIcon). Simplistic adds progress layout when stamped.
     #>
     param(
         [Parameter(Mandatory)]$NotifySettings,
@@ -449,11 +450,13 @@ function Send-WauConfigDeployerRemovalOutcomeNotify {
         $msg = if ($Removed) { [string]$NotifySettings.MessageAfter } else { [string]$NotifySettings.MessageFail }
         $kind = if ($Removed) { 'success' } else { 'error' }
         $title = [string]$NotifySettings.Title
+        # Preference: removal toasts are text-only (no status glyph / appLogoOverride).
         $notifyArgs = @{
             Title          = $title
             Message        = $msg
             MessageType    = $kind
             TimeoutSeconds = $TimeoutSeconds
+            NoIcon         = $true
         }
 
         $useSimplistic = $false
@@ -488,10 +491,6 @@ function Send-WauConfigDeployerRemovalOutcomeNotify {
                     NoIcon         = $true
                     Progress       = $text.Progress
                 }
-            }
-            else {
-                # Layer stamped but formatter missing — still omit status glyphs.
-                $notifyArgs['NoIcon'] = $true
             }
         }
 

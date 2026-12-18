@@ -5,7 +5,8 @@
   removal_list.json is the only uninstall source.
 .DESCRIPTION
   Silent uninstall with an optional English user toast for success or failure.
-  With Simplistic installed (layers.json), removal toasts use Software update / progress / NoIcon.
+  Removal toasts are always text-only (NoIcon). With Simplistic installed (layers.json),
+  they also use Software update / progress layout.
   Package ids that start with Microsoft or Windows stay silent. Other apps toast on both outcomes.
   Skips silently when the app is already gone (ARP, winget list including MSIX, and Appx).
   Resolves winget.exe from the App Installer package so the SYSTEM task does not need a user alias.
