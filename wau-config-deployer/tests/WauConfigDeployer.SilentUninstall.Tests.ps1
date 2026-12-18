@@ -3,6 +3,8 @@
 
 BeforeAll {
     $root = Split-Path -Parent $PSScriptRoot
+    . (Join-Path $root 'Shared/WauConfigDeployer.Layers.ps1')
+    . (Join-Path $root 'Shared/WauConfigDeployer.SimplisticToast.ps1')
     . (Join-Path $root 'Shared/WauConfigDeployer.SilentUninstall.ps1')
     . (Join-Path $root 'Shared/WauConfigDeployer.Notify.ps1')
     $script:Root = $root
@@ -422,5 +424,74 @@ Describe 'Remove-UnwantedApps skip and toast policy' {
         $script | Should -Match ([regex]::Escape("<text>A&amp;B's App</text>"))
         $script | Should -Not -Match "A&B''s App"
         $script | Should -Not -Match ([regex]::Escape("<text>A&B's App</text>"))
+    }
+
+    It 'uses Simplistic NoIcon progress toast when simplistic layer is stamped' {
+        $dir = Join-Path ([IO.Path]::GetTempPath()) ('wau-rem-simp-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path (Join-Path $dir 'WauConfigDeployer') -Force | Out-Null
+        $prevProgramData = $env:ProgramData
+        $script:LastRemovalArgs = $null
+        try {
+            $env:ProgramData = $dir
+            Write-WauConfigDeployerLayerStamp -Layer simplistic -PackageVersion '0.1.35' -Path (Join-Path $dir 'WauConfigDeployer\layers.json')
+            Mock Send-WauConfigDeployerRemovalNotify {
+                $script:LastRemovalArgs = @{
+                    Title       = $Title
+                    Message     = $Message
+                    MessageType = $MessageType
+                    NoIcon      = [bool]$NoIcon
+                    Progress    = $Progress
+                }
+                [pscustomobject]@{ Method = 'mock'; Ok = $true }
+            }
+            $settings = Get-WauConfigDeployerRemovalNotifySettings -Config @{ removalNotify = @{ enabled = $true } } `
+                -AppEntry @{ notify = $true } -AppDisplayName '7-Zip' -AppId '7zip.7zip'
+            $null = Send-WauConfigDeployerRemovalOutcomeNotify -NotifySettings $settings -Removed:$true -TimeoutSeconds 1
+            $script:LastRemovalArgs.Title | Should -Be 'Software update'
+            $script:LastRemovalArgs.NoIcon | Should -BeTrue
+            $script:LastRemovalArgs.Progress.Status | Should -Be 'Removed'
+            $script:LastRemovalArgs.Progress.Title | Should -Be '7-Zip'
+            $script:LastRemovalArgs.Progress.ValueStringOverride | Should -Be 'Removed from your computer'
+            $script:LastRemovalArgs.MessageType | Should -Be 'info'
+        }
+        finally {
+            if ($null -eq $prevProgramData) { Remove-Item Env:\ProgramData -ErrorAction SilentlyContinue }
+            else { $env:ProgramData = $prevProgramData }
+            Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'keeps classic removal toast args when simplistic layer is absent' {
+        $dir = Join-Path ([IO.Path]::GetTempPath()) ('wau-rem-classic-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path (Join-Path $dir 'WauConfigDeployer') -Force | Out-Null
+        $prevProgramData = $env:ProgramData
+        $script:LastRemovalArgs = $null
+        try {
+            $env:ProgramData = $dir
+            Write-WauConfigDeployerLayerStamp -Layer core -PackageVersion '0.1.35' -Path (Join-Path $dir 'WauConfigDeployer\layers.json')
+            Mock Send-WauConfigDeployerRemovalNotify {
+                $script:LastRemovalArgs = @{
+                    Title       = $Title
+                    Message     = $Message
+                    MessageType = $MessageType
+                    NoIcon      = [bool]$NoIcon
+                    Progress    = $Progress
+                }
+                [pscustomobject]@{ Method = 'mock'; Ok = $true }
+            }
+            $settings = Get-WauConfigDeployerRemovalNotifySettings -Config @{ removalNotify = @{ enabled = $true } } `
+                -AppEntry @{ notify = $true } -AppDisplayName '7-Zip' -AppId '7zip.7zip'
+            $null = Send-WauConfigDeployerRemovalOutcomeNotify -NotifySettings $settings -Removed:$true -TimeoutSeconds 1
+            $script:LastRemovalArgs.Title | Should -Be '7-Zip'
+            $script:LastRemovalArgs.Message | Should -Be 'Removed from your computer'
+            $script:LastRemovalArgs.MessageType | Should -Be 'success'
+            $script:LastRemovalArgs.NoIcon | Should -BeFalse
+            $script:LastRemovalArgs.Progress | Should -BeNullOrEmpty
+        }
+        finally {
+            if ($null -eq $prevProgramData) { Remove-Item Env:\ProgramData -ErrorAction SilentlyContinue }
+            else { $env:ProgramData = $prevProgramData }
+            Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
+        }
     }
 }

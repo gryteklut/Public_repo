@@ -46,7 +46,7 @@ Describe 'WauConfigDeployer config parse' {
         @($cfg.excludedApps) | Should -Not -Contain 'RARLab.WinRAR'
         $cfg.updateMode | Should -Be 'all'
         $cfg.paused | Should -BeFalse
-        [int]$cfg.configVersion | Should -Be 34
+        [int]$cfg.configVersion | Should -Be 35
         $cfg.notificationLevel | Should -Be 'SuccessOnly'
         [bool]$cfg.simplisticShowVersions | Should -BeFalse
         $cfg.ContainsKey('removeApps') | Should -BeFalse
@@ -152,9 +152,9 @@ Describe 'WauConfigDeployer config parse' {
         $removalIds | Should -Contain 'RARLab.WinRAR'
     }
 
-    It 'sample packageVersion is 0.1.34' {
+    It 'sample packageVersion is 0.1.35' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.34'
+        [string]$ver.packageVersion | Should -Be '0.1.35'
     }
 }
 
