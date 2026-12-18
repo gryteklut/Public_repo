@@ -198,21 +198,21 @@ Describe 'Summary toast package wiring' {
         [string]$cfg.notificationLevel | Should -Be 'SuccessOnly'
         [int]$cfg.configVersion | Should -Be 26
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.25'
+        [string]$ver.packageVersion | Should -Be '0.1.26'
     }
 
-    It 'Apply Notifications layer writes WAU_NotificationLevel and installs summary mods' {
+    It 'Apply Toast Mod writes WAU_NotificationLevel and installs summary mods' {
         $text = Get-Content -LiteralPath (Join-Path $script:Root 'scripts/Apply-WauConfigDeployer.ps1') -Raw
         $text | Should -Match 'Set-WauConfigDeployerNotificationLevelRegistry'
         $text | Should -Match 'Install-WauConfigDeployerSummaryMods'
         $text | Should -Match 'Watch-WauSummaryToast\.ps1'
         $text | Should -Match 'WauConfigDeployer\.SummaryToast\.ps1'
-        $text | Should -Match "'Notifications'"
-        $deploy = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-Notifications.ps1') -Raw
-        $deploy | Should -Match "-Layer', 'Notifications'"
+        $text | Should -Match "'ToastMod'"
+        $deploy = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-ToastMod.ps1') -Raw
+        $deploy | Should -Match "-Layer', 'ToastMod'"
     }
 
-    It 'Remove-UnwantedApps keeps removal notify wiring without notifications-layer re-apply' {
+    It 'Remove-UnwantedApps keeps removal notify wiring without Toast Mod re-apply' {
         $text = Get-Content -LiteralPath (Join-Path $script:Root 'scripts/Remove-UnwantedApps.ps1') -Raw
         $text | Should -Not -Match 'Set-WauConfigDeployerNotificationLevelRegistry'
         $text | Should -Not -Match 'Install-WauConfigDeployerSummaryMods'

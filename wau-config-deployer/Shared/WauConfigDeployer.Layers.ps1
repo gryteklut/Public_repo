@@ -3,8 +3,9 @@
 .SYNOPSIS
   Layer stamps and child-script runner for WAU Config Deployer composition.
 .DESCRIPTION
-  Tracks which logical layers (core, uninstall, notifications) are present under
-  ProgramData\WauConfigDeployer\layers.json. Used by Apply and Deploy-*.ps1.
+  Tracks which logical layers are present under ProgramData\WauConfigDeployer\layers.json:
+  core (Core with settings), toastMod (Toast Mod), uninstallAddon (Uninstall addon).
+  Used by Apply and Deploy-*.ps1.
 #>
 
 function Get-WauConfigDeployerLayersPath {
@@ -19,10 +20,10 @@ function Read-WauConfigDeployerLayers {
     param([string]$Path = '')
     if ([string]::IsNullOrWhiteSpace($Path)) { $Path = Get-WauConfigDeployerLayersPath }
     $empty = [ordered]@{
-        core           = $null
-        uninstall      = $null
-        notifications  = $null
-        updatedUtc     = $null
+        core            = $null
+        toastMod        = $null
+        uninstallAddon  = $null
+        updatedUtc      = $null
     }
     if (-not (Test-Path -LiteralPath $Path)) {
         return [pscustomobject]$empty
@@ -40,10 +41,25 @@ function Read-WauConfigDeployerLayers {
                 $updatedUtc = [string]$obj.updatedUtc
             }
         }
+        # Prefer new stamp keys; accept PR #61 preview keys (notifications / uninstall) when present.
+        $toastMod = $null
+        if ($obj.PSObject.Properties['toastMod'] -and $null -ne $obj.toastMod) {
+            $toastMod = $obj.toastMod
+        }
+        elseif ($obj.PSObject.Properties['notifications'] -and $null -ne $obj.notifications) {
+            $toastMod = $obj.notifications
+        }
+        $uninstallAddon = $null
+        if ($obj.PSObject.Properties['uninstallAddon'] -and $null -ne $obj.uninstallAddon) {
+            $uninstallAddon = $obj.uninstallAddon
+        }
+        elseif ($obj.PSObject.Properties['uninstall'] -and $null -ne $obj.uninstall) {
+            $uninstallAddon = $obj.uninstall
+        }
         return [pscustomobject]@{
             core           = $(if ($obj.PSObject.Properties['core']) { $obj.core } else { $null })
-            uninstall      = $(if ($obj.PSObject.Properties['uninstall']) { $obj.uninstall } else { $null })
-            notifications  = $(if ($obj.PSObject.Properties['notifications']) { $obj.notifications } else { $null })
+            toastMod       = $toastMod
+            uninstallAddon = $uninstallAddon
             updatedUtc     = $updatedUtc
         }
     }
@@ -56,7 +72,7 @@ function Write-WauConfigDeployerLayerStamp {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
-        [ValidateSet('core', 'uninstall', 'notifications')]
+        [ValidateSet('core', 'toastMod', 'uninstallAddon')]
         [string]$Layer,
         [Parameter(Mandatory)]
         [string]$PackageVersion,
@@ -71,8 +87,8 @@ function Write-WauConfigDeployerLayerStamp {
     $current = Read-WauConfigDeployerLayers -Path $Path
     $map = [ordered]@{
         core           = $current.core
-        uninstall      = $current.uninstall
-        notifications  = $current.notifications
+        toastMod       = $current.toastMod
+        uninstallAddon = $current.uninstallAddon
         updatedUtc     = [DateTime]::UtcNow.ToString('o')
     }
     $map[$Layer] = $PackageVersion

@@ -1,9 +1,9 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Deploy the uninstall layer: ProgramData removal scripts + register the uninstall scheduled task.
+  Deploy Uninstall addon: ProgramData removal scripts + register the uninstall scheduled task.
 .DESCRIPTION
-  Idempotent. Does not install the WAU MSI, toast mods, or change WAU notification level.
+  Idempotent. Does not install the WAU MSI, Toast Mod, or change WAU notification level.
   Registers the scheduled task only; does not run uninstalls in this script.
   Run elevated / SYSTEM.
 #>
@@ -18,16 +18,16 @@ try {
     $id = [Security.Principal.WindowsIdentity]::GetCurrent()
     $principal = New-Object Security.Principal.WindowsPrincipal($id)
     if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-        throw 'Deploy-Uninstall.ps1 must run elevated (Administrator / SYSTEM).'
+        throw 'Deploy-UninstallAddon.ps1 must run elevated (Administrator / SYSTEM).'
     }
 
     . (Join-Path $PackageRoot 'Shared\WauConfigDeployer.Paths.ps1')
     . (Join-Path $PackageRoot 'Shared\WauConfigDeployer.Layers.ps1')
 
     $root = Resolve-WauConfigDeployerPackageRoot -PackageRoot $PackageRoot -ScriptRoot $PSScriptRoot
-    Invoke-WauConfigDeployerChildScript -ScriptPath (Join-Path $root 'scripts\Apply-WauConfigDeployer.ps1') -PackageRoot $root -ExtraArgs @('-Layer', 'Uninstall') -LogLabel 'Apply Uninstall'
+    Invoke-WauConfigDeployerChildScript -ScriptPath (Join-Path $root 'scripts\Apply-WauConfigDeployer.ps1') -PackageRoot $root -ExtraArgs @('-Layer', 'UninstallAddon') -LogLabel 'Apply Uninstall addon'
     Invoke-WauConfigDeployerChildScript -ScriptPath (Join-Path $root 'scripts\Register-RemovalTask.ps1') -PackageRoot $root -LogLabel 'Register-RemovalTask.ps1'
-    Write-WauConfigDeployerLog 'Deploy-Uninstall finished'
+    Write-WauConfigDeployerLog 'Deploy-UninstallAddon finished'
     exit 0
 }
 catch {

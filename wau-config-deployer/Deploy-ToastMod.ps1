@@ -1,10 +1,10 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Deploy the notifications layer: summary-toast mods, toast icons, SuccessOnly stock toast policy.
+  Deploy Toast Mod: summary-toast mods, toast icons, SuccessOnly stock toast policy.
 .DESCRIPTION
   Idempotent. Requires stock WAU already installed (Deploy-Core first). Does not touch the
-  uninstall list or uninstall scheduled task. Run elevated / SYSTEM.
+  Uninstall addon list or scheduled task. Run elevated / SYSTEM.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
@@ -17,7 +17,7 @@ try {
     $id = [Security.Principal.WindowsIdentity]::GetCurrent()
     $principal = New-Object Security.Principal.WindowsPrincipal($id)
     if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-        throw 'Deploy-Notifications.ps1 must run elevated (Administrator / SYSTEM).'
+        throw 'Deploy-ToastMod.ps1 must run elevated (Administrator / SYSTEM).'
     }
 
     . (Join-Path $PackageRoot 'Shared\WauConfigDeployer.Paths.ps1')
@@ -30,8 +30,8 @@ try {
         throw "Stock WAU is not installed under $wauDir. Run Deploy-Core.ps1 first."
     }
 
-    Invoke-WauConfigDeployerChildScript -ScriptPath (Join-Path $root 'scripts\Apply-WauConfigDeployer.ps1') -PackageRoot $root -ExtraArgs @('-Layer', 'Notifications') -LogLabel 'Apply Notifications'
-    Write-WauConfigDeployerLog 'Deploy-Notifications finished'
+    Invoke-WauConfigDeployerChildScript -ScriptPath (Join-Path $root 'scripts\Apply-WauConfigDeployer.ps1') -PackageRoot $root -ExtraArgs @('-Layer', 'ToastMod') -LogLabel 'Apply Toast Mod'
+    Write-WauConfigDeployerLog 'Deploy-ToastMod finished'
     exit 0
 }
 catch {

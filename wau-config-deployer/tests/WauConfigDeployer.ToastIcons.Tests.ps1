@@ -89,17 +89,17 @@ Describe 'Install-WauConfigDeployerToastIcons' {
         }
     }
 
-    It 'Apply Notifications layer persists toast icons and copies the Shared helper' {
+    It 'Apply Toast Mod persists toast icons and copies the Shared helper' {
         $text = Get-Content -LiteralPath (Join-Path $script:Root 'scripts/Apply-WauConfigDeployer.ps1') -Raw
         $text | Should -Match 'WauConfigDeployer\.ToastIcons\.ps1'
         $text | Should -Match 'toast-icons'
         $text | Should -Match 'Install-WauConfigDeployerToastIcons'
-        $text | Should -Match "'Notifications'"
+        $text | Should -Match "'ToastMod'"
     }
 
-    It 'Deploy-Notifications restores toast icons; Remove-UnwantedApps does not' {
-        $deploy = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-Notifications.ps1') -Raw
-        $deploy | Should -Match "-Layer', 'Notifications'"
+    It 'Deploy-ToastMod restores toast icons; Remove-UnwantedApps does not' {
+        $deploy = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-ToastMod.ps1') -Raw
+        $deploy | Should -Match "-Layer', 'ToastMod'"
         $text = Get-Content -LiteralPath (Join-Path $script:Root 'scripts/Remove-UnwantedApps.ps1') -Raw
         $text | Should -Not -Match 'Install-WauConfigDeployerToastIcons'
         $text | Should -Not -Match 'WauConfigDeployer\.ToastIcons\.ps1'

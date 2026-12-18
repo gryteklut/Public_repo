@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  WAU pre-mod: apply notifications-layer toast policy and start the summary-toast watcher.
+  WAU pre-mod: apply Toast Mod toast policy and start the summary-toast watcher.
 .DESCRIPTION
   Official WAU hook. Runs as SYSTEM before upgrades. A non-zero exit re-runs WAU.
   Re-asserts WAU_NotificationLevel from ProgramData config (sample SuccessOnly).

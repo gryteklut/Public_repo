@@ -13,7 +13,7 @@
   After removal, WAU excluded_apps.txt is rewritten from excludedApps and seriesMaps only.
   Re-syncs WAU patch weekday and logon registry from config.json (covers WAU self-update reset).
   Does not install summary-toast mods, toast icons, or change WAU_NotificationLevel
-  (notifications layer / Deploy-Notifications owns those).
+  (Toast Mod / Deploy-ToastMod owns those).
   Removal-list IDs are not added to the WAU blocklist, so stock WAU can still update those
   apps until this task uninstalls them.
 .NOTES

@@ -119,7 +119,7 @@ function Read-WauConfigDeployerConfig {
         $config['paused'] = ($config['paused'] -in @($true, 1, 'true', 'True'))
     }
     if (-not $config.ContainsKey('notificationLevel') -or [string]::IsNullOrWhiteSpace([string]$config['notificationLevel'])) {
-        # Notifications-layer default: SuccessOnly (not Full / not None) to limit helpdesk noise.
+        # Toast Mod default: SuccessOnly (not Full / not None) to limit helpdesk noise.
         $config['notificationLevel'] = 'SuccessOnly'
     }
     return $config

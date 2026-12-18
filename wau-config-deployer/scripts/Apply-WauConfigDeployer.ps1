@@ -4,9 +4,9 @@
   Apply one or more WAU Config Deployer layers onto an existing stock WAU install.
 .DESCRIPTION
   Layers (pass -Layer):
-    Core          — lists, pins, schedule, pause, self-update. No removal task, no toast mods.
-    Uninstall     — ProgramData removal scripts + removal_list.json. Does not register or run removal.
-    Notifications — summary-toast mods, toast-icons overlay, WAU_NotificationLevel (sample SuccessOnly).
+    Core           — Core with settings: lists, pins, schedule, pause, self-update. No Uninstall addon, no Toast Mod.
+    ToastMod       — Toast Mod: summary-toast mods, toast-icons overlay, WAU_NotificationLevel (sample SuccessOnly).
+    UninstallAddon — Uninstall addon: ProgramData removal scripts + removal_list.json. Does not register or run removal.
 
   Default is Core only. Composition entrypoints (Deploy-*.ps1) select layers.
   Re-running one layer refreshes only that layer.
@@ -17,7 +17,7 @@
 param(
     [string]$PackageRoot = '',
     [string]$WauInstallDir = '',
-    [ValidateSet('Core', 'Uninstall', 'Notifications')]
+    [ValidateSet('Core', 'ToastMod', 'UninstallAddon')]
     [string[]]$Layer = @('Core')
 )
 
@@ -71,7 +71,7 @@ function Set-WauConfigDeployerPausedState {
 
 function Get-WauConfigDeployerOrderedLayers {
     param([string[]]$Requested)
-    $order = @('Core', 'Uninstall', 'Notifications')
+    $order = @('Core', 'ToastMod', 'UninstallAddon')
     $seen = @{}
     $out = New-Object System.Collections.Generic.List[string]
     foreach ($name in $order) {
@@ -93,11 +93,11 @@ try {
     . (Join-Path $hintRoot 'Shared\WauConfigDeployer.Layers.ps1')
 
     $layers = @(Get-WauConfigDeployerOrderedLayers -Requested $Layer)
-    if ($layers.Count -eq 0) { throw 'No Apply layers requested. Pass -Layer Core, Uninstall, and/or Notifications.' }
+    if ($layers.Count -eq 0) { throw 'No Apply layers requested. Pass -Layer Core, ToastMod, and/or UninstallAddon.' }
 
     $needWauTasks = ($layers -contains 'Core')
-    $needSummary = ($layers -contains 'Notifications')
-    $needToastIcons = ($layers -contains 'Notifications')
+    $needSummary = ($layers -contains 'ToastMod')
+    $needToastIcons = ($layers -contains 'ToastMod')
     if ($needWauTasks) {
         . (Join-Path $hintRoot 'Shared\WauConfigDeployer.WauTasks.ps1')
     }
@@ -133,9 +133,9 @@ try {
     }
 
     $removalSrc = Join-Path $root 'config\removal_list.json'
-    if ($layers -contains 'Uninstall') {
+    if ($layers -contains 'UninstallAddon') {
         if (-not (Test-Path -LiteralPath $removalSrc)) {
-            Write-WauConfigDeployerLog 'removal_list.json missing; Uninstall layer requires it' -Level 'ERROR' -LogPath $logPath
+            Write-WauConfigDeployerLog 'removal_list.json missing; Uninstall addon requires it' -Level 'ERROR' -LogPath $logPath
             exit 2
         }
         $removal = Read-WauConfigDeployerJsonFile -Path $removalSrc
@@ -147,7 +147,7 @@ try {
     }
 
     $wauDir = $null
-    if ($layers -contains 'Core' -or $layers -contains 'Notifications') {
+    if ($layers -contains 'Core' -or $layers -contains 'ToastMod') {
         $wauDir = if ($WauInstallDir) { $WauInstallDir } else { Resolve-WauConfigDeployerWauInstallDir -Preferred $paths.WauInstallDir }
         if (-not (Test-WauConfigDeployerWauInstallDir -Path $wauDir)) {
             throw "Stock WAU is not installed (winget-upgrade.ps1 missing under $wauDir). Run Deploy-Core.ps1 / Install-StockWau.ps1 first."
@@ -210,7 +210,7 @@ try {
                 Write-WauConfigDeployerLayerStamp -Layer core -PackageVersion $packageVersion -LogPath $logPath
                 Write-WauConfigDeployerLog 'Core layer applied' -Level 'INFO' -LogPath $logPath
             }
-            'Uninstall' {
+            'UninstallAddon' {
                 Remove-Item -LiteralPath $paths.RemovalListPath -Force -ErrorAction SilentlyContinue
                 Copy-Item -LiteralPath $removalSrc -Destination $paths.RemovalListPath
 
@@ -239,10 +239,10 @@ try {
                     Copy-Item -LiteralPath $cfgSrc -Destination $paths.ConfigPath
                 }
 
-                Write-WauConfigDeployerLayerStamp -Layer uninstall -PackageVersion $packageVersion -LogPath $logPath
-                Write-WauConfigDeployerLog 'Uninstall layer applied (task not registered; use Deploy-Uninstall or Register-RemovalTask)' -Level 'INFO' -LogPath $logPath
+                Write-WauConfigDeployerLayerStamp -Layer uninstallAddon -PackageVersion $packageVersion -LogPath $logPath
+                Write-WauConfigDeployerLog 'Uninstall addon applied (task not registered; use Deploy-UninstallAddon or Register-RemovalTask)' -Level 'INFO' -LogPath $logPath
             }
-            'Notifications' {
+            'ToastMod' {
                 if (-not (Test-Path -LiteralPath $paths.SharedDirectory)) {
                     New-WauConfigDeployerSecureDirectory -Path $paths.SharedDirectory
                 }
@@ -282,8 +282,8 @@ try {
                 if ([string]::IsNullOrWhiteSpace($notifyLevel)) { $notifyLevel = 'SuccessOnly' }
                 Set-WauConfigDeployerNotificationLevelRegistry -Level $notifyLevel -LogPath $logPath
 
-                Write-WauConfigDeployerLayerStamp -Layer notifications -PackageVersion $packageVersion -LogPath $logPath
-                Write-WauConfigDeployerLog 'Notifications layer applied' -Level 'INFO' -LogPath $logPath
+                Write-WauConfigDeployerLayerStamp -Layer toastMod -PackageVersion $packageVersion -LogPath $logPath
+                Write-WauConfigDeployerLog 'Toast Mod applied' -Level 'INFO' -LogPath $logPath
             }
         }
     }

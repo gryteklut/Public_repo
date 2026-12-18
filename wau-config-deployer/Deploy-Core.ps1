@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Deploy the core layer: stock WAU MSI + lists/pins/schedule (no uninstall, no summary toasts).
+  Deploy Core with settings: stock WAU MSI + lists/pins/schedule (no Uninstall addon, no Toast Mod).
 .DESCRIPTION
   Idempotent. Does not register or run the uninstall task. Does not install summary-toast mods
   or change stock WAU notification level. Run elevated / SYSTEM.
@@ -25,7 +25,7 @@ try {
 
     $root = Resolve-WauConfigDeployerPackageRoot -PackageRoot $PackageRoot -ScriptRoot $PSScriptRoot
     Invoke-WauConfigDeployerChildScript -ScriptPath (Join-Path $root 'scripts\Install-StockWau.ps1') -PackageRoot $root -LogLabel 'Install-StockWau.ps1'
-    Invoke-WauConfigDeployerChildScript -ScriptPath (Join-Path $root 'scripts\Apply-WauConfigDeployer.ps1') -PackageRoot $root -ExtraArgs @('-Layer', 'Core') -LogLabel 'Apply Core'
+    Invoke-WauConfigDeployerChildScript -ScriptPath (Join-Path $root 'scripts\Apply-WauConfigDeployer.ps1') -PackageRoot $root -ExtraArgs @('-Layer', 'Core') -LogLabel 'Apply Core with settings'
     Write-WauConfigDeployerLog 'Deploy-Core finished'
     exit 0
 }

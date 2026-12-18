@@ -15,8 +15,8 @@
 param(
     [string]$PackageRoot = '',
     [switch]$SkipWauInstall,
-    # When set, MSI NOTIFICATIONLEVEL follows config (sample SuccessOnly). Core-only installs omit this so stock toasts stay Full.
-    [switch]$MuteNotifications
+    # When set (Toast Mod path), MSI NOTIFICATIONLEVEL follows config (sample SuccessOnly). Core-only installs omit this so stock toasts stay Full.
+    [switch]$ToastMod
 )
 
 $ErrorActionPreference = 'Stop'
@@ -29,7 +29,7 @@ if ($env:OS -eq 'Windows_NT' -and [Environment]::Is64BitOperatingSystem -and -no
             $argList += @('-PackageRoot', $PackageRoot)
         }
         if ($SkipWauInstall.IsPresent) { $argList += '-SkipWauInstall' }
-        if ($MuteNotifications.IsPresent) { $argList += '-MuteNotifications' }
+        if ($ToastMod.IsPresent) { $argList += '-ToastMod' }
         foreach ($a in $argList) {
             if ($null -eq $a -or ([string]$a).Length -eq 0) {
                 throw 'Sysnative relaunch ArgumentList contained an empty element.'
@@ -100,10 +100,10 @@ try {
             }
 
             $props = Get-WauConfigDeployerMsiPropertyMap -Config $config
-            if (-not $MuteNotifications) {
-                # Core-only: do not mute stock per-app toasts unless the notifications layer is applied.
+            if (-not $ToastMod) {
+                # Core-only: do not apply Toast Mod policy unless -ToastMod is set.
                 $props['NOTIFICATIONLEVEL'] = 'Full'
-                Write-WauConfigDeployerLog 'MSI NOTIFICATIONLEVEL=Full (notifications layer not requested)'
+                Write-WauConfigDeployerLog 'MSI NOTIFICATIONLEVEL=Full (Toast Mod not requested)'
             }
             $msiArgs = @('/i', "`"$msiPath`"", '/qn')
             foreach ($k in $props.Keys) {
