@@ -141,6 +141,47 @@ function Get-WauConfigDeployerSimplisticNameBody {
     return (ConvertTo-WauConfigDeployerNewlineNameList -Names $Names)
 }
 
+function Get-WauConfigDeployerSimplisticRemovalToastText {
+    <#
+    .SYNOPSIS
+      Simplistic progress-style copy for a single removal outcome toast.
+    .DESCRIPTION
+      Same layout as WAU update summaries: top "Software update", mid app name on
+      <progress title>, status Removed/Failed, valueStringOverride = English body.
+      Callers pass -NoIcon into Send-WauConfigDeployerWauToast / RemovalNotify.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$AppName,
+        [Parameter(Mandatory)][bool]$Removed,
+        [string]$MessageAfter = 'Removed from your computer',
+        [string]$MessageFail = 'Could not be removed from your computer'
+    )
+    $name = ([string]$AppName).Trim()
+    if ([string]::IsNullOrWhiteSpace($name)) { $name = 'software' }
+    $nameTitle = Limit-WauConfigDeployerSimplisticNameList -Text $name
+    if ($Removed) {
+        $status = 'Removed'
+        $value = '1'
+        $override = if (-not [string]::IsNullOrWhiteSpace($MessageAfter)) { [string]$MessageAfter } else { 'Removed from your computer' }
+    }
+    else {
+        $status = 'Failed'
+        $value = '0'
+        $override = if (-not [string]::IsNullOrWhiteSpace($MessageFail)) { [string]$MessageFail } else { 'Could not be removed from your computer' }
+    }
+    return [pscustomobject]@{
+        Title      = 'Software update'
+        Message    = ''
+        ShouldSend = $true
+        Progress   = @{
+            Title               = $nameTitle
+            Status              = $status
+            Value               = $value
+            ValueStringOverride = $override
+        }
+    }
+}
+
 function Get-WauConfigDeployerSimplisticToastText {
     param(
         [Parameter(Mandatory)]
