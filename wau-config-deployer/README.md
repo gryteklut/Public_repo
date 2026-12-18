@@ -61,7 +61,7 @@ Sample policy:
 | Script | Purpose |
 |--------|---------|
 | `Deploy-*.ps1` (package root) | Composition entrypoints — prefer these |
-| `scripts/Install-StockWau.ps1` | MSI only (official WAU). Does not Apply or Register. `-ToastMod` only when a composition path also deploys Toast Mod |
+| `scripts/Install-StockWau.ps1` | MSI only (official WAU), then thin winget failsafe (probe / repair App Installer; WAR 1.8 only if register needs it). Does not Apply or Register. `-ToastMod` only when a composition path also deploys Toast Mod |
 | `scripts/Apply-WauConfigDeployer.ps1` | Layer apply (`-Layer Core`, `ToastMod`, `Simplistic`, and/or `UninstallAddon`; default Core). Does not register or run removal |
 | `scripts/Register-RemovalTask.ps1` | Register or remove the Uninstall addon scheduled task |
 | `scripts/Remove-UnwantedApps.ps1` | Silent uninstall from `removal_list.json` only; skip if already gone (ARP/winget/Appx); silent `winget uninstall --id`; winget list name search (all matching IDs, including MSIX); Appx fallback; SYSTEM-safe winget path; English success or failure toast except Microsoft* / Windows* ids. Does not re-apply Toast Mod |
@@ -86,6 +86,8 @@ Toast Mod installs `_WAU-mods.ps1` and `_WAU-mods-postsys.ps1` plus a hidden wat
 Run elevated (SYSTEM or Administrator). Timeout ≥ 1800 s on first install (WAU MSI download). Prefer the package-root `Deploy-*.ps1` scripts.
 
 Intune platform scripts run in 32-bit PowerShell unless **Run script in 64 bit PowerShell host** is enabled. `Bootstrap-WauConfigDeployer.ps1` and `Install-StockWau.ps1` re-launch themselves under 64-bit PowerShell via Sysnative when they detect a 32-bit host on a 64-bit OS.
+
+After stock WAU MSI install (App Installer / winget prereqs), `Install-StockWau.ps1` runs a thin failsafe (`Shared/WauConfigDeployer.Winget.ps1`): probe `winget --version`; on failure re-register or reinstall App Installer; install Windows App Runtime 1.8 quietly only if AppX registration fails for a missing dependency. Bootstrap → `Deploy-All` hits this before Apply / Register continue.
 
 `PackageZipUrl` is the clear operator setting at the top of `scripts/Bootstrap-WauConfigDeployer.ps1`. It is the package zip path or URL. Leave it at the default, or edit it before a local or uploaded run. No `-PackageZipUrl` argument is required when that default is what you want.
 
@@ -192,5 +194,5 @@ Parser and PSScriptAnalyzer are the minimum checks. Pester covers config parse, 
 - WAU self-update is enabled at install (`DISABLEWAUAUTOUPDATE=0`). Core Apply also sets registry `WAU_DisableAutoUpdate=0` on machines that were previously installed with self-update off.
 - After a WAU self-update, the MSI may restore WAU's default Tuesday task. Each run of the scheduled `Remove-UnwantedApps` task re-syncs the WAU weekday trigger and `WAU_UpdatesAtLogon` from `config.json`. Pin files in `mods` and list files are kept by WAU on upgrade. Re-run `Deploy-ToastMod` to restore toast icons after a WAU self-update. WAU Config Deployer files under `ProgramData\WauConfigDeployer` are unaffected.
 - After editing JSON: Core with settings → `Apply -Layer Core` or `Deploy-Core`; Toast Mod → `Deploy-ToastMod`; Simplistic → `Deploy-Simplistic`; Uninstall addon → `Deploy-UninstallAddon`. Change uninstall apps in `removal_list.json` only; `config.json` has no `removeApps` list.
-- Package version **0.1.35** (`version.json`); sample `configVersion` is **35** (`notificationLevel`: `SuccessOnly`; `simplisticShowVersions`: false). Deploy-All / Bootstrap / Deploy-CoreAndToastMod include Simplistic by default.
+- Package version **0.1.36** (`version.json`); sample `configVersion` is **35** (`notificationLevel`: `SuccessOnly`; `simplisticShowVersions`: false). Deploy-All / Bootstrap / Deploy-CoreAndToastMod include Simplistic by default. Thin winget App Installer failsafe after stock WAU MSI.
 - First removal run can be started with `Remove-UnwantedApps.ps1`; the scheduled task repeats it on `removalSchedule`. Re-run `Deploy-UninstallAddon` (or `Register-RemovalTask.ps1`) after changing that schedule. `atLogon`: true registers both the calendar trigger and an at-logon trigger. Weekly Sunday does not roll to Monday; logon is the catch-up if that Sunday run was missed.

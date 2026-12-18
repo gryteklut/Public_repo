@@ -152,9 +152,9 @@ Describe 'WauConfigDeployer config parse' {
         $removalIds | Should -Contain 'RARLab.WinRAR'
     }
 
-    It 'sample packageVersion is 0.1.35' {
+    It 'sample packageVersion is 0.1.36' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.35'
+        [string]$ver.packageVersion | Should -Be '0.1.36'
     }
 }
 

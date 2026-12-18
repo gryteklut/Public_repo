@@ -186,9 +186,9 @@ Describe 'Simplistic package wiring' {
         $mod | Should -Match 'presentation\.json'
     }
 
-    It 'packageVersion is 0.1.35 and sample configVersion is 35' {
+    It 'packageVersion is 0.1.36 and sample configVersion is 35' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.35'
+        [string]$ver.packageVersion | Should -Be '0.1.36'
         $cfg = Get-Content -LiteralPath (Join-Path $script:Root 'config/config.json') -Raw | ConvertFrom-Json
         [int]$cfg.configVersion | Should -Be 35
         [bool]$cfg.simplisticShowVersions | Should -BeFalse
