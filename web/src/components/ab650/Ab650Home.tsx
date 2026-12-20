@@ -55,7 +55,7 @@ function HomeInner() {
           Exam AB-650
         </p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight md:text-4xl">
-          Administering Microsoft 365 and AI Services
+          Microsoft AB 650
         </h1>
         <p className="text-muted-foreground mt-3 max-w-3xl text-base md:text-lg">
           Ten workdays in the module workspace: Udemy map, study resources,

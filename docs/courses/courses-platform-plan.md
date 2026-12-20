@@ -36,7 +36,7 @@ web/src/content/courses/
 **course.yaml**
 ```yaml
 code: AB-650
-title: Administering Microsoft 365 and AI Services
+title: Microsoft AB 650
 subtitle: Ten 60-minute days built on retrieval practice and successive relearning.
 level: Intermediate
 status: live            # live | soon | draft
