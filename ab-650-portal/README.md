@@ -1,6 +1,6 @@
 # AB-650 Study Portal
 
-Course portal for Exam **AB-650: Microsoft AB 650**.
+Course portal for Exam **AB-650: Administering Microsoft 365 and AI Services**.
 
 ## Live site (GitHub Pages)
 
