@@ -35,7 +35,7 @@ export function Home() {
     <div className="page home">
       <header className="hero-panel">
         <p className="eyebrow">Exam AB-650</p>
-        <h1>Administering Microsoft 365 and AI Services</h1>
+        <h1>Microsoft AB 650</h1>
         <p className="lede">
           Ten focused workdays. Each module highlights which Udemy section to
           watch, then expandable study text before control questions. Unlock
