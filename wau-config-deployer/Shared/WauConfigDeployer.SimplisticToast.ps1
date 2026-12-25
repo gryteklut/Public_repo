@@ -148,7 +148,7 @@ function Get-WauConfigDeployerSimplisticRemovalToastText {
     .DESCRIPTION
       Same layout as WAU update summaries: top "Software update", mid app name on
       <progress title>, status Removed/Failed, valueStringOverride = English body.
-      Callers pass -NoIcon into Send-WauConfigDeployerWauToast / RemovalNotify.
+      Callers always pass -NoIcon (removal toasts are text-only).
     #>
     param(
         [Parameter(Mandatory)][string]$AppName,

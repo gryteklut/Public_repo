@@ -34,10 +34,10 @@
 [CmdletBinding()]
 param(
     # HTTPS URL, local zip path, or local package folder (package root or a parent that contains wau-config-deployer).
-    [string]$PackageZipUrl = 'https://github.com/gryteklut/Public_repo/releases/download/wau-config-deployer-v0.1.36/wau-config-deployer.zip',
+    [string]$PackageZipUrl = 'https://github.com/gryteklut/Public_repo/releases/download/wau-config-deployer-v0.1.38/wau-config-deployer.zip',
 
     # SHA256 of the release zip. Always checked when set; required unless SkipHashCheck is true.
-    [string]$ExpectedSha256 = 'f29c700ba9c18e163827a4a3842e265251d628eb645c5da2dd5351d0fd5f03dd',
+    [string]$ExpectedSha256 = '7b3f646cbee04e3e85c89bea2f09e7c0c9caf32b2fad8089665706d5732f266b',
 
     # false = require ExpectedSha256 (production default). true only for local unsigned zips.
     [bool]$SkipHashCheck = $false,

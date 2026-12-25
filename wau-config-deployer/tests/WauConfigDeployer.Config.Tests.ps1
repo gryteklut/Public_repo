@@ -152,9 +152,9 @@ Describe 'WauConfigDeployer config parse' {
         $removalIds | Should -Contain 'RARLab.WinRAR'
     }
 
-    It 'sample packageVersion is 0.1.36' {
+    It 'sample packageVersion is 0.1.38' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.36'
+        [string]$ver.packageVersion | Should -Be '0.1.38'
     }
 }
 
@@ -378,7 +378,7 @@ Describe 'Bootstrap operator settings' {
         $zip = $paramBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq 'PackageZipUrl' }
         $zip.DefaultValue.Extent.Text | Should -Match 'releases/download/wau-config-deployer-v'
         $text = Get-Content -LiteralPath $scriptPath -Raw
-        $text | Should -Match "\[string\]\`$PackageZipUrl = 'https://github.com/gryteklut/Public_repo/releases/download/wau-config-deployer-v0\.1\.36/wau-config-deployer\.zip'"
+        $text | Should -Match "\[string\]\`$PackageZipUrl = 'https://github.com/gryteklut/Public_repo/releases/download/wau-config-deployer-v0\.1\.38/wau-config-deployer\.zip'"
         $text | Should -Match "\[string\]\`$ExpectedSha256 = '[a-f0-9]{64}'"
         $text | Should -Match '\[bool\]\$SkipHashCheck = \$false'
         $text | Should -Match 'Install-StockWau\.ps1'

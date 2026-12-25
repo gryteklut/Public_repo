@@ -473,7 +473,7 @@ Describe 'Remove-UnwantedApps skip and toast policy' {
         }
     }
 
-    It 'keeps classic removal toast args when simplistic layer is absent' {
+    It 'keeps classic removal copy when simplistic layer is absent but still NoIcon' {
         $dir = Join-Path ([IO.Path]::GetTempPath()) ('wau-rem-classic-' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path (Join-Path $dir 'WauConfigDeployer') -Force | Out-Null
         $prevProgramData = $env:ProgramData
@@ -497,7 +497,7 @@ Describe 'Remove-UnwantedApps skip and toast policy' {
             $script:LastRemovalArgs.Title | Should -Be '7-Zip'
             $script:LastRemovalArgs.Message | Should -Be 'Removed from your computer'
             $script:LastRemovalArgs.MessageType | Should -Be 'success'
-            $script:LastRemovalArgs.NoIcon | Should -BeFalse
+            $script:LastRemovalArgs.NoIcon | Should -BeTrue
             $script:LastRemovalArgs.Progress | Should -BeNullOrEmpty
         }
         finally {
