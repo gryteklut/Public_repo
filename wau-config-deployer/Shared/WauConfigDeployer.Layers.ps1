@@ -158,3 +158,80 @@ function Invoke-WauConfigDeployerChildScript {
     }
     return $p.ExitCode
 }
+
+function Assert-WauConfigDeployerAdministrator {
+    <#
+    .SYNOPSIS
+      Throw unless the current process is elevated Administrator / SYSTEM.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$ScriptFileName)
+    $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = New-Object Security.Principal.WindowsPrincipal($id)
+    if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        throw ("{0} must run elevated (Administrator / SYSTEM)." -f $ScriptFileName)
+    }
+}
+
+function Invoke-WauConfigDeployerComposition {
+    <#
+    .SYNOPSIS
+      Shared Deploy-*.ps1 body: resolve package root, optional MSI install, Apply layers, register removal.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$PackageRoot,
+        [Parameter(Mandatory)][string]$ScriptRoot,
+        [Parameter(Mandatory)][string]$ScriptFileName,
+        [Parameter(Mandatory)][string]$FinishedLog,
+        [ValidateSet('None', 'Stock', 'ToastMod')]
+        [string]$InstallStockWau = 'None',
+        [switch]$RequireWauInstalled,
+        [switch]$RequireToastModPresent,
+        [string[]]$ApplyLayers = @(),
+        [switch]$RegisterRemovalTask
+    )
+    Assert-WauConfigDeployerAdministrator -ScriptFileName $ScriptFileName
+    if (-not (Get-Command Resolve-WauConfigDeployerPackageRoot -ErrorAction SilentlyContinue)) {
+        throw 'Resolve-WauConfigDeployerPackageRoot missing. Dot-source WauConfigDeployer.Paths.ps1 first.'
+    }
+    $root = Resolve-WauConfigDeployerPackageRoot -PackageRoot $PackageRoot -ScriptRoot $ScriptRoot
+
+    if ($RequireWauInstalled -or $RequireToastModPresent) {
+        $paths = Get-WauConfigDeployerPathBag
+        $wauDir = Resolve-WauConfigDeployerWauInstallDir -Preferred $paths.WauInstallDir
+        if (-not (Test-WauConfigDeployerWauInstallDir -Path $wauDir)) {
+            throw "Stock WAU is not installed under $wauDir. Run Deploy-Core.ps1 first."
+        }
+    }
+    if ($RequireToastModPresent) {
+        $layers = Read-WauConfigDeployerLayers
+        $toastModPresent = -not [string]::IsNullOrWhiteSpace([string]$layers.toastMod)
+        $modsHook = Join-Path (Resolve-WauConfigDeployerWauInstallDir) 'mods\_WAU-mods.ps1'
+        if (-not $toastModPresent -and -not (Test-Path -LiteralPath $modsHook)) {
+            throw 'Toast Mod is not applied. Run Deploy-ToastMod.ps1 (or Deploy-CoreAndToastMod / Deploy-All) before Deploy-Simplistic.ps1.'
+        }
+    }
+
+    if ($InstallStockWau -eq 'Stock') {
+        Invoke-WauConfigDeployerChildScript -ScriptPath (Join-Path $root 'scripts\Install-StockWau.ps1') -PackageRoot $root -LogLabel 'Install-StockWau.ps1'
+    }
+    elseif ($InstallStockWau -eq 'ToastMod') {
+        Invoke-WauConfigDeployerChildScript -ScriptPath (Join-Path $root 'scripts\Install-StockWau.ps1') -PackageRoot $root -ExtraArgs @('-ToastMod') -LogLabel 'Install-StockWau.ps1'
+    }
+
+    $layerLabels = @{
+        Core           = 'Apply Core with settings'
+        ToastMod       = 'Apply Toast Mod'
+        Simplistic     = 'Apply Simplistic'
+        UninstallAddon = 'Apply Uninstall addon'
+    }
+    foreach ($layer in @($ApplyLayers)) {
+        $label = if ($layerLabels.ContainsKey($layer)) { $layerLabels[$layer] } else { "Apply $layer" }
+        Invoke-WauConfigDeployerChildScript -ScriptPath (Join-Path $root 'scripts\Apply-WauConfigDeployer.ps1') -PackageRoot $root -ExtraArgs @('-Layer', $layer) -LogLabel $label
+    }
+    if ($RegisterRemovalTask) {
+        Invoke-WauConfigDeployerChildScript -ScriptPath (Join-Path $root 'scripts\Register-RemovalTask.ps1') -PackageRoot $root -LogLabel 'Register-RemovalTask.ps1'
+    }
+    Write-WauConfigDeployerLog $FinishedLog
+}

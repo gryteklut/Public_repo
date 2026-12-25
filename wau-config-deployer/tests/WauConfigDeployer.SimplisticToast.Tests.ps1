@@ -99,32 +99,37 @@ Describe 'Simplistic toast presentation' {
 Describe 'Simplistic package wiring' {
     It 'Deploy-Simplistic applies Simplistic only and skips removal' {
         $text = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-Simplistic.ps1') -Raw
-        $text | Should -Match "-Layer', 'Simplistic'"
-        $text | Should -Match 'Toast Mod is not applied'
-        $text | Should -Not -Match 'Register-RemovalTask\.ps1'
+        $layers = Get-Content -LiteralPath (Join-Path $script:Root 'Shared/WauConfigDeployer.Layers.ps1') -Raw
+        $text | Should -Match "@\('Simplistic'\)"
+        $text | Should -Match '-RequireToastModPresent'
+        $layers | Should -Match 'Toast Mod is not applied'
+        $text | Should -Not -Match 'RegisterRemovalTask'
         $text | Should -Not -Match "scripts\\Remove-UnwantedApps\.ps1"
-        $text | Should -Not -Match 'Install-StockWau'
+        $text | Should -Not -Match 'InstallStockWau'
     }
 
     It 'Deploy-All includes Simplistic after Toast Mod and before Uninstall addon' {
         $text = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-All.ps1') -Raw
-        $text | Should -Match "-Layer', 'Simplistic'"
-        $idxToast = $text.IndexOf("-Layer', 'ToastMod'")
-        $idxSimplistic = $text.IndexOf("-Layer', 'Simplistic'")
-        $idxUninstall = $text.IndexOf("-Layer', 'UninstallAddon'")
+        $text | Should -Match 'Invoke-WauConfigDeployerComposition'
+        $text | Should -Match "@\('Core', 'ToastMod', 'Simplistic', 'UninstallAddon'\)"
+        $idxToast = $text.IndexOf("'ToastMod'")
+        $idxSimplistic = $text.IndexOf("'Simplistic'")
+        $idxUninstall = $text.IndexOf("'UninstallAddon'")
         $idxSimplistic | Should -BeGreaterThan $idxToast
         $idxUninstall | Should -BeGreaterThan $idxSimplistic
     }
 
     It 'Deploy-CoreAndToastMod includes Simplistic after Toast Mod; Deploy-ToastMod does not' {
         $coreToast = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-CoreAndToastMod.ps1') -Raw
-        $coreToast | Should -Match "-Layer', 'Simplistic'"
-        $idxToast = $coreToast.IndexOf("-Layer', 'ToastMod'")
-        $idxSimplistic = $coreToast.IndexOf("-Layer', 'Simplistic'")
+        $coreToast | Should -Match 'Invoke-WauConfigDeployerComposition'
+        $coreToast | Should -Match "@\('Core', 'ToastMod', 'Simplistic'\)"
+        $idxToast = $coreToast.IndexOf("'ToastMod'")
+        $idxSimplistic = $coreToast.IndexOf("'Simplistic'")
         $idxSimplistic | Should -BeGreaterThan $idxToast
         $toastOnly = Get-Content -LiteralPath (Join-Path $script:Root 'Deploy-ToastMod.ps1') -Raw
-        $toastOnly | Should -Match "-Layer', 'ToastMod'"
-        $toastOnly | Should -Not -Match "-Layer', 'Simplistic'"
+        $toastOnly | Should -Match 'Invoke-WauConfigDeployerComposition'
+        $toastOnly | Should -Match "@\('ToastMod'\)"
+        $toastOnly | Should -Not -Match "'Simplistic'"
     }
 
     It 'Apply ValidateSet and order include Simplistic after ToastMod' {
@@ -186,11 +191,11 @@ Describe 'Simplistic package wiring' {
         $mod | Should -Match 'presentation\.json'
     }
 
-    It 'packageVersion is 0.1.37 and sample configVersion is 35' {
+    It 'packageVersion is 0.1.38 and sample configVersion is 36' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.37'
+        [string]$ver.packageVersion | Should -Be '0.1.38'
         $cfg = Get-Content -LiteralPath (Join-Path $script:Root 'config/config.json') -Raw | ConvertFrom-Json
-        [int]$cfg.configVersion | Should -Be 35
+        [int]$cfg.configVersion | Should -Be 36
         [bool]$cfg.simplisticShowVersions | Should -BeFalse
     }
 

@@ -46,7 +46,7 @@ Describe 'WauConfigDeployer config parse' {
         @($cfg.excludedApps) | Should -Not -Contain 'RARLab.WinRAR'
         $cfg.updateMode | Should -Be 'all'
         $cfg.paused | Should -BeFalse
-        [int]$cfg.configVersion | Should -Be 35
+        [int]$cfg.configVersion | Should -Be 36
         $cfg.notificationLevel | Should -Be 'SuccessOnly'
         [bool]$cfg.simplisticShowVersions | Should -BeFalse
         $cfg.ContainsKey('removeApps') | Should -BeFalse
@@ -152,9 +152,9 @@ Describe 'WauConfigDeployer config parse' {
         $removalIds | Should -Contain 'RARLab.WinRAR'
     }
 
-    It 'sample packageVersion is 0.1.37' {
+    It 'sample packageVersion is 0.1.38' {
         $ver = Get-Content -LiteralPath (Join-Path $script:Root 'version.json') -Raw | ConvertFrom-Json
-        [string]$ver.packageVersion | Should -Be '0.1.37'
+        [string]$ver.packageVersion | Should -Be '0.1.38'
     }
 }
 
@@ -376,12 +376,14 @@ Describe 'Bootstrap operator settings' {
         $names | Should -Contain 'SkipHashCheck'
 
         $zip = $paramBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq 'PackageZipUrl' }
-        $zip.DefaultValue.Extent.Text | Should -Match 'PackageZipUrl|github.com/gryteklut/Public_repo/archive'
+        $zip.DefaultValue.Extent.Text | Should -Match 'releases/download/wau-config-deployer-v'
         $text = Get-Content -LiteralPath $scriptPath -Raw
-        $text | Should -Match "\[string\]\`$PackageZipUrl = 'https://github.com/gryteklut/Public_repo/archive/refs/heads/main.zip'"
-        $text | Should -Match '\[bool\]\$SkipHashCheck = \$true'
+        $text | Should -Match "\[string\]\`$PackageZipUrl = 'https://github.com/gryteklut/Public_repo/releases/download/wau-config-deployer-v0\.1\.38/wau-config-deployer\.zip'"
+        $text | Should -Match "\[string\]\`$ExpectedSha256 = '[a-f0-9]{64}'"
+        $text | Should -Match '\[bool\]\$SkipHashCheck = \$false'
         $text | Should -Match 'Install-StockWau\.ps1'
         $text | Should -Not -Match 'raw\.githubusercontent\.com/.*/Bootstrap-WauConfigDeployer\.ps1'
+        $text | Should -Not -Match 'archive/refs/heads/main\.zip'
     }
 }
 

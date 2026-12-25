@@ -91,14 +91,14 @@ After stock WAU MSI install (App Installer / winget prereqs), `Install-StockWau.
 
 `PackageZipUrl` is the clear operator setting at the top of `scripts/Bootstrap-WauConfigDeployer.ps1`. It is the package zip path or URL. Leave it at the default, or edit it before a local or uploaded run. No `-PackageZipUrl` argument is required when that default is what you want.
 
-- Default: `https://github.com/gryteklut/Public_repo/archive/refs/heads/main.zip` (no thinner package zip is published; bootstrap still finds `wau-config-deployer` inside the repo archive).
-- Also accepts a local zip path or a local package folder.
-- `ExpectedSha256` — optional pin. When set, the zip hash is always checked.
-- `SkipHashCheck` — default `$true` because GitHub branch archives change. Set `$false` and fill `ExpectedSha256` to pin.
-- No release zip is published. For production, build your own zip of `wau-config-deployer/` with your config, host it, point `PackageZipUrl` at it, and set `ExpectedSha256`.
-- Work folders are `ProgramData\WauConfigDeployer-Bootstrap\<guid>` and `ProgramData\WauConfigDeployer\staging\<guid>`. Both are reset to SYSTEM/Administrators-only write access on each run.
+- Default: pinned GitHub **release** asset `wau-config-deployer-v<packageVersion>/wau-config-deployer.zip` (not floating `main.zip`).
+- `ExpectedSha256` — default is the SHA256 of that release zip; always checked when set.
+- `SkipHashCheck` — default `$false` (production). Set `$true` only for local unsigned zips.
+- Rebuild and re-pin after each package bump: `pwsh -File scripts/New-WauConfigDeployerReleaseZip.ps1`, publish the zip as a release asset, then update the three Bootstrap defaults.
+- Also accepts a local zip path or a local package folder (hash still required unless `SkipHashCheck` is true).
+- Work folders are `ProgramData\WauConfigDeployer-Bootstrap\<guid>` and `ProgramData\WauConfigDeployer\staging\<guid>`. Both are reset to SYSTEM/Administrators-only write access on each run. User-task toast scripts stage under `ProgramData\WauConfigDeployer\toast-staging\` (not `%TEMP%`).
 
-**Remote one-liner.** Downloads only `Bootstrap-WauConfigDeployer.ps1` from `Public_repo` `main`, then runs `Deploy-All` (Core with settings → Toast Mod → Simplistic → Uninstall addon register). The one-liner does not pass `PackageZipUrl`; the script uses the top default.
+**Remote one-liner.** Downloads only `Bootstrap-WauConfigDeployer.ps1` from `Public_repo` `main`, then runs `Deploy-All` from the **pinned release zip** (Core → Toast Mod → Simplistic → Uninstall register). The one-liner does not pass `PackageZipUrl`; the script uses the top defaults (URL + SHA256).
 
 ```powershell
 $f = Join-Path $env:TEMP 'Bootstrap-WauConfigDeployer.ps1'; Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/gryteklut/Public_repo/main/wau-config-deployer/scripts/Bootstrap-WauConfigDeployer.ps1' -OutFile $f -UseBasicParsing; powershell.exe -NoProfile -ExecutionPolicy Bypass -File $f
@@ -194,5 +194,5 @@ Parser and PSScriptAnalyzer are the minimum checks. Pester covers config parse, 
 - WAU self-update is enabled at install (`DISABLEWAUAUTOUPDATE=0`). Core Apply also sets registry `WAU_DisableAutoUpdate=0` on machines that were previously installed with self-update off.
 - After a WAU self-update, the MSI may restore WAU's default Tuesday task. Each run of the scheduled `Remove-UnwantedApps` task re-syncs the WAU weekday trigger and `WAU_UpdatesAtLogon` from `config.json`. Pin files in `mods` and list files are kept by WAU on upgrade. Re-run `Deploy-ToastMod` to restore toast icons after a WAU self-update. WAU Config Deployer files under `ProgramData\WauConfigDeployer` are unaffected.
 - After editing JSON: Core with settings → `Apply -Layer Core` or `Deploy-Core`; Toast Mod → `Deploy-ToastMod`; Simplistic → `Deploy-Simplistic`; Uninstall addon → `Deploy-UninstallAddon`. Change uninstall apps in `removal_list.json` only; `config.json` has no `removeApps` list.
-- Package version **0.1.37** (`version.json`); sample `configVersion` is **35** (`notificationLevel`: `SuccessOnly`; `simplisticShowVersions`: false). Deploy-All / Bootstrap / Deploy-CoreAndToastMod include Simplistic by default. Thin winget App Installer failsafe after stock WAU MSI. Removal toasts are text-only (no icon).
+- Package version **0.1.38** (`version.json`); sample `configVersion` is **36** (`notificationLevel`: `SuccessOnly`; `simplisticShowVersions`: false). Deploy-All / Bootstrap / Deploy-CoreAndToastMod include Simplistic by default. Bootstrap pins release zip `wau-config-deployer-v0.1.38`. Thin winget App Installer failsafe after stock WAU MSI. Removal toasts are text-only (no icon).
 - First removal run can be started with `Remove-UnwantedApps.ps1`; the scheduled task repeats it on `removalSchedule`. Re-run `Deploy-UninstallAddon` (or `Register-RemovalTask.ps1`) after changing that schedule. `atLogon`: true registers both the calendar trigger and an at-logon trigger. Weekly Sunday does not roll to Monday; logon is the catch-up if that Sunday run was missed.

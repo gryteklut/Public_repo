@@ -19,28 +19,28 @@
   A thinner package zip is not published yet, so the default URL is the Public_repo main archive.
   The extractor finds wau-config-deployer inside that zip (or a zip/folder that contains only this package).
 .EXAMPLE
-  # Uses the PackageZipUrl default at the top. Edit that value first if the host is different.
+  # Uses the pinned PackageZipUrl + ExpectedSha256 defaults at the top.
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Bootstrap-WauConfigDeployer.ps1
 .EXAMPLE
-  # Pin a hosted zip:
+  # Custom host (rebuild zip with scripts/New-WauConfigDeployerReleaseZip.ps1 and update these three):
   #   $PackageZipUrl  = 'https://files.example.com/wau-config-deployer.zip'
   #   $ExpectedSha256 = '<sha256>'
   #   $SkipHashCheck  = $false
 #>
 
 # ---------------------------------------------------------------------------
-# Operator settings — edit these defaults when the package host is not the Public_repo main archive.
+# Operator settings — pinned release zip (not floating main). Rebuild + re-pin after each package bump.
 # ---------------------------------------------------------------------------
 [CmdletBinding()]
 param(
     # HTTPS URL, local zip path, or local package folder (package root or a parent that contains wau-config-deployer).
-    [string]$PackageZipUrl = 'https://github.com/gryteklut/Public_repo/archive/refs/heads/main.zip',
+    [string]$PackageZipUrl = 'https://github.com/gryteklut/Public_repo/releases/download/wau-config-deployer-v0.1.38/wau-config-deployer.zip',
 
-    # Optional SHA256 of the zip. When set, the hash is always checked. Leave empty while SkipHashCheck is true.
-    [string]$ExpectedSha256 = '',
+    # SHA256 of the release zip. Always checked when set; required unless SkipHashCheck is true.
+    [string]$ExpectedSha256 = '7b3f646cbee04e3e85c89bea2f09e7c0c9caf32b2fad8089665706d5732f266b',
 
-    # true = zip hash is optional (GitHub branch archives change). Set false and fill ExpectedSha256 to pin.
-    [bool]$SkipHashCheck = $true,
+    # false = require ExpectedSha256 (production default). true only for local unsigned zips.
+    [bool]$SkipHashCheck = $false,
 
     [string]$PackageFolderName = 'wau-config-deployer'
 )
